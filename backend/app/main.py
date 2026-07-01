@@ -1,0 +1,61 @@
+"""FastAPI application factory.
+
+Wires configuration, logging, CORS, exception handlers and the versioned API
+router. Import ``app`` for ASGI servers (``uvicorn app.main:app``).
+"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.core.config import get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging, get_logger
+
+# Ensure all models are imported so metadata is complete at runtime.
+import app.models  # noqa: F401,E402  (import side effect)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings = get_settings()
+    configure_logging(debug=settings.debug)
+    get_logger(__name__).info(
+        "startup", app=settings.app_name, environment=settings.environment,
+        providers_live=settings.providers_live,
+    )
+    yield
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        description="Soma — peer-to-peer package delivery API.",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(app)
+
+    @app.get("/health", tags=["meta"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app.include_router(api_router, prefix=settings.api_v1_prefix)
+    return app
+
+
+app = create_app()

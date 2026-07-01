@@ -1,0 +1,23 @@
+"""Aggregates every feature router under the versioned ``/api/v1`` prefix."""
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app.modules.auth.router import router as auth_router
+from app.modules.deliveries.router import router as deliveries_router
+from app.modules.payments.router import router as payments_router
+from app.modules.places.router import router as places_router
+from app.modules.pricing.router import router as pricing_router
+from app.modules.riders.router import router as riders_router
+from app.modules.tracking.router import router as tracking_router
+from app.modules.users.router import router as users_router
+
+api_router = APIRouter()
+api_router.include_router(auth_router)
+api_router.include_router(users_router)
+api_router.include_router(places_router)
+api_router.include_router(pricing_router)
+api_router.include_router(deliveries_router)
+api_router.include_router(payments_router)
+api_router.include_router(riders_router)
+api_router.include_router(tracking_router)

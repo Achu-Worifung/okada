@@ -1,0 +1,133 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
+import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/soma_back_button.dart';
+import 'auth_controller.dart';
+
+/// Screen 02 — phone number entry. Requests an OTP, then advances to verify.
+class PhoneScreen extends ConsumerStatefulWidget {
+  const PhoneScreen({super.key});
+
+  @override
+  ConsumerState<PhoneScreen> createState() => _PhoneScreenState();
+}
+
+class _PhoneScreenState extends ConsumerState<PhoneScreen> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String get _e164 => '+233${_controller.text.replaceAll(RegExp(r'\D'), '')}';
+  bool get _valid => _controller.text.replaceAll(RegExp(r'\D'), '').length >= 9;
+
+  Future<void> _continue() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(authControllerProvider.notifier).requestOtp(_e164);
+      if (mounted) context.push('/otp?phone=$_e164');
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asApiException(error).message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(26, 6, 26, 26),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SomaBackButton(),
+              const SizedBox(height: 32),
+              Text('Enter your phone\nnumber', style: SomaText.h1),
+              const SizedBox(height: 10),
+              Text("We'll text you a code to verify it's really you.", style: SomaText.body),
+              const SizedBox(height: 30),
+              Row(
+                children: [
+                  Container(
+                    height: 58,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                      border: Border.all(color: SomaColors.border, width: 1.5),
+                    ),
+                    child: Row(
+                      children: [
+                        const Text('🇬🇭', style: TextStyle(fontSize: 18)),
+                        const SizedBox(width: 6),
+                        Text('+233', style: SomaText.label),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 58,
+                      child: TextField(
+                        controller: _controller,
+                        keyboardType: TextInputType.phone,
+                        autofocus: true,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        style: SomaText.label,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: '24 123 4567',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                          enabledBorder: _border(SomaColors.border),
+                          focusedBorder: _border(SomaColors.primary),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text('Standard SMS rates may apply.', style: SomaText.caption),
+              const Spacer(),
+              PrimaryButton(
+                label: 'Continue',
+                trailingArrow: true,
+                busy: _busy,
+                onPressed: _valid ? _continue : null,
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  'By continuing you agree to our Terms & Privacy Policy',
+                  textAlign: TextAlign.center,
+                  style: SomaText.small,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  OutlineInputBorder _border(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        borderSide: BorderSide(color: color, width: 1.5),
+      );
+}

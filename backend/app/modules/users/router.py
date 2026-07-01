@@ -1,0 +1,34 @@
+"""HTTP routes for the users module."""
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from app.core.security import CurrentUserId, DbSession
+from app.modules.users.repository import UserRepository
+from app.modules.users.schemas import UserRead, UserUpdate
+from app.modules.users.service import UserService
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+
+def get_user_service(session: DbSession) -> UserService:
+    return UserService(UserRepository(session))
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+@router.get("/me", response_model=UserRead)
+async def read_me(user_id: CurrentUserId, service: UserServiceDep) -> UserRead:
+    user = await service.get(user_id)
+    return UserRead.model_validate(user)
+
+
+@router.patch("/me", response_model=UserRead)
+async def update_me(
+    payload: UserUpdate, user_id: CurrentUserId, service: UserServiceDep
+) -> UserRead:
+    user = await service.update(user_id, payload)
+    return UserRead.model_validate(user)

@@ -1,0 +1,176 @@
+# Soma — Peer-to-Peer Package Delivery (Ghana)
+
+Soma lets a **sender** book an okada (motorbike) **rider** to pick up and deliver
+a package across the city, with live tracking and Cash / Mobile-Money payment.
+
+This repository implements the design in `Soma Delivery.dc.html` as a full-stack
+app:
+
+| Layer    | Stack                                                            |
+|----------|-----------------------------------------------------------------|
+| Backend  | Python 3.12 · FastAPI (async) · SQLAlchemy 2.0 · Alembic · PostgreSQL |
+| Frontend | Flutter · Riverpod · go_router · Dio · WebSockets               |
+| Realtime | FastAPI WebSocket channel (live delivery status)                |
+| Providers| Twilio Verify (SMS OTP) · Google Maps (Places/Distance) · Paystack |
+
+```
+bokada/
+├── backend/            FastAPI service (clean, feature-modular architecture)
+├── mobile/             Flutter client (feature-first clean architecture)
+├── docker-compose.yml  PostgreSQL (+ optional backend) for local dev
+└── README.md
+```
+
+## What's implemented (this iteration)
+
+- **Onboarding:** role pick → phone → OTP → JWT session.
+- **Sender flow (end-to-end):** home/map → set route → package details →
+  schedule → fare quote → confirm & pay → **live tracking** (finding rider →
+  on the way → in transit → delivered).
+- **Rider flow:** backend endpoints + a stubbed app shell (screens 13–16) for a
+  follow-up iteration.
+
+---
+
+## Architecture
+
+**Backend** — strict layering per feature module (`app/modules/<feature>/`):
+`router` (validation/HTTP) → `service` (business logic) → `repository` (data
+access) → `models` (ORM). Services depend on **interfaces** (`SmsVerifier`,
+`GeoProvider`, `PaystackProvider`) injected via FastAPI `Depends`, so providers swap
+by config and are faked in tests. Errors flow through one envelope
+(`{error: {code, message, details}}`); config is environment-only via
+pydantic-settings; logging is structured (structlog).
+
+**Frontend** — feature-first clean architecture
+(`lib/features/<feature>/{data,domain,presentation}`). The UI depends only on
+domain abstractions through Riverpod providers; one Dio client (with a JWT
+interceptor), one WS client, and a shared widget + theme library keep things DRY.
+Design tokens (colours, Hanken Grotesk type ramp, radii, the green button shadow)
+live in `lib/core/theme`.
+
+---
+
+## Providers (real vs. dev)
+
+You chose **real providers**. They are fully implemented (Twilio Verify, Google
+Maps Places/Distance Matrix, Paystack Transactions) and are used when
+`PROVIDERS_LIVE=true` and the relevant keys are set in `backend/.env`.
+
+For zero-config local development, `PROVIDERS_LIVE=false` swaps in built-in
+**fakes** so the app runs with **no external keys**:
+
+- OTP: any number is verified by the dev code **`000000`**.
+- Places: a small set of real Accra locations; distance via haversine.
+- Paystack: settles instantly.
+
+To go live, set in `backend/.env`:
+
+```env
+PROVIDERS_LIVE=true
+TWILIO_ACCOUNT_SID=...      TWILIO_AUTH_TOKEN=...    TWILIO_VERIFY_SERVICE_SID=...
+GOOGLE_MAPS_API_KEY=...     # Places + Distance Matrix (+ Maps SDK for the app)
+PAYSTACK_SECRET_KEY=...     # Paystack Transactions (test or live secret key)
+```
+
+> The Flutter map view is a styled backdrop (matching the design's illustrated
+> map); real geocoding/distance come from Google via the backend. Drop
+> `google_maps_flutter` into `lib/shared/widgets/map_backdrop.dart` to make it
+> interactive.
+
+---
+
+## Running the backend
+
+### 1. Database
+
+```bash
+docker compose up -d db        # PostgreSQL on :5432
+```
+
+### 2. Install & migrate
+
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/activate          # Windows  (source .venv/bin/activate on *nix)
+pip install -e ".[dev]"
+cp .env.example .env            # then edit if going live
+alembic upgrade head
+```
+
+### 3. Serve
+
+```bash
+uvicorn app.main:app --reload   # http://localhost:8000  ·  docs at /docs
+```
+
+### No Postgres handy?
+
+The schema is portable; for a quick spin you can use SQLite:
+
+```bash
+# Windows PowerShell
+$env:DATABASE_URL="sqlite+aiosqlite:///./soma_dev.db"
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+---
+
+## Running the Flutter app
+
+```bash
+cd mobile
+flutter pub get
+flutter run -d chrome \
+  --dart-define=API_BASE_URL=http://localhost:8000/api/v1 \
+  --dart-define=WS_BASE_URL=ws://localhost:8000/api/v1
+```
+
+Log in with any Ghana number; enter OTP **`000000`** (dev mode). Walk the sender
+flow through to live tracking. On the tracking screen, use **“Advance status
+(demo)”** to drive the lifecycle while the rider app is stubbed — each step is
+pushed back over the WebSocket.
+
+> For real Google Maps in the Flutter app, also add your Maps JS key to
+> `mobile/web/index.html` and pass `--dart-define=GOOGLE_MAPS_API_KEY=...`.
+
+---
+
+## Verification
+
+**Backend tests** (no DB/network/keys required — SQLite + fakes):
+
+```bash
+cd backend && pytest          # unit (pricing) + integration (auth, deliveries, places, tracking)
+```
+
+**Live end-to-end smoke test** (start the server first):
+
+```bash
+python scripts/smoke_test.py  # OTP → priced delivery → WS replay + 4 live transitions → delivered
+```
+
+This was run during development and passes: a delivery is created and priced
+(~GH₵30 over 9.46 km), the tracking WebSocket replays history, and each
+`pending → accepted → picked_up → in_transit → delivered` transition is pushed
+live; the delivery ends `delivered` / `paid`.
+
+---
+
+## API (selected, all under `/api/v1`)
+
+| Method | Path                          | Purpose                          |
+|--------|-------------------------------|----------------------------------|
+| POST   | `/auth/otp/request`           | Send an SMS code                 |
+| POST   | `/auth/otp/verify`            | Verify code → JWT + user         |
+| GET    | `/users/me`                   | Current profile                  |
+| GET    | `/places/autocomplete?q=`     | Place search                     |
+| GET    | `/places/resolve?place_id=`   | Resolve a place to coordinates   |
+| POST   | `/pricing/quote`              | Fare for a distance              |
+| POST   | `/deliveries`                 | Book a delivery (priced server-side) |
+| GET    | `/deliveries` · `/{id}`       | List / fetch deliveries          |
+| POST   | `/deliveries/{id}/status`     | Advance lifecycle                |
+| WS     | `/track/{id}?token=`          | Live status/location stream      |
+```

@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/colors.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/theme/typography.dart';
+
+/// A bordered text field matching the design's input style (14px radius).
+class AppTextField extends StatelessWidget {
+  const AppTextField({
+    super.key,
+    this.controller,
+    this.hintText,
+    this.keyboardType,
+    this.prefix,
+    this.maxLines = 1,
+    this.onChanged,
+  });
+
+  final TextEditingController? controller;
+  final String? hintText;
+  final TextInputType? keyboardType;
+  final Widget? prefix;
+  final int maxLines;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      maxLines: maxLines,
+      onChanged: onChanged,
+      style: SomaText.label,
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
+        prefixIcon: prefix,
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        filled: true,
+        fillColor: SomaColors.surface,
+        enabledBorder: _border(SomaColors.border),
+        focusedBorder: _border(SomaColors.primary),
+      ),
+    );
+  }
+
+  OutlineInputBorder _border(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        borderSide: BorderSide(color: color, width: 1.5),
+      );
+}

@@ -1,0 +1,24 @@
+"""Aggregated model imports.
+
+Importing this module ensures every ORM class is registered on
+``Base.metadata`` — used by Alembic autogenerate and by test setup that calls
+``Base.metadata.create_all``.
+"""
+from __future__ import annotations
+
+from app.core.database import Base
+from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.payments.models import Payment
+from app.modules.places.models import SavedPlace
+from app.modules.riders.models import Rider
+from app.modules.users.models import User
+
+__all__ = [
+    "Base",
+    "User",
+    "SavedPlace",
+    "Delivery",
+    "DeliveryEvent",
+    "Rider",
+    "Payment",
+]

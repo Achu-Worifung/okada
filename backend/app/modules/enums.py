@@ -1,0 +1,52 @@
+"""Domain enumerations shared across the delivery aggregate.
+
+Kept in one place so the API schemas, ORM models and Flutter client stay in
+agreement on the canonical string values.
+"""
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class UserRole(StrEnum):
+    SENDER = "sender"
+    RIDER = "rider"
+
+
+class PackageSize(StrEnum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+
+
+class DeliveryStatus(StrEnum):
+    """Lifecycle of a delivery from request to completion."""
+
+    PENDING = "pending"        # created, finding a rider
+    ACCEPTED = "accepted"      # a rider is on the way to pickup
+    PICKED_UP = "picked_up"    # rider has the package
+    IN_TRANSIT = "in_transit"  # heading to drop-off
+    DELIVERED = "delivered"    # completed
+    CANCELLED = "cancelled"
+
+
+# Allowed forward transitions — the single source of truth for lifecycle rules.
+DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
+    DeliveryStatus.PENDING: {DeliveryStatus.ACCEPTED, DeliveryStatus.CANCELLED},
+    DeliveryStatus.ACCEPTED: {DeliveryStatus.PICKED_UP, DeliveryStatus.CANCELLED},
+    DeliveryStatus.PICKED_UP: {DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED},
+    DeliveryStatus.IN_TRANSIT: {DeliveryStatus.DELIVERED},
+    DeliveryStatus.DELIVERED: set(),
+    DeliveryStatus.CANCELLED: set(),
+}
+
+
+class PaymentMethod(StrEnum):
+    CASH = "cash"
+    PAYSTACK = "paystack"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "pending"
+    PAID = "paid"
+    FAILED = "failed"

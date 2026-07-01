@@ -1,0 +1,17 @@
+import 'entities.dart';
+import 'booking_draft.dart';
+
+/// Booking + delivery operations the UI depends on.
+abstract interface class DeliveryRepository {
+  Future<List<PlaceSuggestion>> autocomplete(String query);
+
+  Future<GeoPlace> resolve(String placeId);
+
+  Future<Fare> quote(String pickupPlaceId, String dropoffPlaceId);
+
+  Future<Delivery> createDelivery(BookingDraft draft);
+
+  Future<Delivery> getDelivery(String id);
+
+  Future<Delivery> advanceStatus(String id, DeliveryStatus next);
+}

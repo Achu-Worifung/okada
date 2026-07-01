@@ -1,0 +1,248 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
+import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/soma_back_button.dart';
+import '../domain/entities.dart';
+import 'booking_controller.dart';
+
+String money(double amount) => 'GH₵ ${amount.toStringAsFixed(2)}';
+
+/// Screen 08 — review the route, fare breakdown and pay.
+class ConfirmPayScreen extends ConsumerStatefulWidget {
+  const ConfirmPayScreen({super.key});
+
+  @override
+  ConsumerState<ConfirmPayScreen> createState() => _ConfirmPayScreenState();
+}
+
+class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
+  late final Future<Fare> _quote;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _quote = ref.read(bookingControllerProvider.notifier).refreshQuote();
+  }
+
+  Future<void> _confirm() async {
+    setState(() => _submitting = true);
+    try {
+      final delivery = await ref.read(bookingControllerProvider.notifier).submit();
+      if (mounted) context.go('/track/${delivery.id}');
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asApiException(error).message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = ref.watch(bookingControllerProvider);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+              child: Row(
+                children: [
+                  const SomaBackButton(),
+                  const SizedBox(width: 14),
+                  Text('Confirm and pay', style: SomaText.h3),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+                children: [
+                  _RouteSummary(
+                    pickup: draft.pickup?.address ?? '',
+                    dropoff: draft.dropoff?.address ?? '',
+                  ),
+                  const SizedBox(height: 22),
+                  Text('Fare', style: SomaText.labelBold),
+                  const SizedBox(height: 12),
+                  FutureBuilder<Fare>(
+                    future: _quote,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(
+                            child: CircularProgressIndicator(color: SomaColors.primary),
+                          ),
+                        );
+                      }
+                      if (snapshot.hasError) {
+                        return Text(asApiException(snapshot.error!).message, style: SomaText.body);
+                      }
+                      return _FareBreakdown(fare: snapshot.data!);
+                    },
+                  ),
+                  const SizedBox(height: 22),
+                  Text('Payment', style: SomaText.labelBold),
+                  const SizedBox(height: 12),
+                  for (final method in PaymentMethod.values)
+                    _PaymentOption(
+                      method: method,
+                      selected: draft.paymentMethod == method,
+                      onTap: () =>
+                          ref.read(bookingControllerProvider.notifier).setPaymentMethod(method),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+              child: PrimaryButton(
+                label: 'Confirm and pay',
+                busy: _submitting,
+                onPressed: draft.hasPackageDetails ? _confirm : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RouteSummary extends StatelessWidget {
+  const _RouteSummary({required this.pickup, required this.dropoff});
+
+  final String pickup;
+  final String dropoff;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(Color color, bool square, String label, String value) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: square ? BoxShape.rectangle : BoxShape.circle,
+                  borderRadius: square ? BorderRadius.circular(2) : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: SomaText.caption),
+                  Text(value, style: SomaText.label),
+                ],
+              ),
+            ),
+          ],
+        );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: SomaColors.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+      ),
+      child: Column(
+        children: [
+          row(SomaColors.primary, false, 'Pickup', pickup),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1, color: SomaColors.border),
+          ),
+          row(SomaColors.ink, true, 'Drop-off', dropoff),
+        ],
+      ),
+    );
+  }
+}
+
+class _FareBreakdown extends StatelessWidget {
+  const _FareBreakdown({required this.fare});
+
+  final Fare fare;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String label, String value, {bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(label,
+                  style: bold ? SomaText.titleM : SomaText.label.copyWith(color: SomaColors.textSecondary)),
+              Text(value, style: bold ? SomaText.titleM : SomaText.label),
+            ],
+          ),
+        );
+
+    return Column(
+      children: [
+        line('Base fare', money(fare.baseFare)),
+        line('Distance (${fare.distanceKm.toStringAsFixed(1)} km)', money(fare.distanceFee)),
+        line('Service fee', money(fare.serviceFee)),
+        const Divider(height: 18, color: SomaColors.border),
+        line('Total', money(fare.totalFare), bold: true),
+      ],
+    );
+  }
+}
+
+class _PaymentOption extends StatelessWidget {
+  const _PaymentOption({required this.method, required this.selected, required this.onTap});
+
+  final PaymentMethod method;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = method == PaymentMethod.cash ? Icons.payments_outlined : Icons.credit_card;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(
+            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+            border: Border.all(color: selected ? SomaColors.primary : SomaColors.border, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: selected ? SomaColors.primary : SomaColors.textSecondary, size: 22),
+              const SizedBox(width: 12),
+              Expanded(child: Text(method.label, style: SomaText.label)),
+              Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                color: selected ? SomaColors.primary : SomaColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

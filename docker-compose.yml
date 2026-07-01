@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: soma-db
+    environment:
+      POSTGRES_USER: soma
+      POSTGRES_PASSWORD: soma
+      POSTGRES_DB: soma
+    ports:
+      - "5432:5432"
+    volumes:
+      - soma-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soma"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: soma-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://soma:soma@db:5432/soma
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+    profiles: ["full"]   # `docker compose --profile full up` to also run the API
+
+volumes:
+  soma-pgdata:

@@ -1,0 +1,44 @@
+import 'package:dio/dio.dart';
+
+import '../domain/entities.dart';
+
+/// HTTP data source for pricing and deliveries.
+class DeliveriesApi {
+  DeliveriesApi(this._dio);
+
+  final Dio _dio;
+
+  Future<Fare> quoteByPlaces(String pickupPlaceId, String dropoffPlaceId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/pricing/quote/places',
+      data: {'pickup_place_id': pickupPlaceId, 'dropoff_place_id': dropoffPlaceId},
+    );
+    return Fare.fromJson(response.data!);
+  }
+
+  Future<Delivery> create(Map<String, dynamic> payload) async {
+    final response = await _dio.post<Map<String, dynamic>>('/deliveries', data: payload);
+    return Delivery.fromJson(response.data!);
+  }
+
+  Future<Delivery> getById(String id) async {
+    final response = await _dio.get<Map<String, dynamic>>('/deliveries/$id');
+    return Delivery.fromJson(response.data!);
+  }
+
+  Future<List<Delivery>> list() async {
+    final response = await _dio.get<List<dynamic>>('/deliveries');
+    return (response.data ?? [])
+        .map((e) => Delivery.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Advances a delivery's lifecycle (rider action; also drives the demo).
+  Future<Delivery> updateStatus(String id, String status) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/deliveries/$id/status',
+      data: {'status': status},
+    );
+    return Delivery.fromJson(response.data!);
+  }
+}
