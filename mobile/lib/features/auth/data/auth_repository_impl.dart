@@ -28,4 +28,7 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<AppUser> updateProfile({String? name, UserRole? role}) =>
       _api.updateMe(name: name, role: role);
+
+  @override
+  Future<void> deleteAccount() => _api.deleteMe();
 }

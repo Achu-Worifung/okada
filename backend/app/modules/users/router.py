@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from app.core.security import CurrentUserId, DbSession
 from app.modules.users.repository import UserRepository
@@ -32,3 +32,8 @@ async def update_me(
 ) -> UserRead:
     user = await service.update(user_id, payload)
     return UserRead.model_validate(user)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(user_id: CurrentUserId, service: UserServiceDep) -> None:
+    await service.delete(user_id)

@@ -36,3 +36,7 @@ class UserService:
         if payload.role is not None:
             user.role = payload.role
         return user
+
+    async def delete(self, user_id: uuid.UUID) -> None:
+        user = await self.get(user_id)
+        await self._repository.delete(user)

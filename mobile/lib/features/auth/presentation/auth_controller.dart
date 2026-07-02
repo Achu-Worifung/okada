@@ -72,6 +72,12 @@ class AuthController extends Notifier<AuthState> {
     await ref.read(tokenStorageProvider).clear();
     state = const AuthState();
   }
+
+  Future<void> deleteAccount() async {
+    await _repo.deleteAccount();
+    await ref.read(tokenStorageProvider).clear();
+    state = const AuthState();
+  }
 }
 
 final authControllerProvider =

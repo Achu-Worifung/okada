@@ -34,4 +34,6 @@ class AuthApi {
     );
     return AppUser.fromJson(response.data!);
   }
+
+  Future<void> deleteMe() => _dio.delete<void>('/users/me');
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/account/presentation/account_screen.dart';
+import '../../features/account/presentation/edit_profile_screen.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/phone_screen.dart';
@@ -20,7 +22,14 @@ const _authRoutes = {'/welcome', '/phone', '/otp'};
 /// The app router. Redirects react to auth state changes via [refreshListenable].
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
-  ref.listen(authControllerProvider, (_, __) => refresh.value++);
+  // Only redirect-relevant changes bump the router; refreshing on every user
+  // object change (e.g. a profile edit) races with in-flight pops.
+  ref.listen(authControllerProvider, (prev, next) {
+    if (prev?.isAuthenticated != next.isAuthenticated ||
+        prev?.initializing != next.initializing) {
+      refresh.value++;
+    }
+  });
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -49,6 +58,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => OtpScreen(phone: state.uri.queryParameters['phone'] ?? ''),
       ),
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+      GoRoute(path: '/account', builder: (_, __) => const AccountScreen()),
+      GoRoute(path: '/account/edit', builder: (_, __) => const EditProfileScreen()),
       GoRoute(path: '/book/route', builder: (_, __) => const RouteScreen()),
       GoRoute(path: '/book/package', builder: (_, __) => const PackageScreen()),
       GoRoute(path: '/book/schedule', builder: (_, __) => const ScheduleScreen()),

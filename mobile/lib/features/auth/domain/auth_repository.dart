@@ -10,4 +10,6 @@ abstract interface class AuthRepository {
   Future<AppUser> currentUser();
 
   Future<AppUser> updateProfile({String? name, UserRole? role});
+
+  Future<void> deleteAccount();
 }

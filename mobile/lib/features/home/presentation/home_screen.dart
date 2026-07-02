@@ -27,7 +27,17 @@ class HomeScreen extends ConsumerWidget {
     final recents = ref.watch(recentPlacesProvider);
 
     return Scaffold(
-      bottomNavigationBar: const SomaBottomNav(currentIndex: 0),
+      bottomNavigationBar: SomaBottomNav(
+        currentIndex: 0,
+        onTap: (index) {
+          if (index == 1) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Activity is coming soon.')),
+            );
+          }
+          if (index == 2) context.go('/account');
+        },
+      ),
       body: Stack(
         children: [
           const Positioned.fill(child: MapBackdrop()),
