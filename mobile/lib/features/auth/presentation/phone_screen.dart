@@ -36,12 +36,15 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
     setState(() => _busy = true);
     try {
       await ref.read(authControllerProvider.notifier).requestOtp(_e164);
-      if (mounted) context.push('/otp?phone=$_e164');
+      // Encode so the leading '+' survives URL query decoding.
+      if (mounted) {
+        context.push('/otp?phone=${Uri.encodeQueryComponent(_e164)}');
+      }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -52,74 +55,106 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(26, 6, 26, 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SomaBackButton(),
-              const SizedBox(height: 32),
-              Text('Enter your phone\nnumber', style: SomaText.h1),
-              const SizedBox(height: 10),
-              Text("We'll text you a code to verify it's really you.", style: SomaText.body),
-              const SizedBox(height: 30),
-              Row(
-                children: [
-                  Container(
-                    height: 58,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-                      border: Border.all(color: SomaColors.border, width: 1.5),
-                    ),
-                    child: Row(
-                      children: [
-                        const Text('🇬🇭', style: TextStyle(fontSize: 18)),
-                        const SizedBox(width: 6),
-                        Text('+233', style: SomaText.label),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SizedBox(
-                      height: 58,
-                      child: TextField(
-                        controller: _controller,
-                        keyboardType: TextInputType.phone,
-                        autofocus: true,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        style: SomaText.label,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: '24 123 4567',
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                          enabledBorder: _border(SomaColors.border),
-                          focusedBorder: _border(SomaColors.primary),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(26, 6, 26, 26),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SomaBackButton(),
+                      const SizedBox(height: 32),
+                      Text('Enter your phone\nnumber', style: SomaText.h1),
+                      const SizedBox(height: 10),
+                      Text(
+                        "We'll text you a code to verify it's really you.",
+                        style: SomaText.body,
+                      ),
+                      const SizedBox(height: 30),
+                      SizedBox(
+                        height: SomaSpacing.fieldHeight,
+                        child: Row(
+                          // Stretch both boxes to the row height so they always match.
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  SomaSpacing.radiusField,
+                                ),
+                                border: Border.all(
+                                  color: SomaColors.border,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    '🇬🇭',
+                                    style: TextStyle(fontSize: 18),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text('+233', style: SomaText.label),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _controller,
+                                keyboardType: TextInputType.phone,
+                                autofocus: true,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                style: SomaText.label,
+                                textAlignVertical: TextAlignVertical.center,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  hintText: '24 123 4567',
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  enabledBorder: _border(SomaColors.border),
+                                  focusedBorder: _border(SomaColors.primary),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Standard SMS rates may apply.',
+                        style: SomaText.caption,
+                      ),
+                      const Spacer(),
+                      PrimaryButton(
+                        label: 'Continue',
+                        trailingArrow: true,
+                        busy: _busy,
+                        onPressed: _valid ? _continue : null,
+                      ),
+                      const SizedBox(height: 16),
+                      Center(
+                        child: Text(
+                          'By continuing you agree to our Terms & Privacy Policy',
+                          textAlign: TextAlign.center,
+                          style: SomaText.small,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text('Standard SMS rates may apply.', style: SomaText.caption),
-              const Spacer(),
-              PrimaryButton(
-                label: 'Continue',
-                trailingArrow: true,
-                busy: _busy,
-                onPressed: _valid ? _continue : null,
-              ),
-              const SizedBox(height: 16),
-              Center(
-                child: Text(
-                  'By continuing you agree to our Terms & Privacy Policy',
-                  textAlign: TextAlign.center,
-                  style: SomaText.small,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -127,7 +162,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   }
 
   OutlineInputBorder _border(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-        borderSide: BorderSide(color: color, width: 1.5),
-      );
+    borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+    borderSide: BorderSide(color: color, width: 1.5),
+  );
 }

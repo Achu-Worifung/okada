@@ -34,13 +34,15 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
   Future<void> _confirm() async {
     setState(() => _submitting = true);
     try {
-      final delivery = await ref.read(bookingControllerProvider.notifier).submit();
+      final delivery = await ref
+          .read(bookingControllerProvider.notifier)
+          .submit();
       if (mounted) context.go('/track/${delivery.id}');
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -83,12 +85,17 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                         return const Padding(
                           padding: EdgeInsets.all(16),
                           child: Center(
-                            child: CircularProgressIndicator(color: SomaColors.primary),
+                            child: CircularProgressIndicator(
+                              color: SomaColors.primary,
+                            ),
                           ),
                         );
                       }
                       if (snapshot.hasError) {
-                        return Text(asApiException(snapshot.error!).message, style: SomaText.body);
+                        return Text(
+                          asApiException(snapshot.error!).message,
+                          style: SomaText.body,
+                        );
                       }
                       return _FareBreakdown(fare: snapshot.data!);
                     },
@@ -100,8 +107,9 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                     _PaymentOption(
                       method: method,
                       selected: draft.paymentMethod == method,
-                      onTap: () =>
-                          ref.read(bookingControllerProvider.notifier).setPaymentMethod(method),
+                      onTap: () => ref
+                          .read(bookingControllerProvider.notifier)
+                          .setPaymentMethod(method),
                     ),
                 ],
               ),
@@ -130,32 +138,32 @@ class _RouteSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget row(Color color, bool square, String label, String value) => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Container(
-                width: 11,
-                height: 11,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: square ? BoxShape.rectangle : BoxShape.circle,
-                  borderRadius: square ? BorderRadius.circular(2) : null,
-                ),
-              ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Container(
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              color: color,
+              shape: square ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: square ? BorderRadius.circular(2) : null,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: SomaText.caption),
-                  Text(value, style: SomaText.label),
-                ],
-              ),
-            ),
-          ],
-        );
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: SomaText.caption),
+              Text(value, style: SomaText.label),
+            ],
+          ),
+        ),
+      ],
+    );
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -185,21 +193,32 @@ class _FareBreakdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget line(String label, String value, {bool bold = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(label,
-                  style: bold ? SomaText.titleM : SomaText.label.copyWith(color: SomaColors.textSecondary)),
-              Text(value, style: bold ? SomaText.titleM : SomaText.label),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: bold
+                  ? SomaText.titleM
+                  : SomaText.label.copyWith(color: SomaColors.textSecondary),
+            ),
           ),
-        );
+          const SizedBox(width: 12),
+          Text(value, style: bold ? SomaText.titleM : SomaText.label),
+        ],
+      ),
+    );
 
     return Column(
       children: [
         line('Base fare', money(fare.baseFare)),
-        line('Distance (${fare.distanceKm.toStringAsFixed(1)} km)', money(fare.distanceFee)),
+        line(
+          'Distance (${fare.distanceKm.toStringAsFixed(1)} km)',
+          money(fare.distanceFee),
+        ),
         line('Service fee', money(fare.serviceFee)),
         const Divider(height: 18, color: SomaColors.border),
         line('Total', money(fare.totalFare), bold: true),
@@ -209,7 +228,11 @@ class _FareBreakdown extends StatelessWidget {
 }
 
 class _PaymentOption extends StatelessWidget {
-  const _PaymentOption({required this.method, required this.selected, required this.onTap});
+  const _PaymentOption({
+    required this.method,
+    required this.selected,
+    required this.onTap,
+  });
 
   final PaymentMethod method;
   final bool selected;
@@ -217,7 +240,9 @@ class _PaymentOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = method == PaymentMethod.cash ? Icons.payments_outlined : Icons.credit_card;
+    final icon = method == PaymentMethod.cash
+        ? Icons.payments_outlined
+        : Icons.credit_card;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -228,15 +253,24 @@ class _PaymentOption extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected ? SomaColors.primaryTint : SomaColors.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-            border: Border.all(color: selected ? SomaColors.primary : SomaColors.border, width: 1.5),
+            border: Border.all(
+              color: selected ? SomaColors.primary : SomaColors.border,
+              width: 1.5,
+            ),
           ),
           child: Row(
             children: [
-              Icon(icon, color: selected ? SomaColors.primary : SomaColors.textSecondary, size: 22),
+              Icon(
+                icon,
+                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                size: 22,
+              ),
               const SizedBox(width: 12),
               Expanded(child: Text(method.label, style: SomaText.label)),
               Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
                 color: selected ? SomaColors.primary : SomaColors.textMuted,
               ),
             ],

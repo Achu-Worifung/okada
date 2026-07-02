@@ -43,6 +43,11 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        # The Flutter web dev server binds a random port per run, so outside
+        # production accept any localhost origin regardless of port.
+        allow_origin_regex=(
+            None if settings.is_production else r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+        ),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

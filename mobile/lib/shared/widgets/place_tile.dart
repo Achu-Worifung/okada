@@ -41,9 +41,19 @@ class PlaceTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: SomaText.label),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SomaText.label,
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: SomaText.caption),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SomaText.caption,
+                  ),
                 ],
               ),
             ),

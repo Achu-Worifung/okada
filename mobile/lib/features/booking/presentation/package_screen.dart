@@ -44,14 +44,20 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
   }
 
   bool get _valid =>
-      _recipientName.text.trim().isNotEmpty && _recipientPhone.text.trim().length >= 9;
+      _recipientName.text.trim().isNotEmpty &&
+      _recipientPhone.text.trim().length >= 9;
 
   void _continue() {
-    ref.read(bookingControllerProvider.notifier).setPackage(
+    ref
+        .read(bookingControllerProvider.notifier)
+        .setPackage(
           size: _size,
-          description: _contents.text.trim().isEmpty ? null : _contents.text.trim(),
+          description: _contents.text.trim().isEmpty
+              ? null
+              : _contents.text.trim(),
           recipientName: _recipientName.text.trim(),
-          recipientPhone: '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
+          recipientPhone:
+              '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
         );
     context.push('/book/schedule');
   }
@@ -88,7 +94,8 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                             onTap: () => setState(() => _size = size),
                           ),
                         ),
-                        if (size != PackageSize.large) const SizedBox(width: 10),
+                        if (size != PackageSize.large)
+                          const SizedBox(width: 10),
                       ],
                     ],
                   ),
@@ -116,7 +123,12 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                     onChanged: (_) => setState(() {}),
                     prefix: Padding(
                       padding: const EdgeInsets.only(left: 16, right: 8),
-                      child: Text('+233', style: SomaText.label.copyWith(color: SomaColors.textSecondary)),
+                      child: Text(
+                        '+233',
+                        style: SomaText.label.copyWith(
+                          color: SomaColors.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -138,7 +150,11 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
 }
 
 class _SizeOption extends StatelessWidget {
-  const _SizeOption({required this.size, required this.selected, required this.onTap});
+  const _SizeOption({
+    required this.size,
+    required this.selected,
+    required this.onTap,
+  });
 
   final PackageSize size;
   final bool selected;
@@ -167,12 +183,30 @@ class _SizeOption extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(_icons[size],
-                size: 26, color: selected ? SomaColors.primary : SomaColors.textSecondary),
+            Icon(
+              _icons[size],
+              size: 26,
+              color: selected ? SomaColors.primary : SomaColors.textSecondary,
+            ),
             const SizedBox(height: 6),
-            Text(size.label, style: SomaText.caption.copyWith(color: SomaColors.ink, fontWeight: FontWeight.w700)),
+            Text(
+              size.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: SomaText.caption.copyWith(
+                color: SomaColors.ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(size.hint, style: SomaText.small),
+            Text(
+              size.hint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: SomaText.small,
+            ),
           ],
         ),
       ),

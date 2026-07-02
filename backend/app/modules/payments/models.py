@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Enum as SAEnum
 from sqlalchemy import Float, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.modules.enums import PaymentMethod, PaymentStatus
 
@@ -19,11 +18,11 @@ class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("deliveries.id", ondelete="CASCADE"), index=True, nullable=False
     )
     method: Mapped[PaymentMethod] = mapped_column(
-        SAEnum(PaymentMethod, name="payment_method"), nullable=False
+        str_enum(PaymentMethod, "payment_method"), nullable=False
     )
     amount: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[PaymentStatus] = mapped_column(
-        SAEnum(PaymentStatus, name="payment_status"),
+        str_enum(PaymentStatus, "payment_status"),
         default=PaymentStatus.PENDING,
         nullable=False,
     )

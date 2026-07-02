@@ -31,16 +31,27 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     );
     if (date == null) return;
     if (!mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
     if (time == null) return;
     setState(() {
       _now = false;
-      _scheduledAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
     });
   }
 
   void _continue() {
-    ref.read(bookingControllerProvider.notifier).setSchedule(_now ? null : _scheduledAt);
+    ref
+        .read(bookingControllerProvider.notifier)
+        .setSchedule(_now ? null : _scheduledAt);
     context.push('/book/confirm');
   }
 
@@ -52,39 +63,52 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const SomaBackButton(),
-                  const SizedBox(width: 14),
-                  Text('Pickup time', style: SomaText.h3),
-                ],
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const SomaBackButton(),
+                          const SizedBox(width: 14),
+                          Text('Pickup time', style: SomaText.h3),
+                        ],
+                      ),
+                      const SizedBox(height: 26),
+                      Text('When should the rider come?', style: SomaText.h2),
+                      const SizedBox(height: 24),
+                      _ScheduleOption(
+                        icon: Icons.flash_on,
+                        title: 'Pick up now',
+                        subtitle: 'A rider arrives in ~8 min',
+                        selected: _now,
+                        onTap: () => setState(() => _now = true),
+                      ),
+                      const SizedBox(height: 14),
+                      _ScheduleOption(
+                        icon: Icons.schedule,
+                        title: 'Schedule for later',
+                        subtitle: laterLabel,
+                        selected: !_now,
+                        onTap: _pickLater,
+                      ),
+                      const Spacer(),
+                      PrimaryButton(
+                        label: 'Continue',
+                        trailingArrow: true,
+                        onPressed: _continue,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 26),
-              Text('When should the rider come?', style: SomaText.h2),
-              const SizedBox(height: 24),
-              _ScheduleOption(
-                icon: Icons.flash_on,
-                title: 'Pick up now',
-                subtitle: 'A rider arrives in ~8 min',
-                selected: _now,
-                onTap: () => setState(() => _now = true),
-              ),
-              const SizedBox(height: 14),
-              _ScheduleOption(
-                icon: Icons.schedule,
-                title: 'Schedule for later',
-                subtitle: laterLabel,
-                selected: !_now,
-                onTap: _pickLater,
-              ),
-              const Spacer(),
-              PrimaryButton(label: 'Continue', trailingArrow: true, onPressed: _continue),
-            ],
+            ),
           ),
         ),
       ),
@@ -117,7 +141,10 @@ class _ScheduleOption extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? SomaColors.primaryTint : SomaColors.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(color: selected ? SomaColors.primary : SomaColors.border, width: 1.5),
+          border: Border.all(
+            color: selected ? SomaColors.primary : SomaColors.border,
+            width: 1.5,
+          ),
         ),
         child: Row(
           children: [
@@ -128,7 +155,10 @@ class _ScheduleOption extends StatelessWidget {
                 color: selected ? SomaColors.primary : SomaColors.bgSoft,
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: selected ? Colors.white : SomaColors.textSecondary),
+              child: Icon(
+                icon,
+                color: selected ? Colors.white : SomaColors.textSecondary,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -141,7 +171,12 @@ class _ScheduleOption extends StatelessWidget {
                 ],
               ),
             ),
-            if (selected) const Icon(Icons.check_circle, color: SomaColors.primary, size: 24),
+            if (selected)
+              const Icon(
+                Icons.check_circle,
+                color: SomaColors.primary,
+                size: 24,
+              ),
           ],
         ),
       ),

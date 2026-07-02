@@ -4,11 +4,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Enum as SAEnum
 from sqlalchemy import DateTime, Float, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin, _utcnow
 from app.modules.enums import (
     DeliveryStatus,
@@ -38,7 +37,7 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Package
     package_size: Mapped[PackageSize] = mapped_column(
-        SAEnum(PackageSize, name="package_size"), nullable=False
+        str_enum(PackageSize, "package_size"), nullable=False
     )
     package_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -47,7 +46,7 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Lifecycle
     status: Mapped[DeliveryStatus] = mapped_column(
-        SAEnum(DeliveryStatus, name="delivery_status"),
+        str_enum(DeliveryStatus, "delivery_status"),
         default=DeliveryStatus.PENDING,
         index=True,
         nullable=False,
@@ -62,10 +61,10 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Payment
     payment_method: Mapped[PaymentMethod] = mapped_column(
-        SAEnum(PaymentMethod, name="payment_method"), nullable=False
+        str_enum(PaymentMethod, "payment_method"), nullable=False
     )
     payment_status: Mapped[PaymentStatus] = mapped_column(
-        SAEnum(PaymentStatus, name="payment_status"),
+        str_enum(PaymentStatus, "payment_status"),
         default=PaymentStatus.PENDING,
         nullable=False,
     )
@@ -86,7 +85,7 @@ class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
         ForeignKey("deliveries.id", ondelete="CASCADE"), index=True, nullable=False
     )
     status: Mapped[DeliveryStatus] = mapped_column(
-        SAEnum(DeliveryStatus, name="delivery_status"), nullable=False
+        str_enum(DeliveryStatus, "delivery_status"), nullable=False
     )
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lng: Mapped[float | None] = mapped_column(Float, nullable=True)

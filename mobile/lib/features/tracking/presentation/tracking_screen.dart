@@ -79,37 +79,38 @@ class _StatusSheet extends StatelessWidget {
   final VoidCallback onAdvance;
   final VoidCallback onDone;
 
-  ({String title, String subtitle, IconData icon}) get _copy => switch (status) {
+  ({String title, String subtitle, IconData icon}) get _copy =>
+      switch (status) {
         DeliveryStatus.pending => (
-            title: 'Finding a rider…',
-            subtitle: 'Matching you with a nearby okada rider.',
-            icon: Icons.radar,
-          ),
+          title: 'Finding a rider…',
+          subtitle: 'Matching you with a nearby okada rider.',
+          icon: Icons.radar,
+        ),
         DeliveryStatus.accepted => (
-            title: 'Rider on the way',
-            subtitle: 'Your rider is heading to the pickup point.',
-            icon: Icons.two_wheeler,
-          ),
+          title: 'Rider on the way',
+          subtitle: 'Your rider is heading to the pickup point.',
+          icon: Icons.two_wheeler,
+        ),
         DeliveryStatus.pickedUp => (
-            title: 'Package picked up',
-            subtitle: 'Your package is now with the rider.',
-            icon: Icons.inventory_2_outlined,
-          ),
+          title: 'Package picked up',
+          subtitle: 'Your package is now with the rider.',
+          icon: Icons.inventory_2_outlined,
+        ),
         DeliveryStatus.inTransit => (
-            title: 'In transit',
-            subtitle: 'On the way to ${delivery.recipientName}.',
-            icon: Icons.local_shipping_outlined,
-          ),
+          title: 'In transit',
+          subtitle: 'On the way to ${delivery.recipientName}.',
+          icon: Icons.local_shipping_outlined,
+        ),
         DeliveryStatus.delivered => (
-            title: 'Delivered',
-            subtitle: 'Delivered to ${delivery.recipientName}. Thank you!',
-            icon: Icons.check_circle,
-          ),
+          title: 'Delivered',
+          subtitle: 'Delivered to ${delivery.recipientName}. Thank you!',
+          icon: Icons.check_circle,
+        ),
         DeliveryStatus.cancelled => (
-            title: 'Cancelled',
-            subtitle: 'This delivery was cancelled.',
-            icon: Icons.cancel_outlined,
-          ),
+          title: 'Cancelled',
+          subtitle: 'This delivery was cancelled.',
+          icon: Icons.cancel_outlined,
+        ),
       };
 
   @override
@@ -137,11 +138,16 @@ class _StatusSheet extends StatelessWidget {
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: delivered ? SomaColors.primary : SomaColors.primaryTint,
+                      color: delivered
+                          ? SomaColors.primary
+                          : SomaColors.primaryTint,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(copy.icon,
-                        color: delivered ? Colors.white : SomaColors.primary, size: 26),
+                    child: Icon(
+                      copy.icon,
+                      color: delivered ? Colors.white : SomaColors.primary,
+                      size: 26,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -168,10 +174,18 @@ class _StatusSheet extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(delivery.dropoffAddress,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: SomaText.label),
+                      child: Text(
+                        delivery.dropoffAddress,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SomaText.label,
+                      ),
                     ),
-                    Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+                    const SizedBox(width: 12),
+                    Text(
+                      money(delivery.fare.totalFare),
+                      style: SomaText.titleM,
+                    ),
                   ],
                 ),
               ),
@@ -183,13 +197,22 @@ class _StatusSheet extends StatelessWidget {
                   onPressed: onAdvance,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
-                    side: const BorderSide(color: SomaColors.border, width: 1.5),
+                    side: const BorderSide(
+                      color: SomaColors.border,
+                      width: 1.5,
+                    ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+                      borderRadius: BorderRadius.circular(
+                        SomaSpacing.radiusButton,
+                      ),
                     ),
                   ),
-                  child: Text('Advance status (demo)',
-                      style: SomaText.label.copyWith(color: SomaColors.textSecondary)),
+                  child: Text(
+                    'Advance status (demo)',
+                    style: SomaText.label.copyWith(
+                      color: SomaColors.textSecondary,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -244,8 +267,8 @@ class _Loading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: SomaColors.primary)),
-      );
+    body: Center(child: CircularProgressIndicator(color: SomaColors.primary)),
+  );
 }
 
 class _ErrorView extends StatelessWidget {
@@ -255,11 +278,11 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(message, style: SomaText.body, textAlign: TextAlign.center),
-          ),
-        ),
-      );
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(message, style: SomaText.body, textAlign: TextAlign.center),
+      ),
+    ),
+  );
 }

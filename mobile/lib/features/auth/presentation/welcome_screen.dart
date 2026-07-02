@@ -13,81 +13,105 @@ class WelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(26, 12, 26, 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: SomaColors.primary,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(Icons.inventory_2_outlined, color: Colors.white, size: 17),
-                  ),
-                  const SizedBox(width: 9),
-                  Text('Soma', style: SomaText.h2),
-                ],
-              ),
-              const SizedBox(height: 26),
-              AspectRatio(
-                aspectRatio: 1.6,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    color: SomaColors.bgSofter,
-                  ),
-                  child: Center(
-                    child: Icon(Icons.delivery_dining, size: 72, color: SomaColors.textMuted),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 26),
-              Text('Send anything,\nacross the city.', style: SomaText.display),
-              const SizedBox(height: 12),
-              Text(
-                'Book a rider to pick up and deliver your package in minutes — no middleman.',
-                style: SomaText.body,
-              ),
-              const Spacer(),
-              _RoleCard(
-                title: 'Send a package',
-                subtitle: 'Request a pickup now',
-                icon: Icons.inventory_2_outlined,
-                highlighted: true,
-                onTap: () => context.push('/phone'),
-              ),
-              const SizedBox(height: 12),
-              _RoleCard(
-                title: 'Become a rider',
-                subtitle: 'Earn delivering packages',
-                icon: Icons.two_wheeler_outlined,
-                onTap: () => context.push('/phone'),
-              ),
-              const SizedBox(height: 20),
-              Center(
-                child: GestureDetector(
-                  onTap: () => context.push('/phone'),
-                  child: Text.rich(
-                    TextSpan(
-                      text: 'Already have an account? ',
-                      style: SomaText.label.copyWith(
-                          color: SomaColors.textSecondary, fontWeight: FontWeight.w500),
-                      children: [
-                        TextSpan(
-                          text: 'Log in',
-                          style: SomaText.label.copyWith(color: SomaColors.primary),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(26, 12, 26, 26),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: SomaColors.primary,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: const Icon(
+                              Icons.inventory_2_outlined,
+                              color: Colors.white,
+                              size: 17,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Text('Soma', style: SomaText.h2),
+                        ],
+                      ),
+                      const SizedBox(height: 26),
+                      AspectRatio(
+                        aspectRatio: 1.6,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            color: SomaColors.bgSofter,
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.delivery_dining,
+                              size: 72,
+                              color: SomaColors.textMuted,
+                            ),
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 26),
+                      Text(
+                        'Send anything,\nacross the city.',
+                        style: SomaText.display,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Book a rider to pick up and deliver your package in minutes — no middleman.',
+                        style: SomaText.body,
+                      ),
+                      const Spacer(),
+                      _RoleCard(
+                        title: 'Send a package',
+                        subtitle: 'Request a pickup now',
+                        icon: Icons.inventory_2_outlined,
+                        highlighted: true,
+                        onTap: () => context.push('/phone'),
+                      ),
+                      const SizedBox(height: 12),
+                      _RoleCard(
+                        title: 'Become a rider',
+                        subtitle: 'Earn delivering packages',
+                        icon: Icons.two_wheeler_outlined,
+                        onTap: () => context.push('/phone'),
+                      ),
+                      const SizedBox(height: 20),
+                      Center(
+                        child: GestureDetector(
+                          onTap: () => context.push('/phone'),
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'Already have an account? ',
+                              style: SomaText.label.copyWith(
+                                color: SomaColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: 'Log in',
+                                  style: SomaText.label.copyWith(
+                                    color: SomaColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -121,7 +145,9 @@ class _RoleCard extends StatelessWidget {
           color: highlighted ? SomaColors.primaryTint : SomaColors.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
           border: Border.all(
-            color: highlighted ? SomaColors.primaryTintBorder : SomaColors.border,
+            color: highlighted
+                ? SomaColors.primaryTintBorder
+                : SomaColors.border,
             width: 1.5,
           ),
         ),
@@ -134,7 +160,11 @@ class _RoleCard extends StatelessWidget {
                 color: highlighted ? SomaColors.primary : SomaColors.bgSofter,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: highlighted ? Colors.white : SomaColors.ink, size: 22),
+              child: Icon(
+                icon,
+                color: highlighted ? Colors.white : SomaColors.ink,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -146,13 +176,18 @@ class _RoleCard extends StatelessWidget {
                   Text(
                     subtitle,
                     style: SomaText.caption.copyWith(
-                        color: highlighted ? SomaColors.primaryTextOnTint : SomaColors.textSecondary),
+                      color: highlighted
+                          ? SomaColors.primaryTextOnTint
+                          : SomaColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right,
-                color: highlighted ? SomaColors.primary : SomaColors.textMuted),
+            Icon(
+              Icons.chevron_right,
+              color: highlighted ? SomaColors.primary : SomaColors.textMuted,
+            ),
           ],
         ),
       ),

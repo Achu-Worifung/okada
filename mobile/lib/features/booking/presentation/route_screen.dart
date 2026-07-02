@@ -40,9 +40,13 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
 
   Future<void> _search(String query) async {
     try {
-      final results = await ref.read(bookingControllerProvider.notifier).search(query);
+      final results = await ref
+          .read(bookingControllerProvider.notifier)
+          .search(query);
       if (mounted) setState(() => _results = results);
-    } catch (_) {/* ignore transient search errors */}
+    } catch (_) {
+      /* ignore transient search errors */
+    }
   }
 
   Future<void> _select(PlaceSuggestion suggestion) async {
@@ -58,9 +62,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
       _controller.clear();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
       }
     } finally {
       if (mounted) setState(() => _resolving = false);
@@ -116,15 +120,21 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
               ),
               const SizedBox(height: 16),
               SizedBox(
-                height: 52,
+                height: SomaSpacing.fieldHeight,
                 child: TextField(
                   controller: _controller,
                   autofocus: true,
                   onChanged: _search,
                   style: SomaText.label,
+                  textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
-                    hintText: _editingPickup ? 'Search pickup…' : 'Search destination…',
-                    prefixIcon: const Icon(Icons.search, color: SomaColors.textSecondary),
+                    hintText: _editingPickup
+                        ? 'Search pickup…'
+                        : 'Search destination…',
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: SomaColors.textSecondary,
+                    ),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                     enabledBorder: _border(SomaColors.border),
                     focusedBorder: _border(SomaColors.primary),
@@ -134,7 +144,11 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
               const SizedBox(height: 6),
               Expanded(
                 child: _resolving
-                    ? const Center(child: CircularProgressIndicator(color: SomaColors.primary))
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: SomaColors.primary,
+                        ),
+                      )
                     : ListView.separated(
                         itemCount: _results.length,
                         separatorBuilder: (_, __) =>
@@ -148,7 +162,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
               ),
               PrimaryButton(
                 label: 'Confirm destination',
-                onPressed: draft.hasRoute ? () => context.push('/book/package') : null,
+                onPressed: draft.hasRoute
+                    ? () => context.push('/book/package')
+                    : null,
               ),
             ],
           ),
@@ -158,9 +174,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
   }
 
   OutlineInputBorder _border(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-        borderSide: BorderSide(color: color, width: 1.5),
-      );
+    borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+    borderSide: BorderSide(color: color, width: 1.5),
+  );
 }
 
 class _RouteRow extends StatelessWidget {

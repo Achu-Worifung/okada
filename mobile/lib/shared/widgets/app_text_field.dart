@@ -25,28 +25,37 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    final singleLine = maxLines == 1;
+    final field = TextField(
       controller: controller,
       keyboardType: keyboardType,
       maxLines: maxLines,
       onChanged: onChanged,
       style: SomaText.label,
+      textAlignVertical: singleLine ? TextAlignVertical.center : null,
       decoration: InputDecoration(
         hintText: hintText,
         hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
         prefixIcon: prefix,
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: singleLine ? 0 : 16,
+        ),
         filled: true,
         fillColor: SomaColors.surface,
         enabledBorder: _border(SomaColors.border),
         focusedBorder: _border(SomaColors.primary),
       ),
     );
+    // Pin single-line fields to the shared field height so forms line up.
+    return singleLine
+        ? SizedBox(height: SomaSpacing.fieldHeight, child: field)
+        : field;
   }
 
   OutlineInputBorder _border(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-        borderSide: BorderSide(color: color, width: 1.5),
-      );
+    borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+    borderSide: BorderSide(color: color, width: 1.5),
+  );
 }

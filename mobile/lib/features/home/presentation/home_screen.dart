@@ -33,16 +33,29 @@ class HomeScreen extends ConsumerWidget {
           const Positioned.fill(child: MapBackdrop()),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _GreetingChip(initial: user?.displayInitial ?? 'S', name: user?.name ?? 'there'),
+                  Flexible(
+                    child: _GreetingChip(
+                      initial: user?.displayInitial ?? 'S',
+                      name: user?.name ?? 'there',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Container(
                     width: 44,
                     height: 44,
-                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                    child: const Icon(Icons.notifications_none, color: SomaColors.ink, size: 20),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none,
+                      color: SomaColors.ink,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -74,20 +87,36 @@ class HomeScreen extends ConsumerWidget {
                       const SizedBox(height: 16),
                       InkWell(
                         onTap: () => _startBooking(ref, context),
-                        borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+                        borderRadius: BorderRadius.circular(
+                          SomaSpacing.radiusButton,
+                        ),
                         child: Container(
-                          height: 58,
+                          height: SomaSpacing.fieldHeight,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           decoration: BoxDecoration(
                             color: SomaColors.bgSoft,
-                            borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+                            borderRadius: BorderRadius.circular(
+                              SomaSpacing.radiusButton,
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.search, color: SomaColors.textSecondary, size: 20),
+                              const Icon(
+                                Icons.search,
+                                color: SomaColors.textSecondary,
+                                size: 20,
+                              ),
                               const SizedBox(width: 12),
-                              Text("Where's your package going?",
-                                  style: SomaText.label.copyWith(color: SomaColors.textSlate)),
+                              Expanded(
+                                child: Text(
+                                  "Where's your package going?",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: SomaText.label.copyWith(
+                                    color: SomaColors.textSlate,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -96,7 +125,9 @@ class HomeScreen extends ConsumerWidget {
                       recents.when(
                         loading: () => const Padding(
                           padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(color: SomaColors.primary),
+                          child: CircularProgressIndicator(
+                            color: SomaColors.primary,
+                          ),
                         ),
                         error: (_, __) => const SizedBox.shrink(),
                         data: (places) => Column(
@@ -143,15 +174,26 @@ class _GreetingChip extends StatelessWidget {
           CircleAvatar(
             radius: 18,
             backgroundColor: SomaColors.primary,
-            child: Text(initial, style: SomaText.label.copyWith(color: Colors.white)),
+            child: Text(
+              initial,
+              style: SomaText.label.copyWith(color: Colors.white),
+            ),
           ),
           const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Good day', style: SomaText.small),
-              Text(name, style: SomaText.labelBold),
-            ],
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Good day', style: SomaText.small),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.labelBold,
+                ),
+              ],
+            ),
           ),
         ],
       ),

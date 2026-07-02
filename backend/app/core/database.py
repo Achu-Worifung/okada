@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from enum import StrEnum
 
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -19,6 +21,19 @@ class Base(DeclarativeBase):
     Importing models registers them on ``Base.metadata`` which Alembic uses for
     autogeneration.
     """
+
+
+def str_enum(enum_cls: type[StrEnum], name: str) -> SAEnum:
+    """A SQLAlchemy enum type that stores the members' *values* (e.g. ``sender``).
+
+    Plain ``SAEnum(Enum)`` persists member *names* (``SENDER``), which does not
+    match the lowercase values the migrations create the Postgres types with.
+    """
+    return SAEnum(
+        enum_cls,
+        name=name,
+        values_callable=lambda cls: [member.value for member in cls],
+    )
 
 
 _settings = get_settings()
