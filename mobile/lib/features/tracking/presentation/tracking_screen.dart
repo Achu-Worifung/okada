@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
-import '../../../shared/widgets/map_backdrop.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../../../shared/widgets/soma_map.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
@@ -40,7 +42,16 @@ class TrackingScreen extends ConsumerWidget {
               Positioned.fill(
                 child: delivered
                     ? const ColoredBox(color: SomaColors.primaryTint)
-                    : const MapBackdrop(markerAlignment: Alignment(0, -0.35)),
+                    : SomaMap(
+                        pickup: LatLng(
+                          delivery.pickupLat,
+                          delivery.pickupLng,
+                        ),
+                        dropoff: LatLng(
+                          delivery.dropoffLat,
+                          delivery.dropoffLng,
+                        ),
+                      ),
               ),
               Align(
                 alignment: Alignment.bottomCenter,

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/colors.dart';
@@ -9,6 +12,8 @@ import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
+import '../../../shared/widgets/soma_map.dart';
+import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 
@@ -22,6 +27,7 @@ class RouteScreen extends ConsumerStatefulWidget {
 
 class _RouteScreenState extends ConsumerState<RouteScreen> {
   final _controller = TextEditingController();
+  Timer? _debounce;
   bool _editingPickup = false; // default to editing the destination
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
@@ -34,8 +40,16 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Waits for a pause in typing before hitting the places API.
+  void _onQueryChanged(String query) {
+    setState(() {}); // reflect empty/non-empty query in the map preview
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () => _search(query));
   }
 
   Future<void> _search(String query) async {
@@ -43,7 +57,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
       final results = await ref
           .read(bookingControllerProvider.notifier)
           .search(query);
-      if (mounted) setState(() => _results = results);
+      if (mounted && _controller.text.trim() == query.trim()) {
+        setState(() => _results = results);
+      }
     } catch (_) {
       /* ignore transient search errors */
     }
@@ -124,7 +140,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 child: TextField(
                   controller: _controller,
                   autofocus: true,
-                  onChanged: _search,
+                  onChanged: _onQueryChanged,
                   style: SomaText.label,
                   textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
@@ -142,24 +158,8 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Expanded(
-                child: _resolving
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: SomaColors.primary,
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: _results.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1, color: SomaColors.divider),
-                        itemBuilder: (_, i) => PlaceTile(
-                          title: _results[i].title,
-                          subtitle: _results[i].subtitle,
-                          onTap: () => _select(_results[i]),
-                        ),
-                      ),
-              ),
+              Expanded(child: _buildResultsArea(draft)),
+              const SizedBox(height: 12),
               PrimaryButton(
                 label: 'Confirm destination',
                 onPressed: draft.hasRoute
@@ -169,6 +169,43 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Search results while typing; a live map preview of the chosen route once
+  /// the query is cleared and at least one point is set.
+  Widget _buildResultsArea(BookingDraft draft) {
+    if (_resolving) {
+      return const Center(
+        child: CircularProgressIndicator(color: SomaColors.primary),
+      );
+    }
+
+    final showMap = _controller.text.trim().isEmpty &&
+        (draft.pickup != null || draft.dropoff != null);
+    if (showMap) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        child: SomaMap(
+          pickup: draft.pickup != null
+              ? LatLng(draft.pickup!.lat, draft.pickup!.lng)
+              : null,
+          dropoff: draft.dropoff != null
+              ? LatLng(draft.dropoff!.lat, draft.dropoff!.lng)
+              : null,
+        ),
+      );
+    }
+
+    return ListView.separated(
+      itemCount: _results.length,
+      separatorBuilder: (_, __) =>
+          const Divider(height: 1, color: SomaColors.divider),
+      itemBuilder: (_, i) => PlaceTile(
+        title: _results[i].title,
+        subtitle: _results[i].subtitle,
+        onTap: () => _select(_results[i]),
       ),
     );
   }

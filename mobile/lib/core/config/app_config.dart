@@ -17,4 +17,9 @@ class AppConfig {
     'WS_BASE_URL',
     defaultValue: 'ws://localhost:8000/api/v1',
   );
+
+  /// Google Maps SDK key. On web it is injected into the Maps JS loader at
+  /// startup; on Android the key comes from `local.properties` via Gradle.
+  /// Supply for web with `--dart-define=MAP_SDK_API=<key>`.
+  static const String mapSdkApiKey = String.fromEnvironment('MAP_SDK_API');
 }

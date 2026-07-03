@@ -34,6 +34,6 @@ async def update_me(
     return UserRead.model_validate(user)
 
 
-@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 async def delete_me(user_id: CurrentUserId, service: UserServiceDep) -> None:
     await service.delete(user_id)

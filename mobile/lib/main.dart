@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/config/app_config.dart';
+import 'core/location/maps_loader.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // On web, load the Maps JS SDK with the build-time key before the first map
+  // renders. No-op on other platforms (configured natively).
+  await loadMapsSdk(AppConfig.mapSdkApiKey);
   runApp(const ProviderScope(child: SomaApp()));
 }
 

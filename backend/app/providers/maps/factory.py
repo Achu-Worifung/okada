@@ -5,9 +5,13 @@ from app.core.config import Settings
 from app.providers.maps.base import GeoProvider
 from app.providers.maps.fake import FakeGeoProvider
 from app.providers.maps.google import GoogleGeoProvider
+from app.providers.maps.photon import PhotonGeoProvider
 
 
 def build_geo_provider(settings: Settings) -> GeoProvider:
-    if settings.providers_live and settings.google_maps_api_key:
+    if not settings.providers_live:
+        return FakeGeoProvider()
+    if settings.google_maps_api_key:
         return GoogleGeoProvider(api_key=settings.google_maps_api_key)
-    return FakeGeoProvider()
+    # Live but no Google key — free OpenStreetMap stack (Photon + OSRM).
+    return PhotonGeoProvider()

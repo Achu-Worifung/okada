@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
-import '../../../shared/widgets/map_backdrop.dart';
+import '../../../shared/widgets/soma_map.dart';
 import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -40,7 +40,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: Stack(
         children: [
-          const Positioned.fill(child: MapBackdrop()),
+          const Positioned.fill(child: SomaMap()),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),

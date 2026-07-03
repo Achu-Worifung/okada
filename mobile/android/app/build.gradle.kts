@@ -1,8 +1,20 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Read secrets (e.g. the Google Maps key) from local.properties so they stay out
+// of source control and can be injected into the AndroidManifest.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        FileInputStream(file).use { load(it) }
+    }
 }
 
 android {
@@ -28,6 +40,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Injected into AndroidManifest as ${MAPS_API_KEY} for the Google Maps SDK.
+        manifestPlaceholders["MAPS_API_KEY"] =
+            localProperties.getProperty("MAP_SDK_API") ?: ""
     }
 
     buildTypes {

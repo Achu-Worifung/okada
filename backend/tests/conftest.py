@@ -6,20 +6,25 @@ whole suite runs with no PostgreSQL, network or external API keys.
 """
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import (
+# Force the dev fakes regardless of the local .env (real env vars take
+# precedence over the dotenv file) so the suite always runs offline.
+os.environ["PROVIDERS_LIVE"] = "false"
+
+import pytest_asyncio  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import StaticPool  # noqa: E402
 
-import app.models  # noqa: F401  (register models on Base.metadata)
-from app.core.database import Base, get_session, get_session_factory
-from app.main import app
+import app.models  # noqa: F401, E402  (register models on Base.metadata)
+from app.core.database import Base, get_session, get_session_factory  # noqa: E402
+from app.main import app  # noqa: E402
 
 TEST_PHONE = "+233241234567"
 DEV_CODE = "000000"

@@ -119,7 +119,11 @@ class Delivery {
     required this.id,
     required this.status,
     required this.pickupAddress,
+    required this.pickupLat,
+    required this.pickupLng,
     required this.dropoffAddress,
+    required this.dropoffLat,
+    required this.dropoffLng,
     required this.recipientName,
     required this.fare,
     required this.paymentMethod,
@@ -130,7 +134,11 @@ class Delivery {
   final String id;
   final DeliveryStatus status;
   final String pickupAddress;
+  final double pickupLat;
+  final double pickupLng;
   final String dropoffAddress;
+  final double dropoffLat;
+  final double dropoffLng;
   final String recipientName;
   final Fare fare;
   final PaymentMethod paymentMethod;
@@ -141,7 +149,11 @@ class Delivery {
         id: json['id'] as String,
         status: DeliveryStatus.fromString(json['status'] as String),
         pickupAddress: json['pickup_address'] as String,
+        pickupLat: (json['pickup_lat'] as num).toDouble(),
+        pickupLng: (json['pickup_lng'] as num).toDouble(),
         dropoffAddress: json['dropoff_address'] as String,
+        dropoffLat: (json['dropoff_lat'] as num).toDouble(),
+        dropoffLng: (json['dropoff_lng'] as num).toDouble(),
         recipientName: json['recipient_name'] as String,
         fare: Fare.fromJson(json),
         paymentMethod:
