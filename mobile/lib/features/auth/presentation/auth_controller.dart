@@ -18,16 +18,31 @@ final authRepositoryProvider = Provider<AuthRepository>(
 
 /// Session state exposed to the router and the UI.
 class AuthState {
-  const AuthState({this.user, this.initializing = false});
+  const AuthState({
+    this.user,
+    this.initializing = false,
+    this.needsOnboarding = false,
+  });
 
   final AppUser? user;
   final bool initializing;
 
+  /// True once authenticated but before the one-time permission onboarding is
+  /// done. The router uses this to detour new sessions through `/onboarding`.
+  final bool needsOnboarding;
+
   bool get isAuthenticated => user != null;
 
-  AuthState copyWith({AppUser? user, bool? initializing, bool clearUser = false}) => AuthState(
+  AuthState copyWith({
+    AppUser? user,
+    bool? initializing,
+    bool? needsOnboarding,
+    bool clearUser = false,
+  }) =>
+      AuthState(
         user: clearUser ? null : (user ?? this.user),
         initializing: initializing ?? this.initializing,
+        needsOnboarding: needsOnboarding ?? this.needsOnboarding,
       );
 }
 
@@ -49,7 +64,8 @@ class AuthController extends Notifier<AuthState> {
     }
     try {
       final user = await _repo.currentUser();
-      state = AuthState(user: user);
+      final onboarded = await ref.read(onboardingStorageProvider).isComplete();
+      state = AuthState(user: user, needsOnboarding: !onboarded);
     } catch (_) {
       await ref.read(tokenStorageProvider).clear();
       state = const AuthState(initializing: false);
@@ -60,7 +76,14 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> verifyOtp(String phone, String code) async {
     final session = await _repo.verifyOtp(phone, code);
-    state = AuthState(user: session.user);
+    final onboarded = await ref.read(onboardingStorageProvider).isComplete();
+    state = AuthState(user: session.user, needsOnboarding: !onboarded);
+  }
+
+  /// Marks the permission onboarding as done, releasing the router detour.
+  Future<void> completeOnboarding() async {
+    await ref.read(onboardingStorageProvider).markComplete();
+    state = state.copyWith(needsOnboarding: false);
   }
 
   Future<void> updateProfile({String? name, UserRole? role}) async {

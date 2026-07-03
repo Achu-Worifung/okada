@@ -13,6 +13,7 @@ import '../../features/booking/presentation/package_screen.dart';
 import '../../features/booking/presentation/route_screen.dart';
 import '../../features/booking/presentation/schedule_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/rider/presentation/rider_home_screen.dart';
 import '../../features/tracking/presentation/tracking_screen.dart';
 import 'splash_screen.dart';
@@ -26,7 +27,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   // object change (e.g. a profile edit) races with in-flight pops.
   ref.listen(authControllerProvider, (prev, next) {
     if (prev?.isAuthenticated != next.isAuthenticated ||
-        prev?.initializing != next.initializing) {
+        prev?.initializing != next.initializing ||
+        prev?.needsOnboarding != next.needsOnboarding) {
       refresh.value++;
     }
   });
@@ -42,11 +44,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.initializing) return loc == '/' ? null : '/';
 
       final loggedIn = auth.isAuthenticated;
-      if (loc == '/') return loggedIn ? '/home' : '/welcome';
+      // Freshly signed-up users are detoured through the one-time permission
+      // onboarding before they can reach any authenticated screen.
+      final home = auth.needsOnboarding ? '/onboarding' : '/home';
+      if (loc == '/') return loggedIn ? home : '/welcome';
 
       final goingToAuth = _authRoutes.contains(loc);
       if (!loggedIn && !goingToAuth) return '/welcome';
-      if (loggedIn && goingToAuth) return '/home';
+      if (loggedIn && goingToAuth) return home;
+      if (loc == '/onboarding') return loggedIn && auth.needsOnboarding ? null : home;
+      if (loggedIn && auth.needsOnboarding) return '/onboarding';
       return null;
     },
     routes: [
@@ -56,6 +63,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/otp',
         builder: (_, state) => OtpScreen(phone: state.uri.queryParameters['phone'] ?? ''),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (_, __) => const PermissionOnboardingScreen(),
       ),
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
       GoRoute(path: '/account', builder: (_, __) => const AccountScreen()),

@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/dio_client.dart';
 import '../network/ws_client.dart';
+import '../storage/onboarding_storage.dart';
 import '../storage/token_storage.dart';
 
 /// Application-wide singletons composed via Riverpod (the DI container).
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
+
+final onboardingStorageProvider =
+    Provider<OnboardingStorage>((ref) => OnboardingStorage());
 
 final dioProvider = Provider<Dio>(
   (ref) => DioClient.create(ref.read(tokenStorageProvider)),
