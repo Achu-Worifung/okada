@@ -8,8 +8,12 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryRead
-from app.modules.riders.deps import DispatchServiceDep, RiderLocationStoreDep
+from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.riders.deps import (
+    DeliveryServiceDep,
+    DispatchServiceDep,
+    RiderLocationStoreDep,
+)
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
@@ -121,3 +125,15 @@ async def decline_offer(
 ) -> None:
     """The offered rider declines — dispatch immediately tries the next candidate."""
     await dispatch.decline(delivery_id, user_id)
+
+
+@router.post("/deliveries/{delivery_id}/status", response_model=DeliveryRead)
+async def advance_delivery(
+    delivery_id: uuid.UUID,
+    payload: DeliveryStatusUpdate,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> DeliveryRead:
+    """The assigned rider advances their job (picked_up → in_transit → delivered)."""
+    delivery = await service.advance_by_rider(delivery_id, user_id, payload)
+    return DeliveryRead.model_validate(delivery)

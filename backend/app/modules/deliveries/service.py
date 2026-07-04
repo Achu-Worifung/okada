@@ -144,10 +144,24 @@ class DeliveryService:
     async def update_status(
         self, delivery_id: uuid.UUID, payload: DeliveryStatusUpdate
     ) -> Delivery:
-        """Advance the lifecycle (used by riders / the tracking simulation)."""
+        """Advance the lifecycle (unauthorized demo shim; debug builds only)."""
         delivery = await self._repository.get_with_events(delivery_id)
         if delivery is None:
             raise NotFoundError("Delivery not found.")
+        return await self._transition(delivery, payload)
+
+    async def advance_by_rider(
+        self,
+        delivery_id: uuid.UUID,
+        rider_id: uuid.UUID,
+        payload: DeliveryStatusUpdate,
+    ) -> Delivery:
+        """Advance the lifecycle as the assigned rider (picked_up → … → delivered)."""
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.rider_id != rider_id:
+            raise ForbiddenError("You are not the rider for this delivery.")
         return await self._transition(delivery, payload)
 
     # ----- internal helpers -------------------------------------------------

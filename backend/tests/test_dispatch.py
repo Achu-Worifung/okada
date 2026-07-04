@@ -291,3 +291,70 @@ async def test_rider_heartbeat_feeds_live_location(
 
     assert frame["type"] == "location"
     assert frame["lat"] == 5.60 and frame["lng"] == -0.19
+
+
+async def test_assigned_rider_advances_delivery(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])  # the authenticated user is the rider
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    advanced = await client.post(
+        f"/api/v1/riders/deliveries/{did}/status",
+        json={"status": "picked_up"},
+        headers=auth_headers,
+    )
+    assert advanced.status_code == 200, advanced.text
+    assert advanced.json()["status"] == "picked_up"
+
+
+async def test_non_assigned_rider_cannot_advance(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    # The caller is not this delivery's rider (rider_id is still null).
+    forbidden = await client.post(
+        f"/api/v1/riders/deliveries/{created['id']}/status",
+        json={"status": "picked_up"},
+        headers=auth_headers,
+    )
+    assert forbidden.status_code == 403
+
+
+async def test_demo_status_shim_blocked_outside_debug(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    from app.core.config import Settings
+    from app.core.config import get_settings as _get_settings
+    from app.main import app
+
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+
+    app.dependency_overrides[_get_settings] = lambda: Settings(debug=False)
+    try:
+        blocked = await client.post(
+            f"/api/v1/deliveries/{created['id']}/status",
+            json={"status": "accepted"},
+            headers=auth_headers,
+        )
+    finally:
+        app.dependency_overrides.pop(_get_settings, None)
+    assert blocked.status_code == 403

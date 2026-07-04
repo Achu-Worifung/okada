@@ -13,6 +13,8 @@ from fastapi import Depends
 from app.core.config import Settings, get_settings
 from app.core.redis import redis_enabled
 from app.core.security import DbSession
+from app.modules.deliveries.factory import build_delivery_service
+from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
 from app.modules.dispatch.service import DispatchService
@@ -52,3 +54,13 @@ def get_dispatch_service(
 
 
 DispatchServiceDep = Annotated[DispatchService, Depends(get_dispatch_service)]
+
+
+def get_delivery_service(
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeliveryService:
+    return build_delivery_service(session, settings)
+
+
+DeliveryServiceDep = Annotated[DeliveryService, Depends(get_delivery_service)]

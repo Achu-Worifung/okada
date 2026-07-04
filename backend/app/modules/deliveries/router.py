@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
+from app.core.exceptions import ForbiddenError
 from app.core.redis import redis_enabled
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -101,11 +102,14 @@ async def update_delivery_status(
     payload: DeliveryStatusUpdate,
     _user_id: CurrentUserId,
     service: DeliveryServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DeliveryRead:
-    """Advance a delivery's lifecycle.
+    """Unauthorized lifecycle shim that powers the tracking demo.
 
-    In production this is a rider-authenticated action; for this iteration it also
-    powers the tracking demo (e.g. PENDING → ACCEPTED → … → DELIVERED).
+    This bypasses rider authorization, so it is only available in debug builds;
+    real rider actions go through ``POST /riders/deliveries/{id}/status``.
     """
+    if not settings.debug:
+        raise ForbiddenError("Use the rider status endpoint.")
     delivery = await service.update_status(delivery_id, payload)
     return DeliveryRead.model_validate(delivery)
