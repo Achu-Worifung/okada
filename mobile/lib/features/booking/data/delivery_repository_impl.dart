@@ -29,8 +29,13 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
   Future<GeoPlace> resolve(String placeId) => _places.resolve(placeId);
 
   @override
-  Future<Fare> quote(String pickupPlaceId, String dropoffPlaceId) =>
-      _deliveries.quoteByPlaces(pickupPlaceId, dropoffPlaceId);
+  Future<Fare> quote(
+    double pickupLat,
+    double pickupLng,
+    double dropoffLat,
+    double dropoffLng,
+  ) =>
+      _deliveries.quoteByCoords(pickupLat, pickupLng, dropoffLat, dropoffLng);
 
   @override
   Future<Delivery> createDelivery(BookingDraft draft) =>

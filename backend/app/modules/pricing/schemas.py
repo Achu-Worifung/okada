@@ -21,3 +21,10 @@ class QuoteByDistanceRequest(BaseModel):
 class QuoteByPlacesRequest(BaseModel):
     pickup_place_id: str
     dropoff_place_id: str
+
+
+class QuoteByCoordsRequest(BaseModel):
+    pickup_lat: float = Field(ge=-90, le=90)
+    pickup_lng: float = Field(ge=-180, le=180)
+    dropoff_lat: float = Field(ge=-90, le=90)
+    dropoff_lng: float = Field(ge=-180, le=180)

@@ -25,4 +25,28 @@ class PlacesApi {
     );
     return GeoPlace.fromJson(response.data!);
   }
+
+  /// The road polyline between two points as ordered `[lat, lng]` pairs.
+  Future<List<List<double>>> route(
+    double originLat,
+    double originLng,
+    double destLat,
+    double destLng,
+  ) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/places/route',
+      queryParameters: {
+        'origin_lat': originLat,
+        'origin_lng': originLng,
+        'dest_lat': destLat,
+        'dest_lng': destLng,
+      },
+    );
+    final points = (response.data!['points'] as List);
+    return points
+        .map<List<double>>(
+          (p) => [(p['lat'] as num).toDouble(), (p['lng'] as num).toDouble()],
+        )
+        .toList();
+  }
 }

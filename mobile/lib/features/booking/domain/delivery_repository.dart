@@ -7,7 +7,12 @@ abstract interface class DeliveryRepository {
 
   Future<GeoPlace> resolve(String placeId);
 
-  Future<Fare> quote(String pickupPlaceId, String dropoffPlaceId);
+  Future<Fare> quote(
+    double pickupLat,
+    double pickupLng,
+    double dropoffLat,
+    double dropoffLng,
+  );
 
   Future<Delivery> createDelivery(BookingDraft draft);
 

@@ -8,9 +8,11 @@ from app.modules.places.repository import SavedPlaceRepository
 from app.modules.places.schemas import (
     PlaceSuggestionRead,
     ResolvedPlaceRead,
+    RoutePointRead,
+    RouteRead,
     SavedPlaceCreate,
 )
-from app.providers.maps.base import GeoProvider
+from app.providers.maps.base import GeoPoint, GeoProvider
 
 
 class PlaceService:
@@ -28,6 +30,21 @@ class PlaceService:
     async def resolve(self, place_id: str) -> ResolvedPlaceRead:
         point = await self._geo.resolve(place_id)
         return ResolvedPlaceRead(address=point.address, lat=point.lat, lng=point.lng)
+
+    async def route(
+        self,
+        origin_lat: float,
+        origin_lng: float,
+        dest_lat: float,
+        dest_lng: float,
+    ) -> RouteRead:
+        points = await self._geo.route(
+            GeoPoint(lat=origin_lat, lng=origin_lng, address=""),
+            GeoPoint(lat=dest_lat, lng=dest_lng, address=""),
+        )
+        return RouteRead(
+            points=[RoutePointRead(lat=p.lat, lng=p.lng) for p in points]
+        )
 
     async def list_saved(self, user_id: uuid.UUID) -> list[SavedPlace]:
         return await self._repository.list_for_user(user_id)

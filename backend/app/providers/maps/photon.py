@@ -94,6 +94,21 @@ class PhotonGeoProvider(GeoProvider):
             logger.warning("osrm_unavailable_falling_back_to_haversine")
             return round(_haversine_km(origin, destination), 2)
 
+    async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
+        try:
+            data = await self._get(
+                "https://router.project-osrm.org/route/v1/driving/"
+                f"{origin.lng},{origin.lat};{destination.lng},{destination.lat}",
+                {"overview": "full", "geometries": "geojson"},
+            )
+            # GeoJSON coordinates are [lng, lat] pairs.
+            coords = data["routes"][0]["geometry"]["coordinates"]
+            points = [GeoPoint(lat=c[1], lng=c[0], address="") for c in coords]
+            return points or [origin, destination]
+        except (ProviderError, KeyError, IndexError, TypeError):
+            logger.warning("osrm_route_unavailable_falling_back_to_straight_line")
+            return [origin, destination]
+
     async def _get(self, url: str, params: dict[str, str]) -> dict:
         try:
             async with httpx.AsyncClient(timeout=10, headers=_HEADERS) as client:

@@ -11,6 +11,7 @@ from app.modules.places.repository import SavedPlaceRepository
 from app.modules.places.schemas import (
     PlaceSuggestionRead,
     ResolvedPlaceRead,
+    RouteRead,
     SavedPlaceCreate,
     SavedPlaceRead,
 )
@@ -40,6 +41,17 @@ async def resolve(
     place_id: Annotated[str, Query(min_length=1)],
 ) -> ResolvedPlaceRead:
     return await service.resolve(place_id)
+
+
+@router.get("/route", response_model=RouteRead)
+async def route(
+    service: PlaceServiceDep,
+    origin_lat: Annotated[float, Query(ge=-90, le=90)],
+    origin_lng: Annotated[float, Query(ge=-180, le=180)],
+    dest_lat: Annotated[float, Query(ge=-90, le=90)],
+    dest_lng: Annotated[float, Query(ge=-180, le=180)],
+) -> RouteRead:
+    return await service.route(origin_lat, origin_lng, dest_lat, dest_lng)
 
 
 @router.get("", response_model=list[SavedPlaceRead])

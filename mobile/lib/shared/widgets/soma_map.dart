@@ -6,6 +6,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/providers/providers.dart';
 import '../../core/theme/colors.dart';
+import '../../features/booking/presentation/booking_controller.dart';
 
 /// Real map rendered with the Google Maps SDK (key supplied via `MAP_SDK_API`).
 /// Shows the user's live location (blue dot) and optional pickup/dropoff pins,
@@ -41,6 +42,9 @@ class SomaMap extends ConsumerStatefulWidget {
 class _SomaMapState extends ConsumerState<SomaMap>
     with SingleTickerProviderStateMixin {
   GoogleMapController? _controller;
+
+  /// Latest fetched road route, cached so the map-created callback can frame it.
+  List<LatLng>? _routePoints;
 
   /// Drives the rider marker smoothly between two status-derived positions when
   /// the delivery advances. One-shot per transition; idle in steady state.
@@ -92,8 +96,34 @@ class _SomaMapState extends ConsumerState<SomaMap>
     }
   }
 
+  /// The road route between pickup and dropoff, fetched from the backend. Null
+  /// (→ straight-line fallback) until both points exist and the fetch resolves.
+  /// Also re-frames the camera to the route bounds the moment it arrives.
+  List<LatLng>? _watchRoute() {
+    final p = widget.pickup;
+    final d = widget.dropoff;
+    if (p == null || d == null) return null;
+    final query = (
+      originLat: p.latitude,
+      originLng: p.longitude,
+      destLat: d.latitude,
+      destLng: d.longitude,
+    );
+    ref.listen(routeProvider(query), (_, next) {
+      final pts = next.maybeWhen(data: (v) => v, orElse: () => null);
+      if (pts != null && pts.length >= 2) _fitToPoints(pts);
+    });
+    final pts =
+        ref.watch(routeProvider(query)).maybeWhen(data: (v) => v, orElse: () => null);
+    _routePoints = pts;
+    return pts;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Watched here (during build), not inside the AnimatedBuilder tick.
+    final routePoints = _watchRoute();
+
     // The map itself is only rebuilt while the rider is in motion; in steady
     // state the AnimatedBuilder sits idle and no marker churn occurs.
     return AnimatedBuilder(
@@ -114,7 +144,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
         zoomGesturesEnabled: widget.interactive,
         scrollGesturesEnabled: widget.interactive,
         markers: _markers,
-        polylines: _polylines,
+        polylines: _polylinesFor(routePoints),
       ),
     );
   }
@@ -152,13 +182,17 @@ class _SomaMapState extends ConsumerState<SomaMap>
     };
   }
 
-  Set<Polyline> get _polylines {
-    final points = _points;
+  /// Draws the real road route when available, falling back to a straight line
+  /// between the two endpoints while the route is loading or unavailable.
+  Set<Polyline> _polylinesFor(List<LatLng>? routePoints) {
+    final line = (routePoints != null && routePoints.length >= 2)
+        ? routePoints
+        : _points;
     return {
-      if (points.length >= 2)
+      if (line.length >= 2)
         Polyline(
           polylineId: const PolylineId('route'),
-          points: points,
+          points: line,
           width: 4,
           color: SomaColors.primary,
         ),
@@ -172,7 +206,9 @@ class _SomaMapState extends ConsumerState<SomaMap>
 
   Future<void> _onMapCreated(GoogleMapController controller) async {
     _controller = controller;
-    final points = _points;
+    // Prefer the full road route for framing; fall back to the endpoints.
+    final route = _routePoints;
+    final points = (route != null && route.length >= 2) ? route : _points;
     if (points.length >= 2) {
       await _fitToPoints(points);
     } else if (widget.center == null && widget.pickup == null) {

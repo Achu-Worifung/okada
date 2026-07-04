@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/providers/providers.dart';
 import '../data/deliveries_api.dart';
@@ -39,6 +40,14 @@ class BookingController extends Notifier<BookingDraft> {
     state = state.copyWith(dropoffPlaceId: suggestion.placeId, dropoff: place);
   }
 
+  /// Sets pickup directly from coordinates (e.g. "use current location"), where
+  /// there is no place_id to resolve.
+  void setPickupPlace(GeoPlace place) =>
+      state = state.copyWith(pickup: place);
+
+  void setDropoffPlace(GeoPlace place) =>
+      state = state.copyWith(dropoff: place);
+
   void setPackage({
     required PackageSize size,
     String? description,
@@ -59,9 +68,15 @@ class BookingController extends Notifier<BookingDraft> {
   void setPaymentMethod(PaymentMethod method) =>
       state = state.copyWith(paymentMethod: method);
 
-  /// Fetches and caches the fare quote for the chosen route.
+  /// Fetches and caches the fare quote for the chosen route, by coordinates so
+  /// it works for "current location" pickups that have no place_id.
   Future<Fare> refreshQuote() async {
-    final fare = await _repo.quote(state.pickupPlaceId!, state.dropoffPlaceId!);
+    final fare = await _repo.quote(
+      state.pickup!.lat,
+      state.pickup!.lng,
+      state.dropoff!.lat,
+      state.dropoff!.lng,
+    );
     state = state.copyWith(fare: fare);
     return fare;
   }
@@ -74,3 +89,22 @@ class BookingController extends Notifier<BookingDraft> {
 
 final bookingControllerProvider =
     NotifierProvider<BookingController, BookingDraft>(BookingController.new);
+
+/// Coordinates for a route lookup. A record so the family key compares by value
+/// and the same origin/destination pair reuses the cached fetch.
+typedef RouteQuery = ({
+  double originLat,
+  double originLng,
+  double destLat,
+  double destLng,
+});
+
+/// The road polyline between two points, fetched from the backend (which owns
+/// the directions provider). autoDispose so it's dropped when no map needs it.
+final routeProvider =
+    FutureProvider.autoDispose.family<List<LatLng>, RouteQuery>((ref, q) async {
+  final coords = await ref
+      .read(placesApiProvider)
+      .route(q.originLat, q.originLng, q.destLat, q.destLng);
+  return coords.map((c) => LatLng(c[0], c[1])).toList();
+});

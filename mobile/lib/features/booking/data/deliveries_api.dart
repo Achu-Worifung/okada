@@ -8,10 +8,20 @@ class DeliveriesApi {
 
   final Dio _dio;
 
-  Future<Fare> quoteByPlaces(String pickupPlaceId, String dropoffPlaceId) async {
+  Future<Fare> quoteByCoords(
+    double pickupLat,
+    double pickupLng,
+    double dropoffLat,
+    double dropoffLng,
+  ) async {
     final response = await _dio.post<Map<String, dynamic>>(
-      '/pricing/quote/places',
-      data: {'pickup_place_id': pickupPlaceId, 'dropoff_place_id': dropoffPlaceId},
+      '/pricing/quote/coords',
+      data: {
+        'pickup_lat': pickupLat,
+        'pickup_lng': pickupLng,
+        'dropoff_lat': dropoffLat,
+        'dropoff_lng': dropoffLng,
+      },
     );
     return Fare.fromJson(response.data!);
   }

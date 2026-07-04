@@ -30,6 +30,22 @@ async def test_quote_endpoint(client: AsyncClient) -> None:
     assert response.json()["total_fare"] > 0
 
 
+async def test_quote_by_coords(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/pricing/quote/coords",
+        json={
+            "pickup_lat": 5.5560,
+            "pickup_lng": -0.1820,
+            "dropoff_lat": 5.6360,
+            "dropoff_lng": -0.1530,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["distance_km"] > 0
+    assert body["total_fare"] > 0
+
+
 async def test_create_delivery_prices_route(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:

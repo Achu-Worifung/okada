@@ -20,6 +20,17 @@ class ResolvedPlaceRead(BaseModel):
     lng: float
 
 
+class RoutePointRead(BaseModel):
+    lat: float
+    lng: float
+
+
+class RouteRead(BaseModel):
+    """The road polyline between two points, origin-first."""
+
+    points: list[RoutePointRead]
+
+
 class SavedPlaceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

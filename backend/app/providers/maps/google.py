@@ -64,6 +64,24 @@ class GoogleGeoProvider(GeoProvider):
             raise ProviderError("Distance matrix returned no route.") from exc
         return round(meters / 1000, 2)
 
+    async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
+        data = await self._get(
+            "https://maps.googleapis.com/maps/api/directions/json",
+            {
+                "origin": f"{origin.lat},{origin.lng}",
+                "destination": f"{destination.lat},{destination.lng}",
+                "mode": "driving",
+                "key": self._key,
+            },
+        )
+        try:
+            encoded = data["routes"][0]["overview_polyline"]["points"]
+        except (KeyError, IndexError):
+            logger.warning("google_directions_no_route")
+            return [origin, destination]
+        points = [GeoPoint(lat=lat, lng=lng, address="") for lat, lng in _decode_polyline(encoded)]
+        return points or [origin, destination]
+
     async def _get(self, url: str, params: dict[str, str]) -> dict:
         try:
             async with httpx.AsyncClient(timeout=10) as client:
@@ -73,3 +91,30 @@ class GoogleGeoProvider(GeoProvider):
         except httpx.HTTPError as exc:
             logger.error("google_maps_error", url=url, error=str(exc))
             raise ProviderError("Maps provider request failed.") from exc
+
+
+def _decode_polyline(encoded: str) -> list[tuple[float, float]]:
+    """Decode a Google 'encoded polyline' string to (lat, lng) pairs.
+
+    See developers.google.com/maps/documentation/utilities/polylinealgorithm.
+    """
+    points: list[tuple[float, float]] = []
+    index = lat = lng = 0
+    length = len(encoded)
+    while index < length:
+        for is_lat in (True, False):
+            shift = result = 0
+            while True:
+                byte = ord(encoded[index]) - 63
+                index += 1
+                result |= (byte & 0x1F) << shift
+                shift += 5
+                if byte < 0x20:
+                    break
+            delta = ~(result >> 1) if result & 1 else result >> 1
+            if is_lat:
+                lat += delta
+            else:
+                lng += delta
+        points.append((lat / 1e5, lng / 1e5))
+    return points

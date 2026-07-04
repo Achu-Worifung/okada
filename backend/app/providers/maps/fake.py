@@ -36,6 +36,19 @@ class FakeGeoProvider(GeoProvider):
     async def distance_km(self, origin: GeoPoint, destination: GeoPoint) -> float:
         return round(_haversine_km(origin, destination), 2)
 
+    async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
+        # No real roads in dev — return an interpolated straight path so the
+        # client still receives a valid multi-point polyline.
+        steps = 8
+        return [
+            GeoPoint(
+                lat=origin.lat + (destination.lat - origin.lat) * i / steps,
+                lng=origin.lng + (destination.lng - origin.lng) * i / steps,
+                address="",
+            )
+            for i in range(steps + 1)
+        ]
+
 
 def _haversine_km(a: GeoPoint, b: GeoPoint) -> float:
     radius = 6371.0

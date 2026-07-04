@@ -34,3 +34,12 @@ class GeoProvider(Protocol):
     async def distance_km(self, origin: GeoPoint, destination: GeoPoint) -> float:
         """Return the road distance between two points in kilometres."""
         ...
+
+    async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
+        """Return the road route between two points as an ordered polyline.
+
+        The first and last points are the origin and destination; the points in
+        between trace the actual roads. Implementations fall back to a two-point
+        straight line if no route can be computed.
+        """
+        ...
