@@ -13,6 +13,9 @@ abstract interface class DeliveryRepository {
 
   Future<Delivery> getDelivery(String id);
 
+  /// The sender's deliveries, newest first, for the Activity tab.
+  Future<List<Delivery>> listDeliveries();
+
   Future<Delivery> advanceStatus(String id, DeliveryStatus next);
 
   /// Cancels a delivery. Only valid before the rider takes the package

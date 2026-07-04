@@ -41,4 +41,11 @@ class DeliveriesApi {
     );
     return Delivery.fromJson(response.data!);
   }
+
+  /// Cancels a delivery via the dedicated, sender-checked endpoint.
+  Future<Delivery> cancel(String id) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/deliveries/$id/cancel');
+    return Delivery.fromJson(response.data!);
+  }
 }

@@ -1,0 +1,461 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
+import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/soma_bottom_nav.dart';
+import '../../booking/domain/entities.dart';
+import '../../booking/presentation/booking_controller.dart';
+import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import 'activity_controller.dart';
+
+/// The Activity tab — the sender's deliveries, split into what's in progress
+/// and what's done, each tappable through to live tracking.
+class ActivityScreen extends ConsumerWidget {
+  const ActivityScreen({super.key});
+
+  static const _activeStatuses = {
+    DeliveryStatus.pending,
+    DeliveryStatus.accepted,
+    DeliveryStatus.pickedUp,
+    DeliveryStatus.inTransit,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final deliveries = ref.watch(deliveriesListProvider);
+
+    return Scaffold(
+      bottomNavigationBar: SomaBottomNav(
+        currentIndex: 1,
+        onTap: (index) {
+          if (index == 0) context.go('/home');
+          if (index == 2) context.go('/account');
+        },
+      ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 16, 26, 10),
+              child: Text('Activity', style: SomaText.h1),
+            ),
+            Expanded(
+              child: deliveries.when(
+                loading: () => const _SkeletonList(),
+                error: (e, _) => _ErrorState(
+                  message: asApiException(e).message,
+                  onRetry: () => ref.invalidate(deliveriesListProvider),
+                ),
+                data: (list) => list.isEmpty
+                    ? _EmptyState(
+                        onSend: () {
+                          ref.read(bookingControllerProvider.notifier).reset();
+                          context.push('/book/route');
+                        },
+                      )
+                    : _DeliveryList(
+                        deliveries: list,
+                        onRefresh: () =>
+                            ref.refresh(deliveriesListProvider.future),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeliveryList extends StatelessWidget {
+  const _DeliveryList({required this.deliveries, required this.onRefresh});
+
+  final List<Delivery> deliveries;
+  final Future<void> Function() onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = deliveries
+        .where((d) => ActivityScreen._activeStatuses.contains(d.status))
+        .toList();
+    final past = deliveries
+        .where((d) => !ActivityScreen._activeStatuses.contains(d.status))
+        .toList();
+
+    return RefreshIndicator(
+      color: SomaColors.primary,
+      onRefresh: onRefresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+        children: [
+          if (active.isNotEmpty) ...[
+            const _SectionLabel('In progress'),
+            for (final d in active) _DeliveryCard(delivery: d),
+            const SizedBox(height: 18),
+          ],
+          if (past.isNotEmpty) ...[
+            const _SectionLabel('History'),
+            for (final d in past) _DeliveryCard(delivery: d),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeliveryCard extends StatelessWidget {
+  const _DeliveryCard({required this.delivery});
+
+  final Delivery delivery;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _statusDisplay(delivery.status);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        onTap: () => context.push('/track/${delivery.id}'),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+            border: Border.all(color: SomaColors.border, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: s.bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(s.icon, color: s.fg, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      delivery.dropoffAddress,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SomaText.label,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SomaText.caption,
+                    ),
+                    const SizedBox(height: 8),
+                    _StatusPill(display: s),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+                  const SizedBox(height: 4),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: SomaColors.textMuted,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.display});
+
+  final _StatusDisplay display;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: display.bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: display.fg, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            display.label,
+            style: SomaText.small.copyWith(
+              color: display.fg,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 4, top: 8, bottom: 8),
+        child: Text(text, style: SomaText.caption),
+      );
+}
+
+/// A friendly, teaching empty state — not a dead end.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onSend});
+
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: const BoxDecoration(
+                  color: SomaColors.primaryTint,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.local_shipping_outlined,
+                  color: SomaColors.primary,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'No deliveries yet',
+                style: SomaText.h2,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your deliveries will show up here. Send your first package and '
+                'track it door to door.',
+                textAlign: TextAlign.center,
+                style: SomaText.body,
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: 220,
+                child: PrimaryButton(
+                  label: 'Send a package',
+                  trailingArrow: true,
+                  onPressed: onSend,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Load failure (usually connectivity) with a plain message and a retry.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: SomaColors.bgSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.wifi_off_rounded,
+                  color: SomaColors.textSecondary,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "Couldn't load your deliveries",
+                style: SomaText.h3,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(message, style: SomaText.body, textAlign: TextAlign.center),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 180,
+                child: PrimaryButton(label: 'Try again', onPressed: onRetry),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Skeleton placeholders while the list loads — content-shaped, per the
+/// product convention of skeletons over a bare spinner.
+class _SkeletonList extends StatelessWidget {
+  const _SkeletonList();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+        physics: const NeverScrollableScrollPhysics(),
+        children: List.generate(5, (_) => const _SkeletonCard()),
+      );
+}
+
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard();
+
+  Widget _bar(double width, double height) => Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: SomaColors.bgSoft,
+          borderRadius: BorderRadius.circular(6),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+            border: Border.all(color: SomaColors.divider, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: SomaColors.bgSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _bar(160, 13),
+                    const SizedBox(height: 8),
+                    _bar(110, 11),
+                    const SizedBox(height: 10),
+                    _bar(72, 16),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+// ----- status → visuals + copy -------------------------------------------
+
+class _StatusDisplay {
+  const _StatusDisplay(this.label, this.fg, this.bg, this.icon);
+
+  final String label;
+  final Color fg;
+  final Color bg;
+  final IconData icon;
+}
+
+_StatusDisplay _statusDisplay(DeliveryStatus status) => switch (status) {
+      DeliveryStatus.pending => const _StatusDisplay(
+          'Finding rider',
+          SomaColors.primary,
+          SomaColors.primaryTint,
+          Icons.radar,
+        ),
+      DeliveryStatus.accepted => const _StatusDisplay(
+          'Rider assigned',
+          SomaColors.primary,
+          SomaColors.primaryTint,
+          Icons.two_wheeler,
+        ),
+      DeliveryStatus.pickedUp => const _StatusDisplay(
+          'Picked up',
+          SomaColors.primary,
+          SomaColors.primaryTint,
+          Icons.inventory_2_outlined,
+        ),
+      DeliveryStatus.inTransit => const _StatusDisplay(
+          'In transit',
+          SomaColors.primary,
+          SomaColors.primaryTint,
+          Icons.local_shipping_outlined,
+        ),
+      DeliveryStatus.delivered => const _StatusDisplay(
+          'Delivered',
+          SomaColors.primary,
+          SomaColors.primaryTint,
+          Icons.check_circle,
+        ),
+      DeliveryStatus.cancelled => const _StatusDisplay(
+          'Cancelled',
+          SomaColors.danger,
+          SomaColors.dangerTint,
+          Icons.cancel_outlined,
+        ),
+    };
+
+String _formatWhen(DateTime? dt) {
+  if (dt == null) return '';
+  final local = dt.toLocal();
+  final now = DateTime.now();
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfThat = DateTime(local.year, local.month, local.day);
+  final days = startOfToday.difference(startOfThat).inDays;
+  final time = DateFormat('h:mm a').format(local);
+  if (days == 0) return 'Today, $time';
+  if (days == 1) return 'Yesterday, $time';
+  if (days < 7) return '${DateFormat('EEE').format(local)}, $time';
+  if (local.year == now.year) return DateFormat('d MMM').format(local);
+  return DateFormat('d MMM yyyy').format(local);
+}

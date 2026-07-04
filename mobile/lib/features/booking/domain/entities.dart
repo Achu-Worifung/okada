@@ -128,6 +128,7 @@ class Delivery {
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
+    this.createdAt,
     this.events = const [],
   });
 
@@ -143,6 +144,7 @@ class Delivery {
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
+  final DateTime? createdAt;
   final List<DeliveryEvent> events;
 
   factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
@@ -159,6 +161,9 @@ class Delivery {
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,
         paymentStatus: json['payment_status'] as String,
+        createdAt: json['created_at'] != null
+            ? DateTime.tryParse(json['created_at'] as String)
+            : null,
         events: (json['events'] as List? ?? [])
             .map((e) => DeliveryEvent.fromJson(e as Map<String, dynamic>))
             .toList(),

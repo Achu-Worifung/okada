@@ -30,11 +30,7 @@ class HomeScreen extends ConsumerWidget {
       bottomNavigationBar: SomaBottomNav(
         currentIndex: 0,
         onTap: (index) {
-          if (index == 1) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Activity is coming soon.')),
-            );
-          }
+          if (index == 1) context.go('/activity');
           if (index == 2) context.go('/account');
         },
       ),

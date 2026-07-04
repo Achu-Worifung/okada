@@ -135,7 +135,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         currentIndex: 2,
         onTap: (index) {
           if (index == 0) context.go('/home');
-          if (index == 1) _showSnack('Activity is coming soon.');
+          if (index == 1) context.go('/activity');
         },
       ),
       body: SafeArea(

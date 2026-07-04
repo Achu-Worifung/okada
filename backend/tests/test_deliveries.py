@@ -69,6 +69,17 @@ async def test_lifecycle_transitions(
     assert response.json()["payment_status"] == "paid"
 
 
+async def test_cancel_delivery(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    delivery = await _create(client, auth_headers)
+    response = await client.post(
+        f"/api/v1/deliveries/{delivery['id']}/cancel", headers=auth_headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "cancelled"
+
+
 async def test_invalid_transition_rejected(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:

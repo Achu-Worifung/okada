@@ -40,10 +40,12 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
   Future<Delivery> getDelivery(String id) => _deliveries.getById(id);
 
   @override
+  Future<List<Delivery>> listDeliveries() => _deliveries.list();
+
+  @override
   Future<Delivery> advanceStatus(String id, DeliveryStatus next) =>
       _deliveries.updateStatus(id, _statusWire[next]!);
 
   @override
-  Future<Delivery> cancelDelivery(String id) =>
-      _deliveries.updateStatus(id, _statusWire[DeliveryStatus.cancelled]!);
+  Future<Delivery> cancelDelivery(String id) => _deliveries.cancel(id);
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/account/presentation/account_screen.dart';
 import '../../features/account/presentation/edit_profile_screen.dart';
+import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/phone_screen.dart';
@@ -69,6 +70,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const PermissionOnboardingScreen(),
       ),
       GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+      GoRoute(path: '/activity', builder: (_, __) => const ActivityScreen()),
       GoRoute(path: '/account', builder: (_, __) => const AccountScreen()),
       GoRoute(path: '/account/edit', builder: (_, __) => const EditProfileScreen()),
       GoRoute(path: '/book/route', builder: (_, __) => const RouteScreen()),
