@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../core/providers/providers.dart';
@@ -18,23 +19,30 @@ final deliveryDetailProvider =
 /// user instead of silently showing a frozen status when the network drops.
 enum TrackingConnection { connecting, live, reconnecting, offline }
 
-/// A snapshot of the live tracking channel: the latest known [status] plus the
-/// [connection] health. [status] is null only before the very first message,
-/// where the caller falls back to the delivery's fetched status.
+/// A snapshot of the live tracking channel: the latest known [status], the
+/// rider's last live [riderPosition] (real GPS, null until the first location
+/// frame), plus the [connection] health. [status] is null only before the very
+/// first message, where the caller falls back to the delivery's fetched status.
 class TrackingState {
-  const TrackingState({this.status, required this.connection});
+  const TrackingState({
+    this.status,
+    this.riderPosition,
+    required this.connection,
+  });
 
   final DeliveryStatus? status;
+  final LatLng? riderPosition;
   final TrackingConnection connection;
 
   @override
   bool operator ==(Object other) =>
       other is TrackingState &&
       other.status == status &&
+      other.riderPosition == riderPosition &&
       other.connection == connection;
 
   @override
-  int get hashCode => Object.hash(status, connection);
+  int get hashCode => Object.hash(status, riderPosition, connection);
 }
 
 /// Live status stream over the tracking WebSocket, hardened for spotty mobile
@@ -52,10 +60,12 @@ final trackingStatusProvider = StreamProvider.autoDispose
 
   var attempt = 0;
   DeliveryStatus? lastStatus;
+  LatLng? lastPosition;
 
   while (true) {
     yield TrackingState(
       status: lastStatus,
+      riderPosition: lastPosition,
       connection: attempt == 0
           ? TrackingConnection.connecting
           : TrackingConnection.reconnecting,
@@ -67,12 +77,30 @@ final trackingStatusProvider = StreamProvider.autoDispose
       attempt = 0; // handshake succeeded — reset backoff
 
       await for (final message in channel.stream) {
-        final status = DeliveryStatus.fromString(
-          (jsonDecode(message as String) as Map<String, dynamic>)['status']
-              as String,
-        );
+        final map = jsonDecode(message as String) as Map<String, dynamic>;
+        // Two frame kinds share the channel: lifecycle "event"s and live
+        // "location" pings from the assigned rider's heartbeat.
+        if (map['type'] == 'location') {
+          final lat = (map['lat'] as num?)?.toDouble();
+          final lng = (map['lng'] as num?)?.toDouble();
+          if (lat != null && lng != null) {
+            lastPosition = LatLng(lat, lng);
+            yield TrackingState(
+              status: lastStatus,
+              riderPosition: lastPosition,
+              connection: TrackingConnection.live,
+            );
+          }
+          continue;
+        }
+
+        final status = DeliveryStatus.fromString(map['status'] as String);
         lastStatus = status;
-        yield TrackingState(status: status, connection: TrackingConnection.live);
+        yield TrackingState(
+          status: status,
+          riderPosition: lastPosition,
+          connection: TrackingConnection.live,
+        );
         // Delivered/cancelled are terminal — no further updates will arrive, so
         // stop here rather than churning through reconnect attempts.
         if (status == DeliveryStatus.delivered ||
@@ -87,7 +115,11 @@ final trackingStatusProvider = StreamProvider.autoDispose
 
     await channel?.sink.close();
     attempt++;
-    yield TrackingState(status: lastStatus, connection: TrackingConnection.offline);
+    yield TrackingState(
+      status: lastStatus,
+      riderPosition: lastPosition,
+      connection: TrackingConnection.offline,
+    );
     await Future<void>.delayed(_reconnectDelay(attempt));
   }
 });

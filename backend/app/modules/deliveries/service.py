@@ -181,6 +181,7 @@ class DeliveryService:
         await self._broadcaster.publish(
             delivery.id,
             {
+                "type": "event",
                 "delivery_id": str(delivery.id),
                 "status": status.value,
                 "lat": lat,

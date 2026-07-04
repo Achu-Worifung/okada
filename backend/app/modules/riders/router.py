@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.core.security import CurrentUserId, DbSession
+from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead
 from app.modules.riders.deps import DispatchServiceDep, RiderLocationStoreDep
 from app.modules.riders.repository import RiderRepository
@@ -17,6 +18,7 @@ from app.modules.riders.schemas import (
     RiderRead,
 )
 from app.modules.riders.service import RiderService
+from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 
 router = APIRouter(prefix="/riders", tags=["riders"])
 
@@ -54,10 +56,28 @@ async def set_online(
 async def update_location(
     payload: RiderLocationUpdate,
     user_id: CurrentUserId,
+    session: DbSession,
     locations: RiderLocationStoreDep,
+    broadcaster: Annotated[DeliveryBroadcaster, Depends(get_broadcaster)],
 ) -> None:
-    """Heartbeat published by an online rider (every ~4–5s) to stay dispatchable."""
+    """Heartbeat published by an online rider (every ~4–5s) to stay dispatchable.
+
+    While the rider is on an active job, the same heartbeat feeds their live GPS
+    to the sender's tracking channel (populating the lat/lng the tracking WS has
+    always carried), so the sender's map shows the real rider, not a status guess.
+    """
     await locations.heartbeat(user_id, payload.lat, payload.lng)
+    delivery = await DeliveryRepository(session).get_active_for_rider(user_id)
+    if delivery is not None:
+        await broadcaster.publish(
+            delivery.id,
+            {
+                "type": "location",
+                "delivery_id": str(delivery.id),
+                "lat": payload.lat,
+                "lng": payload.lng,
+            },
+        )
 
 
 @router.get("/nearby", response_model=list[NearbyRiderRead])

@@ -60,6 +60,7 @@ class TrackingScreen extends ConsumerWidget {
                           delivery.dropoffLng,
                         ),
                         riderProgress: _riderProgress(status),
+                        riderLocation: live?.riderPosition,
                       ),
               ),
               Align(

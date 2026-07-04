@@ -19,6 +19,7 @@ class SomaMap extends ConsumerStatefulWidget {
     this.dropoff,
     this.center,
     this.riderProgress,
+    this.riderLocation,
     this.nearbyRiders = const {},
     this.interactive = true,
   });
@@ -39,6 +40,12 @@ class SomaMap extends ConsumerStatefulWidget {
   /// not GPS), so it advances only when the real delivery status advances. Null
   /// hides the rider marker. Requires both [pickup] and [dropoff].
   final double? riderProgress;
+
+  /// The assigned rider's real GPS position (from the tracking channel). When
+  /// set it drives the rider marker directly, superseding [riderProgress]; the
+  /// marker glides between successive positions. Null until the first GPS frame.
+  final LatLng? riderLocation;
+
   final bool interactive;
 
   @override
@@ -61,6 +68,11 @@ class _SomaMapState extends ConsumerState<SomaMap>
   Map<String, LatLng> _fromNearby = const {};
   Map<String, LatLng> _toNearby = const {};
 
+  /// Drives the assigned rider's real-GPS marker between heartbeats.
+  late final AnimationController _riderLocCtrl;
+  LatLng? _fromRiderLoc;
+  LatLng? _toRiderLoc;
+
   /// Brand-coloured okada dot, rendered once; null until it's ready.
   BitmapDescriptor? _riderIcon;
 
@@ -77,7 +89,13 @@ class _SomaMapState extends ConsumerState<SomaMap>
       duration: const Duration(milliseconds: 900),
       value: 1,
     );
+    _riderLocCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+      value: 1,
+    );
     _toNearby = Map.of(widget.nearbyRiders);
+    _toRiderLoc = widget.riderLocation;
     _buildRiderIcon();
   }
 
@@ -85,6 +103,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
   void dispose() {
     _riderCtrl.dispose();
     _nearbyCtrl.dispose();
+    _riderLocCtrl.dispose();
     super.dispose();
   }
 
@@ -116,6 +135,18 @@ class _SomaMapState extends ConsumerState<SomaMap>
         _riderCtrl.animateTo(target, curve: Curves.easeOutCubic);
       }
     }
+    // Glide the assigned rider's marker from its last spot to the new GPS fix.
+    if (widget.riderLocation != null &&
+        widget.riderLocation != oldWidget.riderLocation) {
+      _fromRiderLoc = _currentRiderLoc();
+      _toRiderLoc = widget.riderLocation;
+      final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      if (reduceMotion) {
+        _riderLocCtrl.value = 1;
+      } else {
+        _riderLocCtrl.forward(from: 0);
+      }
+    }
     // Glide nearby-rider markers from their current spots to the fresh poll.
     if (!_sameNearby(oldWidget.nearbyRiders, widget.nearbyRiders)) {
       _fromNearby = _currentNearbyPositions();
@@ -135,6 +166,13 @@ class _SomaMapState extends ConsumerState<SomaMap>
       if (b[entry.key] != entry.value) return false;
     }
     return true;
+  }
+
+  /// The assigned rider marker's position at this instant of its glide.
+  LatLng? _currentRiderLoc() {
+    final to = _toRiderLoc;
+    if (to == null) return null;
+    return _lerpLatLng(_fromRiderLoc ?? to, to, _riderLocCtrl.value);
   }
 
   /// The nearby markers' positions at this instant of the glide, so a mid-flight
@@ -201,7 +239,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
     // The map itself is only rebuilt while a marker is in motion; in steady
     // state the AnimatedBuilder sits idle and no marker churn occurs.
     return AnimatedBuilder(
-      animation: Listenable.merge([_riderCtrl, _nearbyCtrl]),
+      animation: Listenable.merge([_riderCtrl, _nearbyCtrl, _riderLocCtrl]),
       builder: (context, _) => GoogleMap(
         initialCameraPosition: CameraPosition(
           target: _initialTarget,
@@ -253,7 +291,19 @@ class _SomaMapState extends ConsumerState<SomaMap>
           markerId: const MarkerId('dropoff'),
           position: widget.dropoff!,
         ),
-      if (widget.riderProgress != null && points.length >= 2)
+      // Prefer the rider's real GPS position; fall back to the status-derived
+      // point along the route until the first location frame arrives.
+      if (_toRiderLoc != null)
+        Marker(
+          markerId: const MarkerId('rider'),
+          position: _currentRiderLoc()!,
+          anchor: const Offset(0.5, 0.5),
+          flat: true,
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueAzure,
+          ),
+        )
+      else if (widget.riderProgress != null && points.length >= 2)
         Marker(
           markerId: const MarkerId('rider'),
           position: _lerpLatLng(

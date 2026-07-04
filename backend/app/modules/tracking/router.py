@@ -55,6 +55,7 @@ async def track_delivery(
         for event in delivery.events:
             await websocket.send_json(
                 {
+                    "type": "event",
                     "delivery_id": str(delivery_id),
                     "status": event.status.value,
                     "lat": event.lat,

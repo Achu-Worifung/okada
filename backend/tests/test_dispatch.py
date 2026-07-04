@@ -6,6 +6,7 @@ dispatcher (so we can assert what would have been re-enqueued without a broker).
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -19,6 +20,7 @@ from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
 from app.modules.enums import DeliveryStatus
 from app.modules.riders.location_store import RiderLocationStore
+from app.modules.tracking.broadcaster import get_broadcaster
 
 # Pickup coordinates match the booking below (Osu, Accra).
 PICKUP_LAT, PICKUP_LNG = 5.5560, -0.1820
@@ -254,3 +256,38 @@ async def test_deadline_expires_delivery(
 
     fetched = await client.get(f"/api/v1/deliveries/{did}", headers=auth_headers)
     assert fetched.json()["status"] == "expired"
+
+
+async def test_rider_heartbeat_feeds_live_location(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    # Assign the authenticated user as the rider on this delivery.
+    rider = uuid.UUID(created["sender_id"])
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    # A heartbeat while on the job pushes a live-location frame to the sender.
+    async with get_broadcaster().subscribe(did) as queue:
+        hb = await client.post(
+            "/api/v1/riders/location",
+            json={"lat": 5.60, "lng": -0.19},
+            headers=auth_headers,
+        )
+        assert hb.status_code == 204, hb.text
+        frame = await asyncio.wait_for(queue.get(), timeout=2)
+
+    assert frame["type"] == "location"
+    assert frame["lat"] == 5.60 and frame["lng"] == -0.19
