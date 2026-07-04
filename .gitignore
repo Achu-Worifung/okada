@@ -21,3 +21,4 @@ mobile/ios/Pods/
 .vscode/
 .DS_Store
 venv/
+secrets/

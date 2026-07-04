@@ -16,6 +16,10 @@ dependencies = [
     "structlog>=24.1",
     "httpx>=0.27",
     "python-multipart>=0.0.9",
+    "celery[redis]>=5.4",
+    "redis>=5.0",
+    "flower>=2.0",
+    "firebase-admin>=6.5",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +27,7 @@ dev = [
     "pytest>=8.2",
     "pytest-asyncio>=0.23",
     "aiosqlite>=0.20",
+    "fakeredis>=2.23",
     "ruff>=0.5",
 ]
 

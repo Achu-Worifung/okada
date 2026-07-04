@@ -69,7 +69,7 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
-    events: Mapped[list["DeliveryEvent"]] = relationship(
+    events: Mapped[list[DeliveryEvent]] = relationship(
         back_populates="delivery",
         cascade="all, delete-orphan",
         order_by="DeliveryEvent.created_at",

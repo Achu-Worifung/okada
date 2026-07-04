@@ -1,0 +1,74 @@
+"""Celery application and the async bridge used by every task.
+
+The rest of the codebase is async (asyncpg, async SQLAlchemy, async Redis). Rather
+than duplicate a synchronous data-access layer for the worker, each worker process
+keeps **one long-lived event loop** and runs coroutines on it via :func:`run_async`.
+Because the loop is persistent, the module-level async engine and Redis client bind
+to it once and are reused across tasks — no "attached to a different loop" errors.
+"""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Coroutine
+from typing import Any
+
+from celery import Celery
+from celery.signals import worker_process_init, worker_process_shutdown
+
+from app.core.config import get_settings
+
+_settings = get_settings()
+
+celery_app = Celery(
+    "soma",
+    broker=_settings.celery_broker_url,
+    backend=_settings.celery_result_backend,
+    include=["app.modules.dispatch.tasks"],
+)
+
+celery_app.conf.update(
+    task_serializer="json",
+    result_serializer="json",
+    accept_content=["json"],
+    timezone="UTC",
+    enable_utc=True,
+    task_acks_late=True,             # re-deliver if a worker dies mid-task
+    worker_prefetch_multiplier=1,    # fair dispatch — tasks are latency-sensitive
+    task_track_started=True,
+    beat_schedule={
+        "reap-stale-riders": {
+            "task": "dispatch.reap_stale_riders",
+            "schedule": 30.0,  # seconds
+        },
+    },
+)
+
+# ----- per-worker event loop -------------------------------------------------
+
+_loop: asyncio.AbstractEventLoop | None = None
+
+
+@worker_process_init.connect
+def _init_worker_loop(**_: Any) -> None:
+    """Give each worker process its own event loop (created once, reused)."""
+    global _loop
+    _loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(_loop)
+
+
+@worker_process_shutdown.connect
+def _close_worker_loop(**_: Any) -> None:
+    global _loop
+    if _loop is not None:
+        _loop.close()
+        _loop = None
+
+
+def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
+    """Run a coroutine to completion on this process's persistent event loop."""
+    global _loop
+    if _loop is None:
+        # Outside a Celery worker (e.g. eager mode in tests) — make one on demand.
+        _loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(_loop)
+    return _loop.run_until_complete(coro)

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
+from app.core.redis import redis_enabled
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
@@ -16,6 +17,7 @@ from app.modules.deliveries.schemas import (
     DeliveryStatusUpdate,
 )
 from app.modules.deliveries.service import DeliveryService
+from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
@@ -39,6 +41,7 @@ def get_delivery_service(
         geo=geo,
         payments=PaymentService(repository=PaymentRepository(session), paystack=paystack),
         broadcaster=broadcaster,
+        dispatcher=CeleryDispatcher() if redis_enabled() else NullDispatcher(),
     )
 
 

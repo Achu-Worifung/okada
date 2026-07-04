@@ -8,6 +8,7 @@ Authorization headers reliably across platforms).
 from __future__ import annotations
 
 import uuid
+import uuid as _uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
@@ -17,7 +18,11 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_session_factory
 from app.core.security import decode_token
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.modules.tracking.broadcaster import (
+    DeliveryBroadcaster,
+    get_broadcaster,
+    rider_channel,
+)
 
 router = APIRouter(tags=["tracking"])
 
@@ -61,6 +66,36 @@ async def track_delivery(
 
     # Stream subsequent events until the client disconnects.
     async with broadcaster.subscribe(delivery_id) as queue:
+        try:
+            while True:
+                event = await queue.get()
+                await websocket.send_json(event)
+        except WebSocketDisconnect:
+            return
+
+
+@router.websocket("/ws/rider")
+async def rider_stream(
+    websocket: WebSocket,
+    token: Annotated[str, Query()],
+    settings: Annotated[Settings, Depends(get_settings)],
+    broadcaster: Annotated[DeliveryBroadcaster, Depends(get_broadcaster)],
+) -> None:
+    """Stream job offers (and other rider-directed events) to an online rider.
+
+    The rider subscribes to their own ``rider:{user_id}`` channel; dispatch publishes
+    offers here. Offers made while disconnected are missed by design — the offer
+    timeout re-dispatches, and FCM (when configured) covers the backgrounded case.
+    """
+    try:
+        subject = decode_token(token, settings)
+        user_id = _uuid.UUID(subject)
+    except Exception:  # noqa: BLE001 - reject the handshake on any auth failure
+        await websocket.close(code=4401)
+        return
+
+    await websocket.accept()
+    async with broadcaster.subscribe_channel(rider_channel(user_id)) as queue:
         try:
             while True:
                 event = await queue.get()

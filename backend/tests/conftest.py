@@ -25,9 +25,23 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 import app.models  # noqa: F401, E402  (register models on Base.metadata)
 from app.core.database import Base, get_session, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.riders.deps import get_redis_client  # noqa: E402
 
 TEST_PHONE = "+233241234567"
 DEV_CODE = "000000"
+
+
+@pytest_asyncio.fixture
+async def fake_redis() -> AsyncIterator[object]:
+    """A shared in-memory Redis (GEO, keys, pub/sub) for the dispatch pipeline."""
+    from fakeredis import aioredis
+
+    server = aioredis.FakeServer()
+    redis = aioredis.FakeRedis(server=server, decode_responses=True)
+    try:
+        yield redis
+    finally:
+        await redis.aclose()
 
 
 @pytest_asyncio.fixture
@@ -49,6 +63,7 @@ async def sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
 @pytest_asyncio.fixture
 async def client(
     sessionmaker: async_sessionmaker[AsyncSession],
+    fake_redis: object,
 ) -> AsyncIterator[AsyncClient]:
     async def override_get_session() -> AsyncIterator[AsyncSession]:
         async with sessionmaker() as session:
@@ -61,6 +76,7 @@ async def client(
 
     app.dependency_overrides[get_session] = override_get_session
     app.dependency_overrides[get_session_factory] = lambda: sessionmaker
+    app.dependency_overrides[get_redis_client] = lambda: fake_redis
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:

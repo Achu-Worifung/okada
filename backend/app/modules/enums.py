@@ -28,16 +28,22 @@ class DeliveryStatus(StrEnum):
     IN_TRANSIT = "in_transit"  # heading to drop-off
     DELIVERED = "delivered"    # completed
     CANCELLED = "cancelled"
+    EXPIRED = "expired"        # no rider could be found before the deadline
 
 
 # Allowed forward transitions — the single source of truth for lifecycle rules.
 DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
-    DeliveryStatus.PENDING: {DeliveryStatus.ACCEPTED, DeliveryStatus.CANCELLED},
+    DeliveryStatus.PENDING: {
+        DeliveryStatus.ACCEPTED,
+        DeliveryStatus.CANCELLED,
+        DeliveryStatus.EXPIRED,
+    },
     DeliveryStatus.ACCEPTED: {DeliveryStatus.PICKED_UP, DeliveryStatus.CANCELLED},
     DeliveryStatus.PICKED_UP: {DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED},
     DeliveryStatus.IN_TRANSIT: {DeliveryStatus.DELIVERED},
     DeliveryStatus.DELIVERED: set(),
     DeliveryStatus.CANCELLED: set(),
+    DeliveryStatus.EXPIRED: set(),
 }
 
 

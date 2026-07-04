@@ -1,13 +1,21 @@
-"""HTTP routes for the riders module (stub)."""
+"""HTTP routes for the riders module — profile, presence, location, nearby, offers."""
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.core.security import CurrentUserId, DbSession
+from app.modules.deliveries.schemas import DeliveryRead
+from app.modules.riders.deps import DispatchServiceDep, RiderLocationStoreDep
 from app.modules.riders.repository import RiderRepository
-from app.modules.riders.schemas import RiderOnlineUpdate, RiderRead
+from app.modules.riders.schemas import (
+    NearbyRiderRead,
+    RiderLocationUpdate,
+    RiderOnlineUpdate,
+    RiderRead,
+)
 from app.modules.riders.service import RiderService
 
 router = APIRouter(prefix="/riders", tags=["riders"])
@@ -28,7 +36,68 @@ async def read_rider(user_id: CurrentUserId, service: RiderServiceDep) -> RiderR
 
 @router.post("/online", response_model=RiderRead)
 async def set_online(
-    payload: RiderOnlineUpdate, user_id: CurrentUserId, service: RiderServiceDep
+    payload: RiderOnlineUpdate,
+    user_id: CurrentUserId,
+    service: RiderServiceDep,
+    locations: RiderLocationStoreDep,
 ) -> RiderRead:
     rider = await service.set_online(user_id, payload)
+    # Mirror availability into the live geo-index/presence.
+    if payload.is_online and payload.current_lat is not None and payload.current_lng is not None:
+        await locations.heartbeat(user_id, payload.current_lat, payload.current_lng)
+    elif not payload.is_online:
+        await locations.go_offline(user_id)
     return RiderRead.model_validate(rider)
+
+
+@router.post("/location", status_code=204)
+async def update_location(
+    payload: RiderLocationUpdate,
+    user_id: CurrentUserId,
+    locations: RiderLocationStoreDep,
+) -> None:
+    """Heartbeat published by an online rider (every ~4–5s) to stay dispatchable."""
+    await locations.heartbeat(user_id, payload.lat, payload.lng)
+
+
+@router.get("/nearby", response_model=list[NearbyRiderRead])
+async def nearby_riders(
+    _user_id: CurrentUserId,
+    locations: RiderLocationStoreDep,
+    lat: Annotated[float, Query(ge=-90, le=90)],
+    lng: Annotated[float, Query(ge=-180, le=180)],
+    radius_km: Annotated[float, Query(gt=0, le=50)] = 5.0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[NearbyRiderRead]:
+    riders = await locations.nearby(lat, lng, radius_km=radius_km, limit=limit)
+    return [
+        NearbyRiderRead(
+            user_id=r.user_id,
+            lat=r.lat,
+            lng=r.lng,
+            distance_km=round(r.distance_km, 3),
+            eta_min=r.eta_min,
+        )
+        for r in riders
+    ]
+
+
+@router.post("/offers/{delivery_id}/accept", response_model=DeliveryRead)
+async def accept_offer(
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    dispatch: DispatchServiceDep,
+) -> DeliveryRead:
+    """The offered rider accepts — atomically wins the job (409 if already gone)."""
+    delivery = await dispatch.accept(delivery_id, user_id)
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/offers/{delivery_id}/decline", status_code=204)
+async def decline_offer(
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    dispatch: DispatchServiceDep,
+) -> None:
+    """The offered rider declines — dispatch immediately tries the next candidate."""
+    await dispatch.decline(delivery_id, user_id)

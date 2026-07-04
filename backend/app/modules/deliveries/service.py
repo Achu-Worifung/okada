@@ -12,6 +12,7 @@ from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryCreate, DeliveryStatusUpdate
+from app.modules.dispatch.dispatcher import Dispatcher, NullDispatcher
 from app.modules.enums import (
     DELIVERY_TRANSITIONS,
     DeliveryStatus,
@@ -39,12 +40,14 @@ class DeliveryService:
         geo: GeoProvider,
         payments: PaymentService,
         broadcaster: DeliveryBroadcaster,
+        dispatcher: Dispatcher | None = None,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
         self._geo = geo
         self._payments = payments
         self._broadcaster = broadcaster
+        self._dispatcher = dispatcher or NullDispatcher()
 
     async def create(self, sender: User, payload: DeliveryCreate) -> Delivery:
         """Price the route, persist the delivery and initiate payment."""
@@ -87,7 +90,34 @@ class DeliveryService:
         delivery.payment_status = payment.status
 
         await self._append_event(delivery, DeliveryStatus.PENDING, note="Delivery requested")
+
+        # Hand off to the dispatch pipeline. Scheduled deliveries are dispatched at
+        # their scheduled time; immediate ones right away.
+        self._dispatcher.enqueue_dispatch(delivery.id, eta=delivery.scheduled_at)
+
         return await self._reload(delivery.id)
+
+    async def accept(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> Delivery:
+        """Assign a rider and move PENDING → ACCEPTED (called once an offer is won)."""
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.status is not DeliveryStatus.PENDING:
+            raise ConflictError("Delivery is no longer awaiting a rider.")
+        delivery.rider_id = rider_id
+        return await self._transition(
+            delivery, DeliveryStatusUpdate(status=DeliveryStatus.ACCEPTED, note="Rider assigned")
+        )
+
+    async def expire(self, delivery_id: uuid.UUID) -> Delivery | None:
+        """Move PENDING → EXPIRED when no rider was found. No-op if already resolved."""
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None or delivery.status is not DeliveryStatus.PENDING:
+            return None
+        return await self._transition(
+            delivery,
+            DeliveryStatusUpdate(status=DeliveryStatus.EXPIRED, note="No rider available"),
+        )
 
     async def get_for_sender(self, delivery_id: uuid.UUID, sender_id: uuid.UUID) -> Delivery:
         delivery = await self._repository.get_with_events(delivery_id)

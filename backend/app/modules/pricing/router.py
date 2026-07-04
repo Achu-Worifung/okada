@@ -13,8 +13,8 @@ from app.modules.pricing.schemas import (
     QuoteByDistanceRequest,
     QuoteByPlacesRequest,
 )
-from app.providers.maps.base import GeoPoint
 from app.modules.pricing.service import PricingService
+from app.providers.maps.base import GeoPoint
 
 router = APIRouter(prefix="/pricing", tags=["pricing"])
 

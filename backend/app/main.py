@@ -10,13 +10,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Ensure all models are imported so metadata is complete at runtime.
+import app.models  # noqa: F401,E402  (import side effect)
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-
-# Ensure all models are imported so metadata is complete at runtime.
-import app.models  # noqa: F401,E402  (import side effect)
 
 
 @asynccontextmanager

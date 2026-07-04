@@ -21,3 +21,18 @@ class RiderOnlineUpdate(BaseModel):
     is_online: bool
     current_lat: float | None = None
     current_lng: float | None = None
+
+
+class RiderLocationUpdate(BaseModel):
+    """A heartbeat published by an online rider every few seconds."""
+
+    lat: float
+    lng: float
+
+
+class NearbyRiderRead(BaseModel):
+    user_id: uuid.UUID
+    lat: float
+    lng: float
+    distance_km: float
+    eta_min: int

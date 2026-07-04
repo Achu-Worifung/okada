@@ -1,0 +1,54 @@
+"""FastAPI dependencies for the rider side (Redis-backed stores).
+
+Isolated here so the request handlers and the tests share one wiring point:
+tests override :func:`get_redis_client` with a fake Redis and everything else
+(location store, offer store) is built on top of it.
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated
+
+from fastapi import Depends
+
+from app.core.config import Settings, get_settings
+from app.core.redis import redis_enabled
+from app.core.security import DbSession
+from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
+from app.modules.dispatch.factory import build_dispatch_service
+from app.modules.dispatch.service import DispatchService
+from app.modules.riders.location_store import RiderLocationStore
+
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
+
+
+def get_redis_client() -> Redis:
+    """Return the shared async Redis client (overridden in tests)."""
+    from app.core.redis import get_redis
+
+    return get_redis()
+
+
+RedisDep = Annotated["Redis", Depends(get_redis_client)]
+
+
+def get_rider_location_store(
+    redis: RedisDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RiderLocationStore:
+    return RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
+
+
+RiderLocationStoreDep = Annotated[RiderLocationStore, Depends(get_rider_location_store)]
+
+
+def get_dispatch_service(
+    session: DbSession,
+    redis: RedisDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DispatchService:
+    dispatcher = CeleryDispatcher() if redis_enabled() else NullDispatcher()
+    return build_dispatch_service(session, redis, settings, dispatcher)
+
+
+DispatchServiceDep = Annotated[DispatchService, Depends(get_dispatch_service)]

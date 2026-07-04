@@ -36,6 +36,36 @@ class Settings(BaseSettings):
     # Database — async driver
     database_url: str = "postgresql+asyncpg://soma:soma@localhost:5432/soma"
 
+    # Redis — realtime pub/sub, driver geo-index, presence and Celery transport.
+    # When unset, the app falls back to the in-process broadcaster (single worker,
+    # no dispatch); set it to enable the full pipeline.
+    redis_url: str | None = None
+
+    @property
+    def celery_broker_url(self) -> str:
+        """Celery broker; defaults to the Redis instance (db 1)."""
+        base = self.redis_url or "redis://localhost:6379/0"
+        return base.rsplit("/", 1)[0] + "/1"
+
+    @property
+    def celery_result_backend(self) -> str:
+        """Celery result backend; defaults to the Redis instance (db 2)."""
+        base = self.redis_url or "redis://localhost:6379/0"
+        return base.rsplit("/", 1)[0] + "/2"
+
+    # Dispatch tuning (seconds / kilometres)
+    dispatch_offer_timeout_s: int = 15      # how long a rider has to accept an offer
+    dispatch_radius_km: float = 2.0         # initial search radius
+    dispatch_radius_max_km: float = 8.0     # widen up to this before giving up
+    dispatch_radius_step_km: float = 2.0    # radius increment per re-attempt
+    dispatch_retry_backoff_s: int = 8       # wait between re-attempts when widening
+    dispatch_deadline_s: int = 180          # give up (EXPIRED) after this long
+    rider_presence_ttl_s: int = 15          # a rider is "online" this long after a heartbeat
+
+    # Firebase Cloud Messaging (push). Point at a service-account JSON file, or
+    # leave unset to disable push (offers/updates still flow over WebSockets).
+    fcm_credentials_file: str | None = None
+
     # Providers
     providers_live: bool = False
 
