@@ -4,15 +4,6 @@ import '../domain/entities.dart';
 import 'deliveries_api.dart';
 import 'places_api.dart';
 
-const _statusWire = {
-  DeliveryStatus.pending: 'pending',
-  DeliveryStatus.accepted: 'accepted',
-  DeliveryStatus.pickedUp: 'picked_up',
-  DeliveryStatus.inTransit: 'in_transit',
-  DeliveryStatus.delivered: 'delivered',
-  DeliveryStatus.cancelled: 'cancelled',
-};
-
 /// Concrete [DeliveryRepository] composing the places + deliveries data sources.
 class DeliveryRepositoryImpl implements DeliveryRepository {
   DeliveryRepositoryImpl({required PlacesApi places, required DeliveriesApi deliveries})
@@ -49,7 +40,7 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
 
   @override
   Future<Delivery> advanceStatus(String id, DeliveryStatus next) =>
-      _deliveries.updateStatus(id, _statusWire[next]!);
+      _deliveries.updateStatus(id, next.wire);
 
   @override
   Future<Delivery> cancelDelivery(String id) => _deliveries.cancel(id);

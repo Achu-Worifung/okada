@@ -85,7 +85,19 @@ enum DeliveryStatus {
   pickedUp,
   inTransit,
   delivered,
-  cancelled;
+  cancelled,
+  expired;
+
+  /// The wire value the backend uses for this status.
+  String get wire => switch (this) {
+        DeliveryStatus.pending => 'pending',
+        DeliveryStatus.accepted => 'accepted',
+        DeliveryStatus.pickedUp => 'picked_up',
+        DeliveryStatus.inTransit => 'in_transit',
+        DeliveryStatus.delivered => 'delivered',
+        DeliveryStatus.cancelled => 'cancelled',
+        DeliveryStatus.expired => 'expired',
+      };
 
   static DeliveryStatus fromString(String value) => switch (value) {
         'pending' => DeliveryStatus.pending,
@@ -94,6 +106,7 @@ enum DeliveryStatus {
         'in_transit' => DeliveryStatus.inTransit,
         'delivered' => DeliveryStatus.delivered,
         'cancelled' => DeliveryStatus.cancelled,
+        'expired' => DeliveryStatus.expired,
         _ => DeliveryStatus.pending,
       };
 }

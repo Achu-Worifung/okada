@@ -1,0 +1,129 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../../../core/providers/providers.dart';
+import '../data/rider_api.dart';
+import '../domain/rider_offer.dart';
+
+final riderApiProvider = Provider<RiderApi>((ref) => RiderApi(ref.read(dioProvider)));
+
+/// Rider availability: online flag, last known position, and toggle state.
+class RiderState {
+  const RiderState({
+    this.online = false,
+    this.location,
+    this.busy = false,
+    this.error,
+  });
+
+  final bool online;
+  final LatLng? location;
+  final bool busy;
+  final String? error;
+
+  RiderState copyWith({
+    bool? online,
+    LatLng? location,
+    bool? busy,
+    String? error,
+    bool clearError = false,
+  }) =>
+      RiderState(
+        online: online ?? this.online,
+        location: location ?? this.location,
+        busy: busy ?? this.busy,
+        error: clearError ? null : (error ?? this.error),
+      );
+}
+
+/// Owns rider availability: flips presence on the backend and, while online,
+/// pings the rider's position every few seconds (which also feeds the sender's
+/// live tracking map once the rider is on a job).
+class RiderController extends Notifier<RiderState> {
+  Timer? _heartbeat;
+
+  @override
+  RiderState build() {
+    ref.onDispose(() => _heartbeat?.cancel());
+    return const RiderState();
+  }
+
+  Future<void> setOnline(bool online) async {
+    if (state.busy) return;
+    state = state.copyWith(busy: true, clearError: true);
+    try {
+      if (online) {
+        final here = await ref.read(locationServiceProvider).currentLocation();
+        if (here == null) {
+          state = state.copyWith(
+            busy: false,
+            error: 'Location is needed to go online.',
+          );
+          return;
+        }
+        await ref
+            .read(riderApiProvider)
+            .setOnline(true, lat: here.latitude, lng: here.longitude);
+        state = state.copyWith(online: true, location: here, busy: false);
+        _startHeartbeat();
+      } else {
+        _heartbeat?.cancel();
+        await ref.read(riderApiProvider).setOnline(false);
+        state = state.copyWith(online: false, busy: false);
+      }
+    } catch (error) {
+      _heartbeat?.cancel();
+      state = state.copyWith(busy: false, online: false, error: '$error');
+    }
+  }
+
+  void _startHeartbeat() {
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(const Duration(seconds: 5), (_) async {
+      final here = await ref.read(locationServiceProvider).currentLocation();
+      if (here == null) return;
+      state = state.copyWith(location: here);
+      try {
+        await ref.read(riderApiProvider).heartbeat(here.latitude, here.longitude);
+      } catch (_) {
+        // A dropped heartbeat is fine — the next tick recovers presence.
+      }
+    });
+  }
+}
+
+final riderControllerProvider =
+    NotifierProvider<RiderController, RiderState>(RiderController.new);
+
+/// Job offers streamed over `/ws/rider` while the rider is online. Reconnects
+/// with a short backoff; emits nothing while offline so it costs nothing then.
+final riderOfferStreamProvider = StreamProvider.autoDispose<RiderOffer>((ref) async* {
+  final online = ref.watch(riderControllerProvider.select((s) => s.online));
+  if (!online) return;
+
+  final token = await ref.read(tokenStorageProvider).read();
+  final wsClient = ref.read(wsClientProvider);
+  WebSocketChannel? channel;
+  ref.onDispose(() => channel?.sink.close());
+
+  while (true) {
+    try {
+      channel = wsClient.trackRider(token ?? '');
+      await channel.ready;
+      await for (final message in channel.stream) {
+        final map = jsonDecode(message as String) as Map<String, dynamic>;
+        if (map['type'] == 'offer') {
+          yield RiderOffer.fromJson(map);
+        }
+      }
+    } catch (_) {
+      // Fall through to reconnect.
+    }
+    await channel?.sink.close();
+    await Future<void>.delayed(const Duration(seconds: 2));
+  }
+});

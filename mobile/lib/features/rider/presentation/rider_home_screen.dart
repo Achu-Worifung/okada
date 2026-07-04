@@ -1,40 +1,255 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/dio_client.dart';
 import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../../shared/widgets/soma_map.dart';
+import '../domain/rider_offer.dart';
+import 'rider_controller.dart';
+import 'rider_offer_sheet.dart';
 
-/// Rider flow (screens 13–16) — stubbed shell for a follow-up iteration.
-///
-/// The backend rider module (availability, profile) and the delivery lifecycle
-/// endpoints the rider app will drive already exist; this screen is the entry
-/// point those features will be built onto.
-class RiderHomeScreen extends StatelessWidget {
+/// Rider home (screens 13–16): go online to receive job offers. Incoming offers
+/// surface as a countdown sheet; accepting opens the active-job screen.
+class RiderHomeScreen extends ConsumerStatefulWidget {
   const RiderHomeScreen({super.key});
 
   @override
+  ConsumerState<RiderHomeScreen> createState() => _RiderHomeScreenState();
+}
+
+class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
+  bool _offerShowing = false;
+  bool _onJob = false;
+
+  void _handleOffer(RiderOffer offer) {
+    // One offer at a time, and never over an active job.
+    if (_offerShowing || _onJob || !mounted) return;
+    _presentOffer(offer);
+  }
+
+  Future<void> _presentOffer(RiderOffer offer) async {
+    _offerShowing = true;
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) => RiderOfferSheet(offer: offer),
+    );
+    _offerShowing = false;
+    if (!mounted) return;
+    if (result == true) {
+      await _accept(offer);
+    } else if (result == false) {
+      await _decline(offer);
+    }
+    // result == null → the offer timed out; dispatch will move on.
+  }
+
+  Future<void> _accept(RiderOffer offer) async {
+    try {
+      final delivery = await ref.read(riderApiProvider).acceptOffer(offer.deliveryId);
+      if (!mounted) return;
+      _onJob = true;
+      await context.push('/rider/job/${delivery.id}', extra: delivery);
+      _onJob = false;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asApiException(error).message)),
+        );
+      }
+    }
+  }
+
+  Future<void> _decline(RiderOffer offer) async {
+    try {
+      await ref.read(riderApiProvider).declineOffer(offer.deliveryId);
+    } catch (_) {
+      // Already reassigned or expired — nothing to do.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final rider = ref.watch(riderControllerProvider);
+    // React to each incoming offer.
+    ref.listen(riderOfferStreamProvider, (_, next) {
+      next.whenData(_handleOffer);
+    });
+
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(Icons.two_wheeler, size: 64, color: SomaColors.primary),
-              const SizedBox(height: 16),
-              Text('Rider mode', textAlign: TextAlign.center, style: SomaText.h2),
-              const SizedBox(height: 10),
-              Text(
-                'Online status, job requests, navigation and earnings are coming in '
-                'the next iteration. The backend already exposes the rider endpoints.',
-                textAlign: TextAlign.center,
-                style: SomaText.body,
+      body: Stack(
+        children: [
+          Positioned.fill(child: SomaMap(center: rider.location)),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _PillButton(
+                  icon: Icons.arrow_back,
+                  label: 'Sender mode',
+                  onTap: () => context.go('/home'),
+                ),
               ),
-              const SizedBox(height: 28),
-              PrimaryButton(label: 'Back to home', onPressed: () => context.go('/home')),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: _AvailabilityCard(
+              online: rider.online,
+              busy: rider.busy,
+              error: rider.error,
+              onToggle: () =>
+                  ref.read(riderControllerProvider.notifier).setOnline(!rider.online),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AvailabilityCard extends StatelessWidget {
+  const _AvailabilityCard({
+    required this.online,
+    required this.busy,
+    required this.error,
+    required this.onToggle,
+  });
+
+  final bool online;
+  final bool busy;
+  final String? error;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: SomaColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _StatusDot(online: online),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          online ? "You're online" : "You're offline",
+                          style: SomaText.h3,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          online
+                              ? 'Waiting for delivery requests…'
+                              : 'Go online to start receiving requests.',
+                          style: SomaText.caption,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  error!,
+                  style: SomaText.small.copyWith(color: SomaColors.danger),
+                ),
+              ],
+              const SizedBox(height: 16),
+              if (online)
+                OutlinedButton(
+                  onPressed: busy ? null : onToggle,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    side: const BorderSide(color: SomaColors.border, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+                    ),
+                  ),
+                  child: Text(
+                    'Go offline',
+                    style: SomaText.label.copyWith(
+                      color: SomaColors.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              else
+                PrimaryButton(label: 'Go online', busy: busy, onPressed: onToggle),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.online});
+
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = online ? SomaColors.primary : SomaColors.textSlate;
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: online
+            ? [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: 2)]
+            : null,
+      ),
+    );
+  }
+}
+
+class _PillButton extends StatelessWidget {
+  const _PillButton({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(30),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(30),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: SomaColors.ink),
+              const SizedBox(width: 8),
+              Text(label, style: SomaText.labelBold),
             ],
           ),
         ),

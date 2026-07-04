@@ -443,6 +443,12 @@ _StatusDisplay _statusDisplay(DeliveryStatus status) => switch (status) {
           SomaColors.dangerTint,
           Icons.cancel_outlined,
         ),
+      DeliveryStatus.expired => const _StatusDisplay(
+          'No rider found',
+          SomaColors.danger,
+          SomaColors.dangerTint,
+          Icons.search_off,
+        ),
     };
 
 String _formatWhen(DateTime? dt) {

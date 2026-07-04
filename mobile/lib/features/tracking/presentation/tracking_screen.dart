@@ -145,6 +145,11 @@ class _StatusSheet extends StatelessWidget {
           subtitle: 'This delivery was cancelled.',
           icon: Icons.cancel_outlined,
         ),
+        DeliveryStatus.expired => (
+          title: 'No rider found',
+          subtitle: "We couldn't find a rider nearby. Please try again.",
+          icon: Icons.search_off,
+        ),
       };
 
   @override
@@ -152,7 +157,8 @@ class _StatusSheet extends StatelessWidget {
     final copy = _copy;
     final delivered = status == DeliveryStatus.delivered;
     final cancelled = status == DeliveryStatus.cancelled;
-    final terminal = delivered || cancelled;
+    final expired = status == DeliveryStatus.expired;
+    final terminal = delivered || cancelled || expired;
     final searching = status == DeliveryStatus.pending;
     // Cancellable only before the rider is holding the package.
     final cancellable = status == DeliveryStatus.pending ||
@@ -162,7 +168,7 @@ class _StatusSheet extends StatelessWidget {
     // Icon chip: green for delivered, red for cancelled, tinted-green in flight.
     final (Color chipBg, Color chipFg) = delivered
         ? (SomaColors.primary, Colors.white)
-        : cancelled
+        : (cancelled || expired)
             ? (SomaColors.dangerTint, SomaColors.danger)
             : (SomaColors.primaryTint, SomaColors.primary);
 
@@ -242,7 +248,7 @@ class _StatusSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!cancelled && !delivered) ...[
+              if (!terminal) ...[
                 const SizedBox(height: 18),
                 _StatusTimeline(status: status),
               ],
