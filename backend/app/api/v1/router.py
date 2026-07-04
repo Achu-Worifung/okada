@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from app.modules.auth.router import router as auth_router
 from app.modules.deliveries.router import router as deliveries_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.payments.router import router as payments_router
 from app.modules.places.router import router as places_router
 from app.modules.pricing.router import router as pricing_router
@@ -21,3 +22,4 @@ api_router.include_router(deliveries_router)
 api_router.include_router(payments_router)
 api_router.include_router(riders_router)
 api_router.include_router(tracking_router)
+api_router.include_router(notifications_router)

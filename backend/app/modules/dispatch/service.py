@@ -23,6 +23,7 @@ from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import Dispatcher
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.enums import DeliveryStatus
+from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.riders.location_store import NearbyRider, RiderLocationStore
 from app.modules.tracking.broadcaster import Broadcaster, rider_channel
 
@@ -43,6 +44,7 @@ class DispatchService:
         broadcaster: Broadcaster,
         dispatcher: Dispatcher,
         settings: Settings,
+        notifier: Notifier | None = None,
     ) -> None:
         self._repo = repository
         self._deliveries = deliveries
@@ -51,6 +53,7 @@ class DispatchService:
         self._broadcaster = broadcaster
         self._dispatcher = dispatcher
         self._settings = settings
+        self._notifier = notifier or NullNotifier()
 
     # ----- Celery-driven -----------------------------------------------------
 
@@ -95,6 +98,7 @@ class DispatchService:
         await self._broadcaster.publish_channel(
             rider_channel(rider.user_id), self._offer_event(delivery, rider)
         )
+        await self._notifier.notify_offer(rider.user_id, delivery)  # push (offline reach)
         self._dispatcher.schedule_timeout(
             delivery_id, rider.user_id, countdown=self._settings.dispatch_offer_timeout_s
         )

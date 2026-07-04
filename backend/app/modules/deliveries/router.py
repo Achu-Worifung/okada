@@ -18,6 +18,7 @@ from app.modules.deliveries.schemas import (
 )
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
+from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
@@ -42,6 +43,7 @@ def get_delivery_service(
         payments=PaymentService(repository=PaymentRepository(session), paystack=paystack),
         broadcaster=broadcaster,
         dispatcher=CeleryDispatcher() if redis_enabled() else NullDispatcher(),
+        notifier=build_notifier(session, settings),
     )
 
 

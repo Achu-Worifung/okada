@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../location/location_service.dart';
 import '../network/dio_client.dart';
 import '../network/ws_client.dart';
+import '../notifications/notifications_api.dart';
+import '../notifications/push_service.dart';
 import '../storage/onboarding_storage.dart';
 import '../storage/token_storage.dart';
 
@@ -21,3 +23,10 @@ final wsClientProvider = Provider<WsClient>((ref) => WsClient());
 
 final locationServiceProvider =
     Provider<LocationService>((ref) => const LocationService());
+
+final notificationsApiProvider =
+    Provider<NotificationsApi>((ref) => NotificationsApi(ref.read(dioProvider)));
+
+final pushServiceProvider = Provider<PushService>(
+  (ref) => PushService(ref.read(notificationsApiProvider)),
+);

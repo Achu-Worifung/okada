@@ -16,6 +16,11 @@ mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
 mobile/ios/Pods/
 
+# Firebase config (keep client/service credentials out of source control)
+mobile/android/app/google-services.json
+mobile/ios/Runner/GoogleService-Info.plist
+backend/google-services.json
+
 # Editor / OS
 .idea/
 .vscode/

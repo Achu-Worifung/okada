@@ -13,6 +13,7 @@ from app.core.redis import redis_enabled
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, Dispatcher, NullDispatcher
+from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
@@ -39,4 +40,5 @@ def build_delivery_service(
         ),
         broadcaster=get_broadcaster(),
         dispatcher=dispatcher,
+        notifier=build_notifier(session, settings),
     )

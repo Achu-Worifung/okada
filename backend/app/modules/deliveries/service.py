@@ -18,6 +18,7 @@ from app.modules.enums import (
     DeliveryStatus,
     PaymentStatus,
 )
+from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster
@@ -41,6 +42,7 @@ class DeliveryService:
         payments: PaymentService,
         broadcaster: DeliveryBroadcaster,
         dispatcher: Dispatcher | None = None,
+        notifier: Notifier | None = None,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
@@ -48,6 +50,7 @@ class DeliveryService:
         self._payments = payments
         self._broadcaster = broadcaster
         self._dispatcher = dispatcher or NullDispatcher()
+        self._notifier = notifier or NullNotifier()
 
     async def create(self, sender: User, payload: DeliveryCreate) -> Delivery:
         """Price the route, persist the delivery and initiate payment."""
@@ -163,6 +166,7 @@ class DeliveryService:
         await self._append_event(
             delivery, payload.status, lat=payload.lat, lng=payload.lng, note=payload.note
         )
+        await self._notifier.notify_status(delivery)  # best-effort sender push
         return await self._reload(delivery.id)
 
     async def _append_event(

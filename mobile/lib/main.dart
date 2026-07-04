@@ -1,16 +1,32 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/location/maps_loader.dart';
+import 'core/providers/providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/auth_controller.dart';
+
+/// Handles data pushes that arrive while the app is backgrounded/terminated.
+/// Notification-payload pushes are shown by the OS automatically; this exists so
+/// the isolate is registered and data-only offer pings don't get dropped.
+@pragma('vm:entry-point')
+Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // On web, load the Maps JS SDK with the build-time key before the first map
   // renders. No-op on other platforms (configured natively).
   await loadMapsSdk(AppConfig.mapSdkApiKey);
+  // Push is optional: if Firebase isn't configured for this platform/build,
+  // the app runs fine on the WebSocket alone.
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
+  } catch (_) {}
   runApp(const ProviderScope(child: SomaApp()));
 }
 
@@ -20,6 +36,12 @@ class SomaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Register this device for push the moment the user becomes authenticated.
+    ref.listen(authControllerProvider, (prev, next) {
+      if (next.user != null && prev?.user == null) {
+        ref.read(pushServiceProvider).syncToken();
+      }
+    });
     return MaterialApp.router(
       title: 'Soma',
       debugShowCheckedModeBanner: false,

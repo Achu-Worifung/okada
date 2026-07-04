@@ -11,6 +11,7 @@ from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.dispatch.dispatcher import Dispatcher
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
+from app.modules.notifications.factory import build_notifier
 from app.modules.riders.location_store import RiderLocationStore
 from app.modules.tracking.broadcaster import get_broadcaster
 
@@ -33,4 +34,5 @@ def build_dispatch_service(
         broadcaster=get_broadcaster(),
         dispatcher=dispatcher,
         settings=settings,
+        notifier=build_notifier(session, settings),
     )
