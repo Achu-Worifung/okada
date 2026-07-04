@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../core/providers/providers.dart';
 import '../../booking/domain/entities.dart';
@@ -12,19 +14,90 @@ final deliveryDetailProvider =
   return ref.read(deliveryRepositoryProvider).getDelivery(id);
 });
 
-/// Live status stream over the tracking WebSocket. Replays history on connect,
-/// then pushes each transition as it happens.
-final trackingStatusProvider =
-    StreamProvider.autoDispose.family<DeliveryStatus, String>((ref, id) async* {
-  final token = await ref.read(tokenStorageProvider).read();
-  final channel = ref.read(wsClientProvider).trackDelivery(id, token ?? '');
-  ref.onDispose(() => channel.sink.close());
+/// Health of the live-tracking WebSocket, surfaced so the UI can reassure the
+/// user instead of silently showing a frozen status when the network drops.
+enum TrackingConnection { connecting, live, reconnecting, offline }
 
-  await for (final message in channel.stream) {
-    final data = jsonDecode(message as String) as Map<String, dynamic>;
-    yield DeliveryStatus.fromString(data['status'] as String);
+/// A snapshot of the live tracking channel: the latest known [status] plus the
+/// [connection] health. [status] is null only before the very first message,
+/// where the caller falls back to the delivery's fetched status.
+class TrackingState {
+  const TrackingState({this.status, required this.connection});
+
+  final DeliveryStatus? status;
+  final TrackingConnection connection;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrackingState &&
+      other.status == status &&
+      other.connection == connection;
+
+  @override
+  int get hashCode => Object.hash(status, connection);
+}
+
+/// Live status stream over the tracking WebSocket, hardened for spotty mobile
+/// data: it replays history on connect, then reconnects automatically with a
+/// capped exponential backoff, emitting the connection health at every step so
+/// the user is never left guessing whether tracking is live or stalled. Stops
+/// reconnecting once the delivery reaches a terminal state.
+final trackingStatusProvider = StreamProvider.autoDispose
+    .family<TrackingState, String>((ref, id) async* {
+  final token = await ref.read(tokenStorageProvider).read();
+  final wsClient = ref.read(wsClientProvider);
+
+  WebSocketChannel? channel;
+  ref.onDispose(() => channel?.sink.close());
+
+  var attempt = 0;
+  DeliveryStatus? lastStatus;
+
+  while (true) {
+    yield TrackingState(
+      status: lastStatus,
+      connection: attempt == 0
+          ? TrackingConnection.connecting
+          : TrackingConnection.reconnecting,
+    );
+
+    try {
+      channel = wsClient.trackDelivery(id, token ?? '');
+      await channel.ready;
+      attempt = 0; // handshake succeeded — reset backoff
+
+      await for (final message in channel.stream) {
+        final status = DeliveryStatus.fromString(
+          (jsonDecode(message as String) as Map<String, dynamic>)['status']
+              as String,
+        );
+        lastStatus = status;
+        yield TrackingState(status: status, connection: TrackingConnection.live);
+        // Delivered/cancelled are terminal — no further updates will arrive, so
+        // stop here rather than churning through reconnect attempts.
+        if (status == DeliveryStatus.delivered ||
+            status == DeliveryStatus.cancelled) {
+          return;
+        }
+      }
+    } catch (_) {
+      // Handshake failed or the stream errored mid-flight; fall through to the
+      // backoff + reconnect below.
+    }
+
+    await channel?.sink.close();
+    attempt++;
+    yield TrackingState(status: lastStatus, connection: TrackingConnection.offline);
+    await Future<void>.delayed(_reconnectDelay(attempt));
   }
 });
+
+/// Exponential backoff (1s, 2s, 4s, …) capped at 30s so a long outage doesn't
+/// hammer the server but still recovers quickly from a brief blip.
+Duration _reconnectDelay(int attempt) {
+  final seconds = (1 << (attempt - 1)).clamp(1, 30);
+  return Duration(seconds: seconds);
+}
 
 /// The next lifecycle step (used by the demo "advance" control while the rider
 /// app is stubbed). Returns null when the delivery is complete.

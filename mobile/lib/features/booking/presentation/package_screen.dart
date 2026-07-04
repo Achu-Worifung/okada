@@ -136,10 +136,23 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
-              child: PrimaryButton(
-                label: 'Continue',
-                trailingArrow: true,
-                onPressed: _valid ? _continue : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!_valid) ...[
+                    Text(
+                      "Add the recipient's name and phone number to continue.",
+                      textAlign: TextAlign.center,
+                      style: SomaText.caption,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  PrimaryButton(
+                    label: 'Continue',
+                    trailingArrow: true,
+                    onPressed: _valid ? _continue : null,
+                  ),
+                ],
               ),
             ),
           ],
@@ -168,46 +181,53 @@ class _SizeOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-        decoration: BoxDecoration(
-          color: selected ? SomaColors.primaryTint : SomaColors.surface,
-          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(
-            color: selected ? SomaColors.primary : SomaColors.border,
-            width: 1.5,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${size.label} package',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+            border: Border.all(
+              color: selected ? SomaColors.primary : SomaColors.border,
+              width: 1.5,
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              _icons[size],
-              size: 26,
-              color: selected ? SomaColors.primary : SomaColors.textSecondary,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              size.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: SomaText.caption.copyWith(
-                color: SomaColors.ink,
-                fontWeight: FontWeight.w700,
+          child: Column(
+            children: [
+              // Check glyph on select — a non-colour cue so the choice reads for
+              // colour-blind users, matching the schedule/payment selectors.
+              Icon(
+                selected ? Icons.check_circle : _icons[size],
+                size: 26,
+                color: selected ? SomaColors.primary : SomaColors.textSecondary,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              size.hint,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: SomaText.small,
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                size.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: SomaText.caption.copyWith(
+                  color: SomaColors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                size.hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: SomaText.small,
+              ),
+            ],
+          ),
         ),
       ),
     );

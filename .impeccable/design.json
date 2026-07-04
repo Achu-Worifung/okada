@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-03T00:00:00Z",
+  "title": "Design System: Soma",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Signal Green", "canonical": "#00A35C", "tonalRamp": ["#062318", "#0a4029", "#0d5c39", "#0f7a49", "#00A35C", "#3cbc82", "#79d3ab", "#b6e9d1", "#e7f5ee"] },
+      "primary-tint": { "role": "primary", "displayName": "Signal Tint", "canonical": "#E7F5EE", "tonalRamp": ["#0d5c39", "#0f7a49", "#17976a", "#4bbd93", "#86d5b4", "#b6e9d1", "#d3f0e2", "#E7F5EE", "#f4fbf8"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#0A0A0A", "tonalRamp": ["#0A0A0A", "#1f2124", "#3a3d42", "#5d6470", "#717784", "#9aa0a6", "#c3c7cc", "#e6e8eb", "#f4f6f5"] },
+      "text-secondary": { "role": "neutral", "displayName": "Secondary Text", "canonical": "#6B7280", "tonalRamp": ["#1f2124", "#3a3d42", "#4c525c", "#5d6470", "#6b7280", "#9aa0a6", "#c3c7cc", "#e0e2e6", "#f0f1f3"] },
+      "surface": { "role": "neutral", "displayName": "Surface", "canonical": "#FFFFFF", "tonalRamp": ["#5d6470", "#9aa0a6", "#c3c7cc", "#e6e8eb", "#f0f1f3", "#f2f4f3", "#f4f6f5", "#fbfcfb", "#FFFFFF"] },
+      "border": { "role": "neutral", "displayName": "Border", "canonical": "#E6E8EB", "tonalRamp": ["#5d6470", "#717784", "#9aa0a6", "#c3c7cc", "#d6d9dd", "#E6E8EB", "#f0f1f3", "#f4f6f5", "#fbfcfb"] },
+      "danger": { "role": "semantic", "displayName": "Danger", "canonical": "#E53935", "tonalRamp": ["#4a0f0d", "#6d1512", "#8f1c18", "#b3241f", "#d32f2f", "#E53935", "#ef6f6c", "#f5a3a1", "#fbd6d5"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Screen-opening statements (welcome hero, big confirmations). One per screen." },
+      "headline": { "displayName": "Headline", "purpose": "Primary screen titles." },
+      "title": { "displayName": "Title", "purpose": "Section headers, sheet titles, card headings." },
+      "body": { "displayName": "Body", "purpose": "Paragraphs and helper copy, set in Secondary Text." },
+      "label": { "displayName": "Label", "purpose": "Field values, list titles, everyday emphasis." }
+    },
+    "shadows": [
+      { "name": "signal-glow", "value": "0 10px 22px rgba(0,163,92,0.28)", "purpose": "The only shadow in the system. Lives under the primary green button, tinted green not black, so the main action reads as lifted and tappable." }
+    ],
+    "motion": [
+      { "name": "ease-out-quart", "value": "cubic-bezier(0.25, 1, 0.5, 1)", "purpose": "Default exponential ease-out for state and status transitions — momentum without bounce, matching the fast-but-reassuring brand." },
+      { "name": "duration-fast", "value": "180ms", "purpose": "Taps, selection swaps, focus border shifts." },
+      { "name": "duration-status", "value": "320ms", "purpose": "Live delivery status changes on the tracking sheet — slow enough to notice, fast enough to feel quick." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "0px" },
+      { "name": "phone-lg", "value": "412px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one heavy, tactile element per screen — Signal Green with the only shadow in the system.",
+      "html": "<button class=\"ds-btn-primary\">Confirm &amp; pay<svg class=\"ds-btn-arrow\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 56px; padding: 0 24px; width: 100%; background: #00A35C; color: #fff; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 16px; font-weight: 700; border: none; border-radius: 16px; box-shadow: 0 10px 22px rgba(0,163,92,0.28); cursor: pointer; transition: transform 180ms cubic-bezier(0.25,1,0.5,1), filter 180ms cubic-bezier(0.25,1,0.5,1); } .ds-btn-primary:hover { filter: brightness(1.04); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 3px solid rgba(0,163,92,0.4); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.6; cursor: default; box-shadow: none; } .ds-btn-arrow { flex: none; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "White, bordered, 58px tall; focus shifts the border to Signal Green — no glow, no fill change.",
+      "html": "<div class=\"ds-field\"><svg class=\"ds-field-ic\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg><input class=\"ds-field-in\" placeholder=\"Where to?\" /></div>",
+      "css": ".ds-field { display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 16px; background: #fff; border: 1.5px solid #E6E8EB; border-radius: 14px; transition: border-color 180ms cubic-bezier(0.25,1,0.5,1); } .ds-field:focus-within { border-color: #00A35C; } .ds-field-ic { flex: none; color: #5D6470; } .ds-field-in { flex: 1; border: none; outline: none; background: transparent; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 15px; font-weight: 600; color: #0A0A0A; } .ds-field-in::placeholder { color: #9AA0A6; font-weight: 600; }"
+    },
+    {
+      "name": "Selection Card",
+      "kind": "card",
+      "refersTo": "card-selected",
+      "description": "White at rest, Signal Tint + Tint Border when selected. No shadow — selection is the tint/border swap plus a green glyph chip.",
+      "html": "<button class=\"ds-card ds-card--selected\"><span class=\"ds-card-chip\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg></span><span class=\"ds-card-body\"><span class=\"ds-card-title\">Deliver now</span><span class=\"ds-card-sub\">Rider picks up within minutes</span></span></button>",
+      "css": ".ds-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; text-align: left; background: #fff; border: 1.5px solid #E6E8EB; border-radius: 18px; cursor: pointer; transition: background 180ms, border-color 180ms; } .ds-card--selected { background: #E7F5EE; border-color: #CFEADD; } .ds-card-chip { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: #00A35C; color: #fff; } .ds-card-body { display: flex; flex-direction: column; gap: 2px; } .ds-card-title { font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 15px; font-weight: 700; color: #0A0A0A; } .ds-card-sub { font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 13px; font-weight: 500; color: #5D8A76; }"
+    },
+    {
+      "name": "Place Tile",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "The booking-flow workhorse row: circular bg-soft icon chip + title over caption. Flat, tap-to-select.",
+      "html": "<button class=\"ds-tile\"><span class=\"ds-tile-ic\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"3\"/></svg></span><span class=\"ds-tile-body\"><span class=\"ds-tile-title\">Kotoka Airport</span><span class=\"ds-tile-sub\">Airport Rd, Accra</span></span></button>",
+      "css": ".ds-tile { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 4px; text-align: left; background: transparent; border: none; cursor: pointer; } .ds-tile-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: #F4F6F5; color: #5D6470; } .ds-tile-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .ds-tile-title { font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 15px; font-weight: 600; color: #0A0A0A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-tile-sub { font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 13px; font-weight: 500; color: #9AA0A6; }"
+    },
+    {
+      "name": "Bottom Nav",
+      "kind": "nav",
+      "refersTo": "card",
+      "description": "Three-tab white bar with a 1px top divider; active tab is Signal Green icon AND label, inactive is Muted.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item ds-nav-item--active\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 10.5 12 3l9 7.5\"/><path d=\"M5 9.5V21h14V9.5\"/></svg><span>Home</span></button><button class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 6h9M8 12h9M8 18h9M4 6h.01M4 12h.01M4 18h.01\"/></svg><span>Activity</span></button><button class=\"ds-nav-item\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c0-4 4-6 8-6s8 2 8 6\"/></svg><span>Account</span></button></nav>",
+      "css": ".ds-nav { display: flex; justify-content: space-around; height: 64px; background: #fff; border-top: 1px solid #F0F1F3; } .ds-nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 16px; background: none; border: none; cursor: pointer; color: #9AA0A6; font-family: 'Hanken Grotesk', system-ui, sans-serif; font-size: 12px; font-weight: 600; transition: color 180ms; } .ds-nav-item--active { color: #00A35C; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Trusted Courier",
+    "overview": "Soma carries someone's parcel across Accra on the back of a motorbike, and the interface has exactly one job: make that feel fast and safe. 'The Trusted Courier' is a courier you'd hand your documents to without a second thought — quick on their feet, but calm, legible, and accountable at every step. The system is fast-but-reassuring: momentum in the flows, confidence in the surfaces. Speed shows up as directness, never as noise. Visually this is a clean, flat, high-clarity system on a white canvas — depth is drawn with hairline borders and soft off-white fills, not shadows. The entire app casts exactly one shadow, the green glow beneath the primary button, and that scarcity is what makes it read as the thing to tap. Colour is disciplined: near-black text, quiet neutrals, and a single vivid Signal Green that means 'go / active / on its way.'",
+    "keyCharacteristics": [
+      "Flat white canvas; depth from borders + tonal fills, not elevation.",
+      "One saturated accent (Signal Green) carrying 'go / live / active.'",
+      "Single type family, hierarchy by weight (800 to 500).",
+      "Generous radii (14-26px) and one signature green button glow.",
+      "Built for daylight legibility and intermittent data: high contrast, lean surfaces."
+    ],
+    "rules": [
+      { "name": "The One Green Rule", "body": "Signal Green means go / active / live and nothing else. If green appears on a surface that isn't a primary action, a selection, or a live status, it's wrong — desaturate it to a neutral. Its rarity is what makes it read.", "section": "colors" },
+      { "name": "The Darker-Hue Rule", "body": "Text on a colored fill is never gray. On Signal Tint use Tint Ink (#5D8A76); a darker shade of the fill's own hue, never a neutral gray laid over color.", "section": "colors" },
+      { "name": "The One-Family Rule", "body": "Hanken Grotesk only. Never pair it with a second sans 'for contrast' — contrast lives in the weight jump from 800 to 500. No serif, no mono, no decorative display face.", "section": "typography" },
+      { "name": "The Weighted-Hierarchy Rule", "body": "Headings are 800 and dark; body is 500 and secondary-gray. Never make a heading bigger by making it lighter — importance always moves toward heavier and darker.", "section": "typography" },
+      { "name": "The One-Shadow Rule", "body": "The Signal Glow under the primary button is the only shadow permitted. Every other surface is flat. If you're reaching for a second drop-shadow to separate two elements, use a border or a bg-soft fill instead.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reserve Signal Green (#00A35C) for go/active/live only — primary actions, selected cards, focused inputs, the active nav tab, live status.",
+      "Do build depth from borders (#E6E8EB, 1.5px) and soft fills (#F4F6F5), keeping every surface flat except the primary button.",
+      "Do set text on Signal Tint in Tint Ink (#5D8A76) — a darker shade of the fill's own hue, never neutral gray on color.",
+      "Do carry hierarchy with weight and size in one family (800 headings to 500 body), and keep body text in Secondary (#717784), not light gray.",
+      "Do reinforce every live/selected state with icon + label + position, never color alone.",
+      "Do give the primary action real weight (56px, Signal Glow) so 'tap here, something happens fast' is unmistakable."
+    ],
+    "donts": [
+      "Don't ship the generic ride-hail clone look — no black-and-yellow, no anonymous map-with-a-pin as the whole identity.",
+      "Don't use crypto/fintech flash — no dark neon gradients, no glassmorphism, and never background-clip: text gradient text.",
+      "Don't drift into a cold enterprise dashboard — no sterile blue-gray SaaS chrome; the neutrals stay warm-white and human.",
+      "Don't go cluttered or cheap — no cramped, ad-dense, low-trust layouts. White space is a trust signal here.",
+      "Don't add a second shadow. The Signal Glow under the primary button is the only one.",
+      "Don't introduce a second font family or make headings lighter to enlarge them.",
+      "Don't use border-left/border-right colored stripes as accents; use a full border, a tint fill, or a leading green glyph chip."
+    ]
+  }
+}

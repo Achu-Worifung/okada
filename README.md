@@ -103,6 +103,8 @@ alembic upgrade head
 
 ```bash
 uvicorn app.main:app --reload   # http://localhost:8000  ·  docs at /docs
+
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload #testing with android
 ```
 
 ### No Postgres handy?

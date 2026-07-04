@@ -16,6 +16,7 @@ class SomaMap extends ConsumerStatefulWidget {
     this.pickup,
     this.dropoff,
     this.center,
+    this.riderProgress,
     this.interactive = true,
   });
 
@@ -25,14 +26,41 @@ class SomaMap extends ConsumerStatefulWidget {
   final LatLng? pickup;
   final LatLng? dropoff;
   final LatLng? center;
+
+  /// Rider position along the pickup→dropoff line as a fraction (0 = at pickup,
+  /// 1 = at dropoff). Status-derived (the tracking channel carries lifecycle,
+  /// not GPS), so it advances only when the real delivery status advances. Null
+  /// hides the rider marker. Requires both [pickup] and [dropoff].
+  final double? riderProgress;
   final bool interactive;
 
   @override
   ConsumerState<SomaMap> createState() => _SomaMapState();
 }
 
-class _SomaMapState extends ConsumerState<SomaMap> {
+class _SomaMapState extends ConsumerState<SomaMap>
+    with SingleTickerProviderStateMixin {
   GoogleMapController? _controller;
+
+  /// Drives the rider marker smoothly between two status-derived positions when
+  /// the delivery advances. One-shot per transition; idle in steady state.
+  late final AnimationController _riderCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _riderCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+      value: widget.riderProgress ?? 0,
+    );
+  }
+
+  @override
+  void dispose() {
+    _riderCtrl.dispose();
+    super.dispose();
+  }
 
   List<LatLng> get _points => [
     if (widget.pickup != null) widget.pickup!,
@@ -52,50 +80,95 @@ class _SomaMapState extends ConsumerState<SomaMap> {
       final points = _points;
       if (points.length >= 2) _fitToPoints(points);
     }
+    // Advance the rider marker to its new position when the status moves it.
+    final target = widget.riderProgress;
+    if (target != null && target != oldWidget.riderProgress) {
+      final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      if (reduceMotion) {
+        _riderCtrl.value = target;
+      } else {
+        _riderCtrl.animateTo(target, curve: Curves.easeOutCubic);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final points = _points;
-
-    return GoogleMap(
-      initialCameraPosition: CameraPosition(target: _initialTarget, zoom: 14.5),
-      onMapCreated: _onMapCreated,
-      myLocationEnabled: true,
-      myLocationButtonEnabled: widget.interactive,
-      zoomControlsEnabled: false,
-      compassEnabled: false,
-      mapToolbarEnabled: false,
-      tiltGesturesEnabled: false,
-      rotateGesturesEnabled: false,
-      zoomGesturesEnabled: widget.interactive,
-      scrollGesturesEnabled: widget.interactive,
-      markers: {
-        if (widget.pickup != null)
-          Marker(
-            markerId: const MarkerId('pickup'),
-            position: widget.pickup!,
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-              BitmapDescriptor.hueGreen,
-            ),
-          ),
-        if (widget.dropoff != null)
-          Marker(
-            markerId: const MarkerId('dropoff'),
-            position: widget.dropoff!,
-          ),
-      },
-      polylines: {
-        if (points.length >= 2)
-          Polyline(
-            polylineId: const PolylineId('route'),
-            points: points,
-            width: 4,
-            color: SomaColors.primary,
-          ),
-      },
+    // The map itself is only rebuilt while the rider is in motion; in steady
+    // state the AnimatedBuilder sits idle and no marker churn occurs.
+    return AnimatedBuilder(
+      animation: _riderCtrl,
+      builder: (context, _) => GoogleMap(
+        initialCameraPosition: CameraPosition(
+          target: _initialTarget,
+          zoom: 14.5,
+        ),
+        onMapCreated: _onMapCreated,
+        myLocationEnabled: true,
+        myLocationButtonEnabled: widget.interactive,
+        zoomControlsEnabled: false,
+        compassEnabled: false,
+        mapToolbarEnabled: false,
+        tiltGesturesEnabled: false,
+        rotateGesturesEnabled: false,
+        zoomGesturesEnabled: widget.interactive,
+        scrollGesturesEnabled: widget.interactive,
+        markers: _markers,
+        polylines: _polylines,
+      ),
     );
   }
+
+  Set<Marker> get _markers {
+    final points = _points;
+    return {
+      if (widget.pickup != null)
+        Marker(
+          markerId: const MarkerId('pickup'),
+          position: widget.pickup!,
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueGreen,
+          ),
+        ),
+      if (widget.dropoff != null)
+        Marker(
+          markerId: const MarkerId('dropoff'),
+          position: widget.dropoff!,
+        ),
+      if (widget.riderProgress != null && points.length >= 2)
+        Marker(
+          markerId: const MarkerId('rider'),
+          position: _lerpLatLng(
+            widget.pickup!,
+            widget.dropoff!,
+            _riderCtrl.value,
+          ),
+          anchor: const Offset(0.5, 0.5),
+          flat: true,
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueAzure,
+          ),
+        ),
+    };
+  }
+
+  Set<Polyline> get _polylines {
+    final points = _points;
+    return {
+      if (points.length >= 2)
+        Polyline(
+          polylineId: const PolylineId('route'),
+          points: points,
+          width: 4,
+          color: SomaColors.primary,
+        ),
+    };
+  }
+
+  static LatLng _lerpLatLng(LatLng a, LatLng b, double t) => LatLng(
+    a.latitude + (b.latitude - a.latitude) * t,
+    a.longitude + (b.longitude - a.longitude) * t,
+  );
 
   Future<void> _onMapCreated(GoogleMapController controller) async {
     _controller = controller;

@@ -32,6 +32,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   String get _e164 => '+233${_controller.text.replaceAll(RegExp(r'\D'), '')}';
   bool get _valid => _controller.text.replaceAll(RegExp(r'\D'), '').length >= 9;
 
+  /// True once the user has typed something that isn't yet a valid number, so we
+  /// can explain the disabled button instead of leaving them guessing.
+  bool get _typedButInvalid =>
+      _controller.text.replaceAll(RegExp(r'\D'), '').isNotEmpty && !_valid;
+
   Future<void> _continue() async {
     setState(() => _busy = true);
     try {
@@ -132,8 +137,14 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        'Standard SMS rates may apply.',
-                        style: SomaText.caption,
+                        _typedButInvalid
+                            ? 'Enter a valid Ghana number — at least 9 digits.'
+                            : 'Standard SMS rates may apply.',
+                        style: SomaText.caption.copyWith(
+                          color: _typedButInvalid
+                              ? const Color(0xFFE53935)
+                              : null,
+                        ),
                       ),
                       const Spacer(),
                       PrimaryButton(

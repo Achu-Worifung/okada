@@ -24,6 +24,7 @@ class ConfirmPayScreen extends ConsumerStatefulWidget {
 class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
   late final Future<Fare> _quote;
   bool _submitting = false;
+  String? _error;
 
   @override
   void initState() {
@@ -32,18 +33,19 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
   }
 
   Future<void> _confirm() async {
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
     try {
       final delivery = await ref
           .read(bookingControllerProvider.notifier)
           .submit();
       if (mounted) context.go('/track/${delivery.id}');
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
-      }
+      // A payment/booking failure is high-stakes — surface it persistently with
+      // a retry, not a snackbar the user can miss.
+      if (mounted) setState(() => _error = asApiException(error).message);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -116,14 +118,60 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
-              child: PrimaryButton(
-                label: 'Confirm and pay',
-                busy: _submitting,
-                onPressed: draft.hasPackageDetails ? _confirm : null,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_error != null) ...[
+                    _PayError(message: _error!),
+                    const SizedBox(height: 12),
+                  ],
+                  PrimaryButton(
+                    label: _error == null ? 'Confirm and pay' : 'Try again',
+                    busy: _submitting,
+                    onPressed: draft.hasPackageDetails ? _confirm : null,
+                  ),
+                ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A persistent, empathetic failure banner for the pay step — names the problem
+/// and leaves the primary button as a labelled retry.
+class _PayError extends StatelessWidget {
+  const _PayError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    const danger = SomaColors.danger;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SomaColors.dangerTint,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, color: danger, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message.isEmpty
+                  ? "We couldn't take the payment. Check your connection and "
+                      'try again.'
+                  : message,
+              style: SomaText.caption.copyWith(color: danger),
+            ),
+          ),
+        ],
       ),
     );
   }

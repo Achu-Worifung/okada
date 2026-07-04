@@ -49,7 +49,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             child: Text(
               confirmLabel,
               style: SomaText.labelBold.copyWith(
-                color: destructive ? Colors.red.shade600 : SomaColors.primary,
+                color: destructive ? SomaColors.danger : SomaColors.primary,
               ),
             ),
           ),
@@ -269,7 +269,7 @@ class _DangerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final red = Colors.red.shade600;
+    const red = SomaColors.danger;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -279,8 +279,8 @@ class _DangerTile extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(
-                color: red.withValues(alpha: 0.08),
+              decoration: const BoxDecoration(
+                color: SomaColors.dangerTint,
                 shape: BoxShape.circle,
               ),
               child: busy
