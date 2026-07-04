@@ -53,7 +53,7 @@ class SomaMap extends ConsumerStatefulWidget {
 }
 
 class _SomaMapState extends ConsumerState<SomaMap>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   GoogleMapController? _controller;
 
   /// Latest fetched road route, cached so the map-created callback can frame it.
