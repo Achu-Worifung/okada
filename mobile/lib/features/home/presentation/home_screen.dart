@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
@@ -25,6 +26,10 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
     final recents = ref.watch(recentPlacesProvider);
+    final nearby = ref.watch(nearbyRidersProvider).maybeWhen(
+          data: (riders) => {for (final r in riders) r.userId: r.position},
+          orElse: () => <String, LatLng>{},
+        );
 
     return Scaffold(
       bottomNavigationBar: SomaBottomNav(
@@ -36,7 +41,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: Stack(
         children: [
-          const Positioned.fill(child: SomaMap()),
+          Positioned.fill(child: SomaMap(nearbyRiders: nearby)),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,7 @@ class SomaMap extends ConsumerStatefulWidget {
     this.dropoff,
     this.center,
     this.riderProgress,
+    this.nearbyRiders = const {},
     this.interactive = true,
   });
 
@@ -27,6 +29,10 @@ class SomaMap extends ConsumerStatefulWidget {
   final LatLng? pickup;
   final LatLng? dropoff;
   final LatLng? center;
+
+  /// Ambient online riders to scatter on the map, keyed by a stable id so each
+  /// marker glides to its next position instead of jumping. Empty hides them.
+  final Map<String, LatLng> nearbyRiders;
 
   /// Rider position along the pickup→dropoff line as a fraction (0 = at pickup,
   /// 1 = at dropoff). Status-derived (the tracking channel carries lifecycle,
@@ -50,6 +56,14 @@ class _SomaMapState extends ConsumerState<SomaMap>
   /// the delivery advances. One-shot per transition; idle in steady state.
   late final AnimationController _riderCtrl;
 
+  /// Drives the nearby-rider markers between successive `/riders/nearby` polls.
+  late final AnimationController _nearbyCtrl;
+  Map<String, LatLng> _fromNearby = const {};
+  Map<String, LatLng> _toNearby = const {};
+
+  /// Brand-coloured okada dot, rendered once; null until it's ready.
+  BitmapDescriptor? _riderIcon;
+
   @override
   void initState() {
     super.initState();
@@ -58,11 +72,19 @@ class _SomaMapState extends ConsumerState<SomaMap>
       duration: const Duration(milliseconds: 1200),
       value: widget.riderProgress ?? 0,
     );
+    _nearbyCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+      value: 1,
+    );
+    _toNearby = Map.of(widget.nearbyRiders);
+    _buildRiderIcon();
   }
 
   @override
   void dispose() {
     _riderCtrl.dispose();
+    _nearbyCtrl.dispose();
     super.dispose();
   }
 
@@ -94,6 +116,58 @@ class _SomaMapState extends ConsumerState<SomaMap>
         _riderCtrl.animateTo(target, curve: Curves.easeOutCubic);
       }
     }
+    // Glide nearby-rider markers from their current spots to the fresh poll.
+    if (!_sameNearby(oldWidget.nearbyRiders, widget.nearbyRiders)) {
+      _fromNearby = _currentNearbyPositions();
+      _toNearby = Map.of(widget.nearbyRiders);
+      final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      if (reduceMotion) {
+        _nearbyCtrl.value = 1;
+      } else {
+        _nearbyCtrl.forward(from: 0);
+      }
+    }
+  }
+
+  static bool _sameNearby(Map<String, LatLng> a, Map<String, LatLng> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  /// The nearby markers' positions at this instant of the glide, so a mid-flight
+  /// poll continues from where they are rather than snapping back.
+  Map<String, LatLng> _currentNearbyPositions() {
+    final t = _nearbyCtrl.value;
+    return {
+      for (final e in _toNearby.entries)
+        e.key: _lerpLatLng(_fromNearby[e.key] ?? e.value, e.value, t),
+    };
+  }
+
+  Future<void> _buildRiderIcon() async {
+    const size = 40.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const center = Offset(size / 2, size / 2);
+    canvas.drawCircle(
+      center.translate(0, 1),
+      13,
+      Paint()..color = Colors.black.withValues(alpha: 0.18),
+    );
+    canvas.drawCircle(center, 13, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 10, Paint()..color = SomaColors.primary);
+    final image = await recorder
+        .endRecording()
+        .toImage(size.toInt(), size.toInt());
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes != null && mounted) {
+      setState(
+        () => _riderIcon = BitmapDescriptor.bytes(bytes.buffer.asUint8List()),
+      );
+    }
   }
 
   /// The road route between pickup and dropoff, fetched from the backend. Null
@@ -124,10 +198,10 @@ class _SomaMapState extends ConsumerState<SomaMap>
     // Watched here (during build), not inside the AnimatedBuilder tick.
     final routePoints = _watchRoute();
 
-    // The map itself is only rebuilt while the rider is in motion; in steady
+    // The map itself is only rebuilt while a marker is in motion; in steady
     // state the AnimatedBuilder sits idle and no marker churn occurs.
     return AnimatedBuilder(
-      animation: _riderCtrl,
+      animation: Listenable.merge([_riderCtrl, _nearbyCtrl]),
       builder: (context, _) => GoogleMap(
         initialCameraPosition: CameraPosition(
           target: _initialTarget,
@@ -151,7 +225,21 @@ class _SomaMapState extends ConsumerState<SomaMap>
 
   Set<Marker> get _markers {
     final points = _points;
+    final nearbyIcon =
+        _riderIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange);
     return {
+      for (final entry in _toNearby.entries)
+        Marker(
+          markerId: MarkerId('nearby_${entry.key}'),
+          position: _lerpLatLng(
+            _fromNearby[entry.key] ?? entry.value,
+            entry.value,
+            _nearbyCtrl.value,
+          ),
+          anchor: const Offset(0.5, 0.5),
+          flat: true,
+          icon: nearbyIcon,
+        ),
       if (widget.pickup != null)
         Marker(
           markerId: const MarkerId('pickup'),
