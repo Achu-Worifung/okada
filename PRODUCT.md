@@ -4,6 +4,10 @@
 
 product
 
+## Platform
+
+android
+
 ## Users
 
 Everyday people in Accra (and Ghanaian cities broadly) who need something moved
