@@ -8,6 +8,7 @@ import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
+import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 
@@ -75,7 +76,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                 children: [
                   _RouteSummary(
                     pickup: draft.pickup?.address ?? '',
-                    dropoff: draft.dropoff?.address ?? '',
+                    packages: draft.packages,
                   ),
                   const SizedBox(height: 22),
                   Text('Fare', style: SomaText.labelBold),
@@ -178,10 +179,10 @@ class _PayError extends StatelessWidget {
 }
 
 class _RouteSummary extends StatelessWidget {
-  const _RouteSummary({required this.pickup, required this.dropoff});
+  const _RouteSummary({required this.pickup, required this.packages});
 
   final String pickup;
-  final String dropoff;
+  final List<PackageDraft> packages;
 
   @override
   Widget build(BuildContext context) {
@@ -222,11 +223,18 @@ class _RouteSummary extends StatelessWidget {
       child: Column(
         children: [
           row(SomaColors.primary, false, 'Pickup', pickup),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(height: 1, color: SomaColors.border),
-          ),
-          row(SomaColors.ink, true, 'Drop-off', dropoff),
+          for (var i = 0; i < packages.length; i++) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1, color: SomaColors.border),
+            ),
+            row(
+              SomaColors.ink,
+              true,
+              packages.length == 1 ? 'Drop-off' : 'Stop ${i + 1}',
+              '${packages[i].dropoff.address} · ${packages[i].recipientName}',
+            ),
+          ],
         ],
       ),
     );

@@ -8,7 +8,11 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.deliveries.schemas import (
+    DeliveryRead,
+    DeliveryStatusUpdate,
+    PackageStatusUpdate,
+)
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
@@ -136,4 +140,22 @@ async def advance_delivery(
 ) -> DeliveryRead:
     """The assigned rider advances their job (picked_up → in_transit → delivered)."""
     delivery = await service.advance_by_rider(delivery_id, user_id, payload)
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post(
+    "/deliveries/{delivery_id}/packages/{package_id}/status", response_model=DeliveryRead
+)
+async def advance_package(
+    delivery_id: uuid.UUID,
+    package_id: uuid.UUID,
+    payload: PackageStatusUpdate,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> DeliveryRead:
+    """The assigned rider marks one package delivered at its drop-off.
+
+    The trip auto-completes once every package on it has been delivered.
+    """
+    delivery = await service.deliver_package(delivery_id, user_id, package_id, payload)
     return DeliveryRead.model_validate(delivery)

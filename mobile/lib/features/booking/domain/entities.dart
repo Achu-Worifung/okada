@@ -127,6 +127,109 @@ class DeliveryEvent {
       );
 }
 
+/// Lifecycle of one item within a multi-package trip — tracked independently
+/// so a sender always knows exactly where *their* item is, Amazon-style.
+enum PackageStatus {
+  pending,
+  inTransit,
+  delivered;
+
+  String get wire => switch (this) {
+        PackageStatus.pending => 'pending',
+        PackageStatus.inTransit => 'in_transit',
+        PackageStatus.delivered => 'delivered',
+      };
+
+  static PackageStatus fromString(String value) => switch (value) {
+        'in_transit' => PackageStatus.inTransit,
+        'delivered' => PackageStatus.delivered,
+        _ => PackageStatus.pending,
+      };
+}
+
+/// One item on a delivery trip — its own drop-off, recipient and progress.
+class Package {
+  const Package({
+    required this.id,
+    required this.sequence,
+    required this.trackingCode,
+    required this.dropoffAddress,
+    required this.dropoffLat,
+    required this.dropoffLng,
+    required this.packageSize,
+    this.packageDescription,
+    required this.recipientName,
+    required this.recipientPhone,
+    required this.fare,
+    required this.status,
+    this.stopsAway,
+    this.deliveredAt,
+  });
+
+  final String id;
+  final int sequence;
+  final String trackingCode;
+  final String dropoffAddress;
+  final double dropoffLat;
+  final double dropoffLng;
+  final PackageSize packageSize;
+  final String? packageDescription;
+  final String recipientName;
+  final String recipientPhone;
+  final double fare;
+  final PackageStatus status;
+
+  /// Stops remaining before the rider reaches this package's drop-off.
+  /// 0 = next stop. null = the trip hasn't picked up yet.
+  final int? stopsAway;
+  final DateTime? deliveredAt;
+
+  Package copyWith({PackageStatus? status, int? stopsAway, DateTime? deliveredAt}) => Package(
+        id: id,
+        sequence: sequence,
+        trackingCode: trackingCode,
+        dropoffAddress: dropoffAddress,
+        dropoffLat: dropoffLat,
+        dropoffLng: dropoffLng,
+        packageSize: packageSize,
+        packageDescription: packageDescription,
+        recipientName: recipientName,
+        recipientPhone: recipientPhone,
+        fare: fare,
+        status: status ?? this.status,
+        stopsAway: stopsAway ?? this.stopsAway,
+        deliveredAt: deliveredAt ?? this.deliveredAt,
+      );
+
+  /// "1 stop away", "Next stop", "Delivered" — the Amazon-style one-liner.
+  String get progressLabel {
+    if (status == PackageStatus.delivered) return 'Delivered';
+    final away = stopsAway;
+    if (away == null) return 'Preparing for pickup';
+    if (away == 0) return 'Next stop';
+    return '$away ${away == 1 ? 'stop' : 'stops'} away';
+  }
+
+  factory Package.fromJson(Map<String, dynamic> json) => Package(
+        id: json['id'] as String,
+        sequence: json['sequence'] as int,
+        trackingCode: json['tracking_code'] as String,
+        dropoffAddress: json['dropoff_address'] as String,
+        dropoffLat: (json['dropoff_lat'] as num).toDouble(),
+        dropoffLng: (json['dropoff_lng'] as num).toDouble(),
+        packageSize: PackageSize.values.byName(json['package_size'] as String),
+        packageDescription: json['package_description'] as String?,
+        recipientName: json['recipient_name'] as String,
+        recipientPhone: json['recipient_phone'] as String,
+        fare: (json['fare'] as num).toDouble(),
+        status: PackageStatus.fromString(json['status'] as String),
+        stopsAway: json['stops_away'] as int?,
+        deliveredAt: json['delivered_at'] != null
+            ? DateTime.tryParse(json['delivered_at'] as String)
+            : null,
+      );
+}
+
 class Delivery {
   const Delivery({
     required this.id,
@@ -134,14 +237,11 @@ class Delivery {
     required this.pickupAddress,
     required this.pickupLat,
     required this.pickupLng,
-    required this.dropoffAddress,
-    required this.dropoffLat,
-    required this.dropoffLng,
-    required this.recipientName,
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
     this.createdAt,
+    this.packages = const [],
     this.events = const [],
   });
 
@@ -150,15 +250,23 @@ class Delivery {
   final String pickupAddress;
   final double pickupLat;
   final double pickupLng;
-  final String dropoffAddress;
-  final double dropoffLat;
-  final double dropoffLng;
-  final String recipientName;
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
   final DateTime? createdAt;
+  final List<Package> packages;
   final List<DeliveryEvent> events;
+
+  /// True once this trip carries more than one item.
+  bool get isMultiPackage => packages.length > 1;
+
+  /// The package still awaiting hand-off that's furthest along (next up),
+  /// falling back to the first package before the trip has picked up.
+  Package? get nextPackage {
+    final pending = packages.where((p) => p.status != PackageStatus.delivered);
+    if (pending.isEmpty) return packages.isEmpty ? null : packages.first;
+    return pending.reduce((a, b) => (a.stopsAway ?? 0) <= (b.stopsAway ?? 0) ? a : b);
+  }
 
   factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
         id: json['id'] as String,
@@ -166,10 +274,6 @@ class Delivery {
         pickupAddress: json['pickup_address'] as String,
         pickupLat: (json['pickup_lat'] as num).toDouble(),
         pickupLng: (json['pickup_lng'] as num).toDouble(),
-        dropoffAddress: json['dropoff_address'] as String,
-        dropoffLat: (json['dropoff_lat'] as num).toDouble(),
-        dropoffLng: (json['dropoff_lng'] as num).toDouble(),
-        recipientName: json['recipient_name'] as String,
         fare: Fare.fromJson(json),
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,
@@ -177,6 +281,9 @@ class Delivery {
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)
             : null,
+        packages: (json['packages'] as List? ?? [])
+            .map((e) => Package.fromJson(e as Map<String, dynamic>))
+            .toList(),
         events: (json['events'] as List? ?? [])
             .map((e) => DeliveryEvent.fromJson(e as Map<String, dynamic>))
             .toList(),

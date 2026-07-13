@@ -64,7 +64,14 @@ class _RiderOfferSheetState extends State<RiderOfferSheet> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('New delivery request', style: SomaText.h3)),
+                  Expanded(
+                    child: Text(
+                      offer.isMultiStop
+                          ? '${offer.stops.length}-item delivery request'
+                          : 'New delivery request',
+                      style: SomaText.h3,
+                    ),
+                  ),
                   Text('${_remaining}s', style: SomaText.h3.copyWith(color: SomaColors.primary)),
                 ],
               ),
@@ -86,20 +93,24 @@ class _RiderOfferSheetState extends State<RiderOfferSheet> {
                 address: offer.pickupAddress,
                 detail: '${offer.riderDistanceKm.toStringAsFixed(1)} km away',
               ),
-              const Padding(
-                padding: EdgeInsets.only(left: 11),
-                child: SizedBox(
-                  height: 22,
-                  child: VerticalDivider(width: 2, thickness: 2, color: SomaColors.border),
+              for (var i = 0; i < offer.stops.length; i++) ...[
+                const Padding(
+                  padding: EdgeInsets.only(left: 11),
+                  child: SizedBox(
+                    height: 22,
+                    child: VerticalDivider(width: 2, thickness: 2, color: SomaColors.border),
+                  ),
                 ),
-              ),
-              _Leg(
-                icon: Icons.place,
-                color: SomaColors.danger,
-                label: 'Drop-off',
-                address: offer.dropoffAddress,
-                detail: '${offer.distanceKm.toStringAsFixed(1)} km trip',
-              ),
+                _Leg(
+                  icon: Icons.place,
+                  color: SomaColors.danger,
+                  label: offer.isMultiStop ? 'Stop ${i + 1}' : 'Drop-off',
+                  address: offer.stops[i].address,
+                  detail: i == offer.stops.length - 1
+                      ? '${offer.distanceKm.toStringAsFixed(1)} km trip'
+                      : '',
+                ),
+              ],
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(14),

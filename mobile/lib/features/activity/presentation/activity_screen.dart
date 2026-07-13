@@ -147,14 +147,23 @@ class _DeliveryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      delivery.dropoffAddress,
+                      delivery.packages.isEmpty
+                          ? delivery.pickupAddress
+                          : delivery.isMultiPackage
+                              ? '${delivery.packages.first.dropoffAddress} '
+                                  '+${delivery.packages.length - 1} more'
+                              : delivery.packages.first.dropoffAddress,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SomaText.label,
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
+                      delivery.isMultiPackage
+                          ? '${delivery.packages.length} items · '
+                              '${_formatWhen(delivery.createdAt)}'
+                          : 'To ${delivery.packages.isEmpty ? '—' : delivery.packages.first.recipientName} '
+                              '· ${_formatWhen(delivery.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SomaText.caption,

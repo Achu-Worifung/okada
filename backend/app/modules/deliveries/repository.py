@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, Package
 from app.modules.enums import DeliveryStatus
 
 # A rider is actively carrying out a delivery in these states.
@@ -16,6 +16,8 @@ _ACTIVE_STATUSES = (
     DeliveryStatus.PICKED_UP,
     DeliveryStatus.IN_TRANSIT,
 )
+
+_EAGER = (selectinload(Delivery.events), selectinload(Delivery.packages))
 
 
 class DeliveryRepository(BaseRepository[Delivery]):
@@ -33,9 +35,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
 
     async def get_with_events(self, delivery_id: uuid.UUID) -> Delivery | None:
         result = await self.session.execute(
-            select(Delivery)
-            .where(Delivery.id == delivery_id)
-            .options(selectinload(Delivery.events))
+            select(Delivery).where(Delivery.id == delivery_id).options(*_EAGER)
         )
         return result.scalar_one_or_none()
 
@@ -45,7 +45,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.sender_id == sender_id)
-            .options(selectinload(Delivery.events))
+            .options(*_EAGER)
             .order_by(Delivery.created_at.desc())
             .limit(limit)
             .offset(offset)
@@ -56,3 +56,12 @@ class DeliveryRepository(BaseRepository[Delivery]):
         self.session.add(event)
         await self.session.flush()
         return event
+
+    async def add_package(self, package: Package) -> Package:
+        self.session.add(package)
+        await self.session.flush()
+        return package
+
+    async def get_package(self, package_id: uuid.UUID) -> Package | None:
+        result = await self.session.execute(select(Package).where(Package.id == package_id))
+        return result.scalar_one_or_none()

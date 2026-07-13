@@ -59,7 +59,7 @@ class DispatchService:
 
     async def dispatch(self, delivery_id: uuid.UUID) -> None:
         """Offer to the nearest untried rider; widen or expire when none respond."""
-        delivery = await self._repo.get(delivery_id)
+        delivery = await self._repo.get_with_events(delivery_id)
         if delivery is None:
             return
         if delivery.status is not DeliveryStatus.PENDING:
@@ -139,6 +139,7 @@ class DispatchService:
         await self._offers.cleanup(delivery_id)
 
     def _offer_event(self, delivery: Delivery, rider: NearbyRider) -> dict:
+        packages = sorted(delivery.packages, key=lambda p: p.sequence)
         return {
             "type": "offer",
             "delivery_id": str(delivery.id),
@@ -147,12 +148,16 @@ class DispatchService:
                 "lat": delivery.pickup_lat,
                 "lng": delivery.pickup_lng,
             },
-            "dropoff": {
-                "address": delivery.dropoff_address,
-                "lat": delivery.dropoff_lat,
-                "lng": delivery.dropoff_lng,
-            },
-            "package_size": delivery.package_size.value,
+            "stops": [
+                {
+                    "address": p.dropoff_address,
+                    "lat": p.dropoff_lat,
+                    "lng": p.dropoff_lng,
+                    "package_size": p.package_size.value,
+                }
+                for p in packages
+            ],
+            "package_count": len(packages),
             "total_fare": delivery.total_fare,
             "distance_km": delivery.distance_km,
             "expires_in_s": self._settings.dispatch_offer_timeout_s,

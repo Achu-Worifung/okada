@@ -58,4 +58,17 @@ class DeliveriesApi {
         await _dio.post<Map<String, dynamic>>('/deliveries/$id/cancel');
     return Delivery.fromJson(response.data!);
   }
+
+  /// Marks one package delivered via the unauthorized demo shim (debug builds
+  /// only — drives the tracking screen's "Advance status" control without a
+  /// real assigned rider). Real rider actions go through
+  /// `RiderApi.deliverPackage`. Returns the whole trip, whose status
+  /// auto-completes once every package is delivered.
+  Future<Delivery> deliverPackage(String deliveryId, String packageId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/deliveries/$deliveryId/packages/$packageId/status',
+      data: {'status': 'delivered'},
+    );
+    return Delivery.fromJson(response.data!);
+  }
 }

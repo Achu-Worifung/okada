@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -19,30 +20,66 @@ final deliveryDetailProvider =
 /// user instead of silently showing a frozen status when the network drops.
 enum TrackingConnection { connecting, live, reconnecting, offline }
 
+/// A per-package progress update pushed over the tracking channel whenever a
+/// rider picks up or delivers one item — what drives the live "1 stop away"
+/// copy without a full refetch.
+class PackageStatusEvent {
+  const PackageStatusEvent({
+    required this.status,
+    required this.stopsAway,
+    this.deliveredAt,
+  });
+
+  final PackageStatus status;
+  final int? stopsAway;
+  final DateTime? deliveredAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PackageStatusEvent &&
+      other.status == status &&
+      other.stopsAway == stopsAway &&
+      other.deliveredAt == deliveredAt;
+
+  @override
+  int get hashCode => Object.hash(status, stopsAway, deliveredAt);
+}
+
 /// A snapshot of the live tracking channel: the latest known [status], the
 /// rider's last live [riderPosition] (real GPS, null until the first location
-/// frame), plus the [connection] health. [status] is null only before the very
-/// first message, where the caller falls back to the delivery's fetched status.
+/// frame), the [connection] health, and any per-package progress received so
+/// far, keyed by package id. [status] is null only before the very first
+/// message, where the caller falls back to the delivery's fetched status.
 class TrackingState {
   const TrackingState({
     this.status,
     this.riderPosition,
     required this.connection,
+    this.packageUpdates = const {},
   });
 
   final DeliveryStatus? status;
   final LatLng? riderPosition;
   final TrackingConnection connection;
+  final Map<String, PackageStatusEvent> packageUpdates;
 
   @override
   bool operator ==(Object other) =>
       other is TrackingState &&
       other.status == status &&
       other.riderPosition == riderPosition &&
-      other.connection == connection;
+      other.connection == connection &&
+      mapEquals(other.packageUpdates, packageUpdates);
 
   @override
-  int get hashCode => Object.hash(status, riderPosition, connection);
+  int get hashCode => Object.hash(
+        status,
+        riderPosition,
+        connection,
+        Object.hashAllUnordered(
+          packageUpdates.entries.map((e) => Object.hash(e.key, e.value)),
+        ),
+      );
 }
 
 /// Live status stream over the tracking WebSocket, hardened for spotty mobile
@@ -61,11 +98,13 @@ final trackingStatusProvider = StreamProvider.autoDispose
   var attempt = 0;
   DeliveryStatus? lastStatus;
   LatLng? lastPosition;
+  var packageUpdates = const <String, PackageStatusEvent>{};
 
   while (true) {
     yield TrackingState(
       status: lastStatus,
       riderPosition: lastPosition,
+      packageUpdates: packageUpdates,
       connection: attempt == 0
           ? TrackingConnection.connecting
           : TrackingConnection.reconnecting,
@@ -78,8 +117,9 @@ final trackingStatusProvider = StreamProvider.autoDispose
 
       await for (final message in channel.stream) {
         final map = jsonDecode(message as String) as Map<String, dynamic>;
-        // Two frame kinds share the channel: lifecycle "event"s and live
-        // "location" pings from the assigned rider's heartbeat.
+        // Three frame kinds share the channel: lifecycle "event"s, live
+        // "location" pings from the assigned rider's heartbeat, and per-item
+        // "package_event"s (picked up / delivered at a stop).
         if (map['type'] == 'location') {
           final lat = (map['lat'] as num?)?.toDouble();
           final lng = (map['lng'] as num?)?.toDouble();
@@ -88,9 +128,31 @@ final trackingStatusProvider = StreamProvider.autoDispose
             yield TrackingState(
               status: lastStatus,
               riderPosition: lastPosition,
+              packageUpdates: packageUpdates,
               connection: TrackingConnection.live,
             );
           }
+          continue;
+        }
+
+        if (map['type'] == 'package_event') {
+          final packageId = map['package_id'] as String;
+          packageUpdates = {
+            ...packageUpdates,
+            packageId: PackageStatusEvent(
+              status: PackageStatus.fromString(map['status'] as String),
+              stopsAway: map['stops_away'] as int?,
+              deliveredAt: map['delivered_at'] != null
+                  ? DateTime.tryParse(map['delivered_at'] as String)
+                  : null,
+            ),
+          };
+          yield TrackingState(
+            status: lastStatus,
+            riderPosition: lastPosition,
+            packageUpdates: packageUpdates,
+            connection: TrackingConnection.live,
+          );
           continue;
         }
 
@@ -99,6 +161,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
         yield TrackingState(
           status: status,
           riderPosition: lastPosition,
+          packageUpdates: packageUpdates,
           connection: TrackingConnection.live,
         );
         // Delivered/cancelled are terminal — no further updates will arrive, so
@@ -118,6 +181,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
     yield TrackingState(
       status: lastStatus,
       riderPosition: lastPosition,
+      packageUpdates: packageUpdates,
       connection: TrackingConnection.offline,
     );
     await Future<void>.delayed(_reconnectDelay(attempt));
@@ -131,12 +195,20 @@ Duration _reconnectDelay(int attempt) {
   return Duration(seconds: seconds);
 }
 
-/// The next lifecycle step (used by the demo "advance" control while the rider
-/// app is stubbed). Returns null when the delivery is complete.
+/// The next trip-level lifecycle step (used by the demo "advance" control
+/// while the rider app is stubbed). Once picked up, progress is driven
+/// per-package instead — see [nextUndeliveredPackage] — since the trip itself
+/// now auto-completes once every item is delivered.
 DeliveryStatus? nextStatus(DeliveryStatus current) => switch (current) {
       DeliveryStatus.pending => DeliveryStatus.accepted,
       DeliveryStatus.accepted => DeliveryStatus.pickedUp,
-      DeliveryStatus.pickedUp => DeliveryStatus.inTransit,
-      DeliveryStatus.inTransit => DeliveryStatus.delivered,
       _ => null,
     };
+
+/// The next item on the trip still awaiting hand-off, in stop order — what
+/// the demo "advance" control delivers one press at a time.
+Package? nextUndeliveredPackage(List<Package> packages) {
+  final pending = packages.where((p) => p.status != PackageStatus.delivered).toList()
+    ..sort((a, b) => a.sequence.compareTo(b.sequence));
+  return pending.isEmpty ? null : pending.first;
+}

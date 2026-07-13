@@ -129,20 +129,26 @@ unaware which is live.
 
 ## 4. Persistence (PostgreSQL)
 
-Tables (Alembic migrations `0001`–`0003`):
+Tables (Alembic migrations `0001`–`0004`):
 
 - `users` — phone-only accounts, `role` (sender/rider).
-- `deliveries` — the job aggregate: route, package, **frozen fare**, `status`, `payment_status`,
-  nullable `rider_id`.
-- `delivery_events` — append-only lifecycle timeline (powers WS replay).
+- `deliveries` — the **trip** aggregate: one pickup, one rider, **frozen aggregate fare**,
+  `status`, `payment_status`, nullable `rider_id`.
+- `packages` — one row per item on a trip (multi-package support): its own drop-off, recipient,
+  `package_size`, leg `fare`, a short `tracking_code`, and its own `status`
+  (`pending → in_transit → delivered`) so each item is tracked independently — "Amazon style" —
+  within one okada run. `sequence` orders the stops.
+- `delivery_events` — append-only trip-level lifecycle timeline (powers WS replay).
 - `riders` — availability + last-known location (live truth is Redis GEO).
 - `payments` — one row per payment attempt.
 - `saved_places` — a user's saved/recent addresses.
 - `device_tokens` — FCM push tokens per (user, device).
 
-`DeliveryStatus`: `pending → accepted → picked_up → in_transit → delivered`, plus terminal
-`cancelled` and `expired` (no rider found). Allowed transitions are the single source of truth in
-`app/modules/enums.py::DELIVERY_TRANSITIONS`.
+`DeliveryStatus` (trip-level): `pending → accepted → picked_up → in_transit → delivered`, plus
+terminal `cancelled` and `expired` (no rider found). Allowed transitions are the single source of
+truth in `app/modules/enums.py::DELIVERY_TRANSITIONS`. Picking up bulk-flips every package to
+`in_transit`; the trip only reaches `delivered` once every package has been delivered
+individually (`PACKAGE_TRANSITIONS`) — see `DeliveryService.deliver_package`.
 
 Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO, not the DB.
 
@@ -267,12 +273,14 @@ contain a client for the app's `applicationId`; the service-account key lives in
 
 | Endpoint | Who | Purpose |
 |---|---|---|
-| `POST /deliveries` | sender | book (prices, persists, enqueues dispatch) |
-| `GET /deliveries` · `GET /deliveries/{id}` | sender | list / detail (sender-scoped) |
+| `POST /deliveries` | sender | book — one pickup + one or more `packages` (prices each leg, persists, enqueues dispatch) |
+| `GET /deliveries` · `GET /deliveries/{id}` | sender | list / detail (sender-scoped), each with its `packages[]` and per-item `stops_away` |
+| `GET /deliveries/{id}/packages/{package_id}` | sender | one package's detail |
 | `POST /deliveries/{id}/cancel` | sender | cancel (until picked up) |
 | `POST /riders/online` · `POST /riders/location` | rider | availability + GPS heartbeat |
 | `GET /riders/nearby` | any | ambient nearby riders for the home map |
 | `POST /riders/offers/{id}/accept` · `/decline` | rider | respond to an offer |
-| `POST /riders/deliveries/{id}/status` | assigned rider | advance picked_up→delivered |
+| `POST /riders/deliveries/{id}/status` | assigned rider | advance accepted→picked_up (bulk-flips packages to in_transit) |
+| `POST /riders/deliveries/{id}/packages/{package_id}/status` | assigned rider | mark one package delivered; trip auto-completes once all are |
 | `POST /devices/register` | any | register an FCM token |
-| `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers |
+| `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS+per-package `package_event`s · offers |

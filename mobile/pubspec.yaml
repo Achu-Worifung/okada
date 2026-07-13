@@ -13,6 +13,7 @@ dependencies:
   go_router: ^14.2.0          # declarative routing + guards
   dio: ^5.5.0                 # HTTP client
   web_socket_channel: ^3.0.0  # live tracking stream
+  collection: ^1.18.0         # list helpers (firstOrNull) for package tracking
   flutter_secure_storage: ^9.2.2  # JWT at rest
   google_fonts: ^6.2.1        # Hanken Grotesk (design font)
   intl: ^0.19.0

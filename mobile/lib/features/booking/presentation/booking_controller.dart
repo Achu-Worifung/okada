@@ -35,9 +35,11 @@ class BookingController extends Notifier<BookingDraft> {
     state = state.copyWith(pickupPlaceId: suggestion.placeId, pickup: place);
   }
 
-  Future<void> setDropoff(PlaceSuggestion suggestion) async {
+  /// Sets the drop-off currently being composed into an item (not yet added
+  /// to the cart).
+  Future<void> setStagingDropoff(PlaceSuggestion suggestion) async {
     final place = await _repo.resolve(suggestion.placeId);
-    state = state.copyWith(dropoffPlaceId: suggestion.placeId, dropoff: place);
+    state = state.copyWith(stagingDropoffPlaceId: suggestion.placeId, stagingDropoff: place);
   }
 
   /// Sets pickup directly from coordinates (e.g. "use current location"), where
@@ -45,22 +47,29 @@ class BookingController extends Notifier<BookingDraft> {
   void setPickupPlace(GeoPlace place) =>
       state = state.copyWith(pickup: place);
 
-  void setDropoffPlace(GeoPlace place) =>
-      state = state.copyWith(dropoff: place);
+  void setStagingDropoffPlace(GeoPlace place) =>
+      state = state.copyWith(stagingDropoff: place);
 
-  void setPackage({
+  /// Adds the staged drop-off + item details as a new package in the cart.
+  void addPackage({
     required PackageSize size,
     String? description,
     required String recipientName,
     required String recipientPhone,
   }) {
-    state = state.copyWith(
-      packageSize: size,
-      packageDescription: description,
-      recipientName: recipientName,
-      recipientPhone: recipientPhone,
+    state = state.addStagedPackage(
+      PackageDraft(
+        dropoffPlaceId: state.stagingDropoffPlaceId,
+        dropoff: state.stagingDropoff!,
+        packageSize: size,
+        packageDescription: description,
+        recipientName: recipientName,
+        recipientPhone: recipientPhone,
+      ),
     );
   }
+
+  void removePackageAt(int index) => state = state.removePackageAt(index);
 
   void setSchedule(DateTime? scheduledAt) =>
       state = state.copyWith(scheduledAt: scheduledAt);
@@ -68,14 +77,30 @@ class BookingController extends Notifier<BookingDraft> {
   void setPaymentMethod(PaymentMethod method) =>
       state = state.copyWith(paymentMethod: method);
 
-  /// Fetches and caches the fare quote for the chosen route, by coordinates so
-  /// it works for "current location" pickups that have no place_id.
+  /// Fetches and caches the aggregate fare quote across every item's leg
+  /// (pickup → each drop-off), mirroring how the backend prices the trip.
   Future<Fare> refreshQuote() async {
-    final fare = await _repo.quote(
-      state.pickup!.lat,
-      state.pickup!.lng,
-      state.dropoff!.lat,
-      state.dropoff!.lng,
+    final pickup = state.pickup!;
+    var baseFare = 0.0, distanceKm = 0.0, distanceFee = 0.0, serviceFee = 0.0, totalFare = 0.0;
+    for (final package in state.packages) {
+      final leg = await _repo.quote(
+        pickup.lat,
+        pickup.lng,
+        package.dropoff.lat,
+        package.dropoff.lng,
+      );
+      baseFare += leg.baseFare;
+      distanceKm += leg.distanceKm;
+      distanceFee += leg.distanceFee;
+      serviceFee += leg.serviceFee;
+      totalFare += leg.totalFare;
+    }
+    final fare = Fare(
+      baseFare: baseFare,
+      distanceKm: distanceKm,
+      distanceFee: distanceFee,
+      serviceFee: serviceFee,
+      totalFare: totalFare,
     );
     state = state.copyWith(fare: fare);
     return fare;

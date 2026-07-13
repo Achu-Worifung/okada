@@ -29,13 +29,42 @@ _BOOKING = {
     "pickup_address": "Osu — Oxford Street, Accra",
     "pickup_lat": PICKUP_LAT,
     "pickup_lng": PICKUP_LNG,
-    "dropoff_address": "East Legon — A&C Mall, Accra",
-    "dropoff_lat": 5.6360,
-    "dropoff_lng": -0.1530,
-    "package_size": "small",
-    "recipient_name": "Ama Mensah",
-    "recipient_phone": "+233209876543",
     "payment_method": "cash",
+    "packages": [
+        {
+            "dropoff_address": "East Legon — A&C Mall, Accra",
+            "dropoff_lat": 5.6360,
+            "dropoff_lng": -0.1530,
+            "package_size": "small",
+            "recipient_name": "Ama Mensah",
+            "recipient_phone": "+233209876543",
+        }
+    ],
+}
+
+_MULTI_BOOKING = {
+    "pickup_address": "Osu — Oxford Street, Accra",
+    "pickup_lat": PICKUP_LAT,
+    "pickup_lng": PICKUP_LNG,
+    "payment_method": "cash",
+    "packages": [
+        {
+            "dropoff_address": "East Legon — A&C Mall, Accra",
+            "dropoff_lat": 5.6360,
+            "dropoff_lng": -0.1530,
+            "package_size": "small",
+            "recipient_name": "Ama Mensah",
+            "recipient_phone": "+233209876543",
+        },
+        {
+            "dropoff_address": "Airport Residential Area, Accra",
+            "dropoff_lat": 5.6050,
+            "dropoff_lng": -0.1710,
+            "package_size": "medium",
+            "recipient_name": "Kwame Owusu",
+            "recipient_phone": "+233209876544",
+        },
+    ],
 }
 
 
@@ -53,8 +82,10 @@ class RecordingDispatcher:
         self.timeouts.append((delivery_id, rider_id, countdown))
 
 
-async def _create_delivery(client: AsyncClient, headers: dict[str, str]) -> uuid.UUID:
-    response = await client.post("/api/v1/deliveries", json=_BOOKING, headers=headers)
+async def _create_delivery(
+    client: AsyncClient, headers: dict[str, str], booking: dict = _BOOKING
+) -> uuid.UUID:
+    response = await client.post("/api/v1/deliveries", json=booking, headers=headers)
     assert response.status_code == 201, response.text
     return uuid.UUID(response.json()["id"])
 
@@ -320,6 +351,75 @@ async def test_assigned_rider_advances_delivery(
     )
     assert advanced.status_code == 200, advanced.text
     assert advanced.json()["status"] == "picked_up"
+    # Picking up hands the rider every package at once.
+    assert advanced.json()["packages"][0]["status"] == "in_transit"
+    assert advanced.json()["packages"][0]["stops_away"] == 0
+
+
+async def test_multi_package_delivery_tracks_each_stop(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A sender who books several items on one okada sees each package's own
+    progress ("N stops away"), and the trip only completes once every item is
+    delivered."""
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_MULTI_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    first_id, second_id = (p["id"] for p in created["packages"])
+    rider = uuid.UUID(created["sender_id"])  # the authenticated user is the rider
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    picked_up = (
+        await client.post(
+            f"/api/v1/riders/deliveries/{did}/status",
+            json={"status": "picked_up"},
+            headers=auth_headers,
+        )
+    ).json()
+    stops = {p["id"]: p["stops_away"] for p in picked_up["packages"]}
+    assert stops[first_id] == 0
+    assert stops[second_id] == 1
+
+    trying_to_close_trip = await client.post(
+        f"/api/v1/riders/deliveries/{did}/status",
+        json={"status": "delivered"},
+        headers=auth_headers,
+    )
+    assert trying_to_close_trip.status_code == 409  # items still out
+
+    after_first = (
+        await client.post(
+            f"/api/v1/riders/deliveries/{did}/packages/{first_id}/status",
+            json={"status": "delivered"},
+            headers=auth_headers,
+        )
+    ).json()
+    assert after_first["status"] == "picked_up"  # trip still open, one item left
+    stops = {p["id"]: p["stops_away"] for p in after_first["packages"]}
+    assert stops[first_id] == 0  # delivered — no stops remain for it
+    assert stops[second_id] == 0  # now the next stop
+
+    after_second = (
+        await client.post(
+            f"/api/v1/riders/deliveries/{did}/packages/{second_id}/status",
+            json={"status": "delivered"},
+            headers=auth_headers,
+        )
+    ).json()
+    assert after_second["status"] == "delivered"  # trip auto-completes
+    assert after_second["payment_status"] == "paid"
+    assert all(p["status"] == "delivered" for p in after_second["packages"])
 
 
 async def test_non_assigned_rider_cannot_advance(

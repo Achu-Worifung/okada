@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
-from app.core.exceptions import ForbiddenError
+from app.core.exceptions import ForbiddenError, NotFoundError
 from app.core.redis import redis_enabled
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -16,6 +16,8 @@ from app.modules.deliveries.schemas import (
     DeliveryCreate,
     DeliveryRead,
     DeliveryStatusUpdate,
+    PackageRead,
+    PackageStatusUpdate,
 )
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
@@ -88,6 +90,20 @@ async def get_delivery(
     return DeliveryRead.model_validate(delivery)
 
 
+@router.get("/{delivery_id}/packages/{package_id}", response_model=PackageRead)
+async def get_package(
+    delivery_id: uuid.UUID,
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> PackageRead:
+    delivery = await service.get_for_sender(delivery_id, user_id)
+    package = next((p for p in delivery.packages if p.id == package_id), None)
+    if package is None:
+        raise NotFoundError("Package not found on this delivery.")
+    return PackageRead.model_validate(package)
+
+
 @router.post("/{delivery_id}/cancel", response_model=DeliveryRead)
 async def cancel_delivery(
     delivery_id: uuid.UUID, user_id: CurrentUserId, service: DeliveryServiceDep
@@ -112,4 +128,25 @@ async def update_delivery_status(
     if not settings.debug:
         raise ForbiddenError("Use the rider status endpoint.")
     delivery = await service.update_status(delivery_id, payload)
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/{delivery_id}/packages/{package_id}/status", response_model=DeliveryRead)
+async def update_package_status(
+    delivery_id: uuid.UUID,
+    package_id: uuid.UUID,
+    payload: PackageStatusUpdate,
+    _user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeliveryRead:
+    """Unauthorized per-package lifecycle shim that powers the tracking demo.
+
+    This bypasses rider authorization, so it is only available in debug builds;
+    real rider actions go through
+    ``POST /riders/deliveries/{id}/packages/{package_id}/status``.
+    """
+    if not settings.debug:
+        raise ForbiddenError("Use the rider status endpoint.")
+    delivery = await service.update_package_status(delivery_id, package_id, payload)
     return DeliveryRead.model_validate(delivery)

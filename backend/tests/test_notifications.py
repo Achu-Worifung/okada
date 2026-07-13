@@ -15,13 +15,17 @@ _BOOKING = {
     "pickup_address": "Osu, Accra",
     "pickup_lat": 5.5560,
     "pickup_lng": -0.1820,
-    "dropoff_address": "East Legon, Accra",
-    "dropoff_lat": 5.6360,
-    "dropoff_lng": -0.1530,
-    "package_size": "small",
-    "recipient_name": "Ama",
-    "recipient_phone": "+233209876543",
     "payment_method": "cash",
+    "packages": [
+        {
+            "dropoff_address": "East Legon, Accra",
+            "dropoff_lat": 5.6360,
+            "dropoff_lng": -0.1530,
+            "package_size": "small",
+            "recipient_name": "Ama",
+            "recipient_phone": "+233209876543",
+        }
+    ],
 }
 
 

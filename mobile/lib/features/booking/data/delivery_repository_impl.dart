@@ -44,4 +44,8 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
 
   @override
   Future<Delivery> cancelDelivery(String id) => _deliveries.cancel(id);
+
+  @override
+  Future<Delivery> deliverPackage(String deliveryId, String packageId) =>
+      _deliveries.deliverPackage(deliveryId, packageId);
 }

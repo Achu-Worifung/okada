@@ -44,7 +44,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
     // Restore any addresses already chosen (e.g. when stepping back).
     final draft = ref.read(bookingControllerProvider);
     if (draft.pickup != null) _pickupCtrl.text = draft.pickup!.address;
-    if (draft.dropoff != null) _destCtrl.text = draft.dropoff!.address;
+    if (draft.stagingDropoff != null) _destCtrl.text = draft.stagingDropoff!.address;
 
     _pickupFocus.addListener(_handleFocusChange);
     _destFocus.addListener(_handleFocusChange);
@@ -107,9 +107,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 suggestion.title;
         if (mounted) _destFocus.requestFocus();
       } else {
-        await notifier.setDropoff(suggestion);
+        await notifier.setStagingDropoff(suggestion);
         _destCtrl.text =
-            ref.read(bookingControllerProvider).dropoff?.address ??
+            ref.read(bookingControllerProvider).stagingDropoff?.address ??
                 suggestion.title;
         if (mounted) FocusScope.of(context).unfocus();
       }
@@ -170,7 +170,10 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Set route', style: SomaText.h3),
+                  Text(
+                    draft.packages.isEmpty ? 'Set route' : 'Add another stop',
+                    style: SomaText.h3,
+                  ),
                 ],
               ),
               const SizedBox(height: 18),
@@ -237,7 +240,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         child: SomaMap(
           pickup: LatLng(draft.pickup!.lat, draft.pickup!.lng),
-          dropoff: LatLng(draft.dropoff!.lat, draft.dropoff!.lng),
+          dropoff: LatLng(draft.stagingDropoff!.lat, draft.stagingDropoff!.lng),
         ),
       );
     }

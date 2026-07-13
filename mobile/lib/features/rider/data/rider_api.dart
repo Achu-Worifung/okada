@@ -33,11 +33,21 @@ class RiderApi {
     await _dio.post<void>('/riders/offers/$deliveryId/decline');
   }
 
-  /// Advance the assigned job (picked_up → in_transit → delivered).
+  /// Advance the assigned job (accepted → picked_up).
   Future<Delivery> advance(String deliveryId, DeliveryStatus next) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/riders/deliveries/$deliveryId/status',
       data: {'status': next.wire},
+    );
+    return Delivery.fromJson(response.data!);
+  }
+
+  /// Marks one package delivered at its drop-off. The trip auto-completes
+  /// once every package on it has been delivered.
+  Future<Delivery> deliverPackage(String deliveryId, String packageId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/riders/deliveries/$deliveryId/packages/$packageId/status',
+      data: {'status': 'delivered'},
     );
     return Delivery.fromJson(response.data!);
   }

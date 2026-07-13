@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,12 +44,20 @@ class TrackingScreen extends ConsumerWidget {
         final status = live?.status ?? delivery.status;
         final connection = live?.connection ?? TrackingConnection.connecting;
         final delivered = status == DeliveryStatus.delivered;
+        final packages = _mergeLivePackages(delivery.packages, live);
+        // The map/status sheet centre on whichever item the rider is headed
+        // to next; falls back to the first item before pickup.
+        final activeDropoff = (packages.where((p) => p.status != PackageStatus.delivered)
+                    .toList()
+                  ..sort((a, b) => (a.stopsAway ?? 0).compareTo(b.stopsAway ?? 0)))
+                .firstOrNull ??
+            (packages.isNotEmpty ? packages.first : null);
 
         return Scaffold(
           body: Stack(
             children: [
               Positioned.fill(
-                child: delivered
+                child: delivered || activeDropoff == null
                     ? const ColoredBox(color: SomaColors.primaryTint)
                     : SomaMap(
                         pickup: LatLng(
@@ -56,8 +65,8 @@ class TrackingScreen extends ConsumerWidget {
                           delivery.pickupLng,
                         ),
                         dropoff: LatLng(
-                          delivery.dropoffLat,
-                          delivery.dropoffLng,
+                          activeDropoff.dropoffLat,
+                          activeDropoff.dropoffLng,
                         ),
                         riderProgress: _riderProgress(status),
                         riderLocation: live?.riderPosition,
@@ -67,9 +76,10 @@ class TrackingScreen extends ConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 child: _StatusSheet(
                   delivery: delivery,
+                  packages: packages,
                   status: status,
                   connection: connection,
-                  onAdvance: () => _advance(ref, status),
+                  onAdvance: () => _advance(ref, status, packages),
                   onDone: () => context.go('/home'),
                 ),
               ),
@@ -78,6 +88,21 @@ class TrackingScreen extends ConsumerWidget {
         );
       },
     );
+  }
+
+  /// Merges any live per-package updates received over the WS on top of the
+  /// last fetched package list, so "N stops away" moves in real time.
+  List<Package> _mergeLivePackages(List<Package> packages, TrackingState? live) {
+    if (live == null || live.packageUpdates.isEmpty) return packages;
+    return packages.map((p) {
+      final update = live.packageUpdates[p.id];
+      if (update == null) return p;
+      return p.copyWith(
+        status: update.status,
+        stopsAway: update.stopsAway,
+        deliveredAt: update.deliveredAt,
+      );
+    }).toList();
   }
 
   /// Rider position along the route as a fraction, derived from lifecycle status
@@ -90,7 +115,19 @@ class TrackingScreen extends ConsumerWidget {
         _ => null,
       };
 
-  Future<void> _advance(WidgetRef ref, DeliveryStatus current) async {
+  /// Once picked up, each press hands off the next undelivered item; the trip
+  /// auto-completes once every package has been delivered.
+  Future<void> _advance(
+    WidgetRef ref,
+    DeliveryStatus current,
+    List<Package> packages,
+  ) async {
+    if (current == DeliveryStatus.pickedUp || current == DeliveryStatus.inTransit) {
+      final next = nextUndeliveredPackage(packages);
+      if (next == null) return;
+      await ref.read(deliveryRepositoryProvider).deliverPackage(deliveryId, next.id);
+      return;
+    }
     final next = nextStatus(current);
     if (next == null) return;
     await ref.read(deliveryRepositoryProvider).advanceStatus(deliveryId, next);
@@ -101,6 +138,7 @@ class TrackingScreen extends ConsumerWidget {
 class _StatusSheet extends StatelessWidget {
   const _StatusSheet({
     required this.delivery,
+    required this.packages,
     required this.status,
     required this.connection,
     required this.onAdvance,
@@ -108,13 +146,21 @@ class _StatusSheet extends StatelessWidget {
   });
 
   final Delivery delivery;
+  final List<Package> packages;
   final DeliveryStatus status;
   final TrackingConnection connection;
   final VoidCallback onAdvance;
   final VoidCallback onDone;
 
-  ({String title, String subtitle, IconData icon}) get _copy =>
-      switch (status) {
+  /// A short "who this is for" clause, used in copy — a name for a single
+  /// item, a count for a multi-package trip.
+  String get _recipientSummary {
+    if (packages.isEmpty) return 'the recipient';
+    if (packages.length == 1) return packages.first.recipientName;
+    return '${packages.length} recipients';
+  }
+
+  ({String title, String subtitle, IconData icon}) get _copy => switch (status) {
         DeliveryStatus.pending => (
           title: 'Finding a rider…',
           subtitle: 'Matching you with a nearby okada rider.',
@@ -126,18 +172,20 @@ class _StatusSheet extends StatelessWidget {
           icon: Icons.two_wheeler,
         ),
         DeliveryStatus.pickedUp => (
-          title: 'Package picked up',
-          subtitle: 'Your package is now with the rider.',
+          title: packages.length > 1 ? 'Packages picked up' : 'Package picked up',
+          subtitle: packages.length > 1
+              ? 'Your ${packages.length} items are now with the rider.'
+              : 'Your package is now with the rider.',
           icon: Icons.inventory_2_outlined,
         ),
         DeliveryStatus.inTransit => (
           title: 'In transit',
-          subtitle: 'On the way to ${delivery.recipientName}.',
+          subtitle: 'On the way to $_recipientSummary.',
           icon: Icons.local_shipping_outlined,
         ),
         DeliveryStatus.delivered => (
           title: 'Delivered',
-          subtitle: 'Delivered to ${delivery.recipientName}. Thank you!',
+          subtitle: 'Delivered to $_recipientSummary. Thank you!',
           icon: Icons.check_circle,
         ),
         DeliveryStatus.cancelled => (
@@ -196,7 +244,7 @@ class _StatusSheet extends StatelessWidget {
               // The header crossfades to the next state as the delivery advances,
               // so progress reads as motion rather than an abrupt swap.
               if (delivered)
-                _DeliveredHeader(recipientName: delivery.recipientName)
+                _DeliveredHeader(recipientName: _recipientSummary)
               else
                 AnimatedSwitcher(
                 duration: Duration(milliseconds: reduceMotion ? 1 : 260),
@@ -253,8 +301,10 @@ class _StatusSheet extends StatelessWidget {
                 _StatusTimeline(status: status),
               ],
               const SizedBox(height: 16),
+              _PackagesSummary(packages: packages, showProgress: !terminal),
+              const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   color: SomaColors.bgSofter,
                   borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
@@ -263,9 +313,7 @@ class _StatusSheet extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        delivery.dropoffAddress,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        packages.length > 1 ? 'Total fare' : 'Fare',
                         style: SomaText.label,
                       ),
                     ),
@@ -315,6 +363,126 @@ class _StatusSheet extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The Amazon-style per-item progress list: every package on the trip with
+/// its own drop-off and a live "N stops away" / "Delivered" line, so a sender
+/// with several items always knows exactly where *their* package is — even
+/// while the trip overall is still in flight.
+class _PackagesSummary extends StatelessWidget {
+  const _PackagesSummary({required this.packages, required this.showProgress});
+
+  final List<Package> packages;
+
+  /// Whether to show live stop-progress (hidden once the trip is terminal —
+  /// cancelled/expired trips have no meaningful "stops away").
+  final bool showProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    if (packages.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 14),
+      decoration: BoxDecoration(
+        color: SomaColors.surface,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        border: Border.all(color: SomaColors.border, width: 1.5),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < packages.length; i++) ...[
+            _PackageRow(package: packages[i], showProgress: showProgress),
+            if (i != packages.length - 1)
+              const Divider(height: 1, color: SomaColors.divider),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PackageRow extends StatelessWidget {
+  const _PackageRow({required this.package, required this.showProgress});
+
+  final Package package;
+  final bool showProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final delivered = package.status == PackageStatus.delivered;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: delivered ? SomaColors.primary : SomaColors.bgSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              delivered ? Icons.check_rounded : Icons.inventory_2_outlined,
+              size: 15,
+              color: delivered ? Colors.white : SomaColors.textSlate,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  package.dropoffAddress,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.label,
+                ),
+                Text(
+                  package.recipientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.caption,
+                ),
+              ],
+            ),
+          ),
+          if (showProgress) ...[
+            const SizedBox(width: 10),
+            _ProgressChip(package: package),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The "1 stop away" pill — colour is never the only signal, so a delivered
+/// item also swaps in a check glyph rather than relying on green alone.
+class _ProgressChip extends StatelessWidget {
+  const _ProgressChip({required this.package});
+
+  final Package package;
+
+  @override
+  Widget build(BuildContext context) {
+    final delivered = package.status == PackageStatus.delivered;
+    final next = package.status == PackageStatus.inTransit && (package.stopsAway ?? 0) == 0;
+    final (Color fg, Color bg) = delivered || next
+        ? (SomaColors.primary, SomaColors.primaryTint)
+        : (SomaColors.textMuted, SomaColors.bgSoft);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(
+        package.progressLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: SomaText.small.copyWith(color: fg, fontWeight: FontWeight.w700),
       ),
     );
   }
