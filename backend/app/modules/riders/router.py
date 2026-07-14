@@ -6,6 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.deps import GeoProviderDep
+from app.core.exceptions import ProviderError
+from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
@@ -14,6 +17,7 @@ from app.modules.riders.deps import (
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
+from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
@@ -23,6 +27,9 @@ from app.modules.riders.schemas import (
 )
 from app.modules.riders.service import RiderService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.providers.maps.base import GeoPoint
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
 
@@ -88,21 +95,41 @@ async def update_location(
 async def nearby_riders(
     _user_id: CurrentUserId,
     locations: RiderLocationStoreDep,
+    geo: GeoProviderDep,
     lat: Annotated[float, Query(ge=-90, le=90)],
     lng: Annotated[float, Query(ge=-180, le=180)],
     radius_km: Annotated[float, Query(gt=0, le=50)] = 5.0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[NearbyRiderRead]:
+    """Nearby online riders, sorted by straight-line proximity (cheap, Redis GEO).
+
+    The distance/ETA shown to the caller is then refined to real road distance
+    with a single batched provider call (not one call per rider), so the list
+    stays fast on this poll-every-6s endpoint. Falls back to the straight-line
+    estimate if the routing provider is unavailable.
+    """
     riders = await locations.nearby(lat, lng, radius_km=radius_km, limit=limit)
+    if not riders:
+        return []
+
+    try:
+        road_km = await geo.distance_km_many(
+            GeoPoint(lat=lat, lng=lng, address=""),
+            [GeoPoint(lat=r.lat, lng=r.lng, address="") for r in riders],
+        )
+    except ProviderError:
+        logger.warning("nearby_riders_road_distance_unavailable")
+        road_km = [r.distance_km for r in riders]
+
     return [
         NearbyRiderRead(
             user_id=r.user_id,
             lat=r.lat,
             lng=r.lng,
-            distance_km=round(r.distance_km, 3),
-            eta_min=r.eta_min,
+            distance_km=round(d, 3),
+            eta_min=eta_minutes_from_km(d),
         )
-        for r in riders
+        for r, d in zip(riders, road_km, strict=True)
     ]
 
 

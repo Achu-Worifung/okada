@@ -1,6 +1,7 @@
 """Geocoding / routing provider interface."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -35,6 +36,17 @@ class GeoProvider(Protocol):
         """Return the road distance between two points in kilometres."""
         ...
 
+    async def distance_km_many(
+        self, origin: GeoPoint, destinations: list[GeoPoint]
+    ) -> list[float]:
+        """Road distance from ``origin`` to each of ``destinations``, in order.
+
+        One round trip regardless of how many destinations, so callers on a
+        hot path (e.g. polling for nearby riders) don't fan out N requests.
+        Falls back to a straight line per destination the provider can't route.
+        """
+        ...
+
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         """Return the road route between two points as an ordered polyline.
 
@@ -43,3 +55,15 @@ class GeoProvider(Protocol):
         straight line if no route can be computed.
         """
         ...
+
+
+def haversine_km(a: GeoPoint, b: GeoPoint) -> float:
+    """Great-circle distance in km — the fallback when a provider can't route."""
+    radius = 6371.0
+    d_lat = math.radians(b.lat - a.lat)
+    d_lng = math.radians(b.lng - a.lng)
+    h = (
+        math.sin(d_lat / 2) ** 2
+        + math.cos(math.radians(a.lat)) * math.cos(math.radians(b.lat)) * math.sin(d_lng / 2) ** 2
+    )
+    return radius * 2 * math.asin(math.sqrt(h))

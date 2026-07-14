@@ -27,6 +27,15 @@ def _presence_key(user_id: uuid.UUID) -> str:
     return f"rider:{user_id}:online"
 
 
+def eta_minutes_from_km(distance_km: float) -> int:
+    """Rough ETA from a distance, at the flat okada average speed.
+
+    Used as-is where only straight-line distance is available, and as the
+    fallback when a real routing provider can't be reached.
+    """
+    return max(1, round(distance_km / _AVG_SPEED_KMH * 60))
+
+
 @dataclass(slots=True)
 class NearbyRider:
     user_id: uuid.UUID
@@ -36,7 +45,7 @@ class NearbyRider:
 
     @property
     def eta_min(self) -> int:
-        return max(1, round(self.distance_km / _AVG_SPEED_KMH * 60))
+        return eta_minutes_from_km(self.distance_km)
 
 
 class RiderLocationStore:

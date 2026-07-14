@@ -1,9 +1,7 @@
 """Development/test geo provider — canned Accra places, deterministic distance."""
 from __future__ import annotations
 
-import math
-
-from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion
+from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion, haversine_km
 
 # A small set of real Accra locations so the dev flow feels realistic.
 _PLACES: dict[str, GeoPoint] = {
@@ -34,7 +32,12 @@ class FakeGeoProvider(GeoProvider):
         return _PLACES.get(place_id, GeoPoint(5.6037, -0.1870, "Accra, Ghana"))
 
     async def distance_km(self, origin: GeoPoint, destination: GeoPoint) -> float:
-        return round(_haversine_km(origin, destination), 2)
+        return round(haversine_km(origin, destination), 2)
+
+    async def distance_km_many(
+        self, origin: GeoPoint, destinations: list[GeoPoint]
+    ) -> list[float]:
+        return [round(haversine_km(origin, d), 2) for d in destinations]
 
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         # No real roads in dev — return an interpolated straight path so the
@@ -48,14 +51,3 @@ class FakeGeoProvider(GeoProvider):
             )
             for i in range(steps + 1)
         ]
-
-
-def _haversine_km(a: GeoPoint, b: GeoPoint) -> float:
-    radius = 6371.0
-    d_lat = math.radians(b.lat - a.lat)
-    d_lng = math.radians(b.lng - a.lng)
-    h = (
-        math.sin(d_lat / 2) ** 2
-        + math.cos(math.radians(a.lat)) * math.cos(math.radians(b.lat)) * math.sin(d_lng / 2) ** 2
-    )
-    return radius * 2 * math.asin(math.sqrt(h))

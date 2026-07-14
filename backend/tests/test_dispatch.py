@@ -113,6 +113,38 @@ async def test_nearby_orders_by_distance(
     assert ids == [str(near), str(far)]
 
 
+async def test_nearby_falls_back_when_routing_provider_unavailable(
+    client: AsyncClient, auth_headers: dict[str, str], fake_redis
+) -> None:
+    """If the maps provider errors out, /nearby still responds (straight-line ETA)."""
+    from app.core.deps import get_geo_provider
+    from app.core.exceptions import ProviderError
+    from app.main import app
+
+    settings = get_settings()
+    await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    class BrokenGeoProvider:
+        async def distance_km_many(self, origin, destinations):
+            raise ProviderError("routing provider is down")
+
+    app.dependency_overrides[get_geo_provider] = lambda: BrokenGeoProvider()
+    try:
+        res = await client.get(
+            "/api/v1/riders/nearby",
+            params={"lat": PICKUP_LAT, "lng": PICKUP_LNG, "radius_km": 3},
+            headers=auth_headers,
+        )
+    finally:
+        app.dependency_overrides.pop(get_geo_provider, None)
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert len(body) == 1
+    assert body[0]["eta_min"] >= 1
+    assert body[0]["distance_km"] < 0.1
+
+
 # ----- dispatch state machine (direct) --------------------------------------
 
 

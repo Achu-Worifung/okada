@@ -7,13 +7,11 @@ router is unavailable. Suitable for development and low-volume traffic; set
 """
 from __future__ import annotations
 
-import math
-
 import httpx
 
 from app.core.exceptions import ProviderError
 from app.core.logging import get_logger
-from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion
+from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion, haversine_km
 
 logger = get_logger(__name__)
 
@@ -92,7 +90,30 @@ class PhotonGeoProvider(GeoProvider):
             return round(meters / 1000, 2)
         except (ProviderError, KeyError, IndexError, TypeError):
             logger.warning("osrm_unavailable_falling_back_to_haversine")
-            return round(_haversine_km(origin, destination), 2)
+            return round(haversine_km(origin, destination), 2)
+
+    async def distance_km_many(
+        self, origin: GeoPoint, destinations: list[GeoPoint]
+    ) -> list[float]:
+        """One OSRM /table request for all destinations, not N /route requests."""
+        if not destinations:
+            return []
+        coords = ";".join(f"{p.lng},{p.lat}" for p in [origin, *destinations])
+        dest_indices = ";".join(str(i) for i in range(1, len(destinations) + 1))
+        try:
+            data = await self._get(
+                f"https://router.project-osrm.org/table/v1/driving/{coords}",
+                {"sources": "0", "destinations": dest_indices, "annotations": "distance"},
+            )
+            row = data["distances"][0]
+        except (ProviderError, KeyError, IndexError, TypeError):
+            logger.warning("osrm_table_unavailable_falling_back_to_haversine")
+            return [round(haversine_km(origin, d), 2) for d in destinations]
+
+        return [
+            round(meters / 1000, 2) if meters is not None else round(haversine_km(origin, dest), 2)
+            for meters, dest in zip(row, destinations, strict=True)
+        ]
 
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         try:
@@ -118,14 +139,3 @@ class PhotonGeoProvider(GeoProvider):
         except httpx.HTTPError as exc:
             logger.error("photon_maps_error", url=url, error=str(exc))
             raise ProviderError("Maps provider request failed.") from exc
-
-
-def _haversine_km(a: GeoPoint, b: GeoPoint) -> float:
-    radius = 6371.0
-    d_lat = math.radians(b.lat - a.lat)
-    d_lng = math.radians(b.lng - a.lng)
-    h = (
-        math.sin(d_lat / 2) ** 2
-        + math.cos(math.radians(a.lat)) * math.cos(math.radians(b.lat)) * math.sin(d_lng / 2) ** 2
-    )
-    return radius * 2 * math.asin(math.sqrt(h))
