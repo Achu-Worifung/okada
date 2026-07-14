@@ -20,7 +20,7 @@ from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
 from app.modules.enums import DeliveryStatus
 from app.modules.riders.location_store import RiderLocationStore
-from app.modules.tracking.broadcaster import get_broadcaster
+from app.modules.tracking.broadcaster import get_broadcaster, rider_channel
 
 # Pickup coordinates match the booking below (Osu, Accra).
 PICKUP_LAT, PICKUP_LNG = 5.5560, -0.1820
@@ -145,6 +145,25 @@ async def test_nearby_falls_back_when_routing_provider_unavailable(
     assert body[0]["distance_km"] < 0.1
 
 
+async def test_nearby_snaps_position_precision(
+    client: AsyncClient, auth_headers: dict[str, str], fake_redis
+) -> None:
+    """Exact rider coordinates aren't exposed — positions are snapped to ~100m."""
+    settings = get_settings()
+    lat, lng = PICKUP_LAT + 0.0000123, PICKUP_LNG - 0.0000456
+    await _put_rider_online(fake_redis, settings, lat, lng)
+
+    res = await client.get(
+        "/api/v1/riders/nearby",
+        params={"lat": PICKUP_LAT, "lng": PICKUP_LNG, "radius_km": 3},
+        headers=auth_headers,
+    )
+    body = res.json()
+    assert len(body) == 1
+    assert body[0]["lat"] == round(lat, 3)
+    assert body[0]["lng"] == round(lng, 3)
+
+
 # ----- dispatch state machine (direct) --------------------------------------
 
 
@@ -195,6 +214,181 @@ async def test_accept_assigns_rider_and_advances(
     fetched = await client.get(f"/api/v1/deliveries/{did}", headers=auth_headers)
     assert fetched.json()["status"] == "accepted"
     assert fetched.json()["rider_id"] == str(rider)
+
+
+async def test_offer_replay_populated_on_dispatch_cleared_on_accept(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A rider reconnecting to /ws/rider needs the offer replayed — verify the
+    reverse index (rider -> offer) that makes that possible."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+
+        replay = await offers.get_rider_offer(rider)
+        assert replay is not None
+        assert replay["type"] == "offer"
+        assert replay["delivery_id"] == str(did)
+
+        await svc.accept(did, rider)
+        await session.commit()
+
+    assert await offers.get_rider_offer(rider) is None
+
+
+async def test_offer_replay_cleared_on_decline(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        assert await offers.get_rider_offer(rider) is not None
+        await svc.decline(did, rider)
+        await session.commit()
+
+    assert await offers.get_rider_offer(rider) is None
+
+
+async def test_offer_replay_cleared_on_timeout(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        assert await offers.get_rider_offer(rider) is not None
+        await svc.handle_timeout(did, rider)
+        await session.commit()
+
+    assert await offers.get_rider_offer(rider) is None
+
+
+async def test_cancel_notifies_assigned_rider(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Sender cancel must reach the assigned rider — they aren't on the sender's
+    tracking channel, so a direct push to rider:{id} is the only way they'd know."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    async with get_broadcaster().subscribe_channel(rider_channel(rider)) as queue:
+        cancelled = await client.post(
+            f"/api/v1/deliveries/{did}/cancel", headers=auth_headers
+        )
+        assert cancelled.status_code == 200, cancelled.text
+        frame = await asyncio.wait_for(queue.get(), timeout=2)
+
+    assert frame == {"type": "cancel", "delivery_id": str(did)}
+
+
+async def test_rider_active_delivery_endpoint(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A cold-restarted rider app can refetch its active job instead of relying
+    on the in-memory router `extra` handed off at accept time."""
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])  # the authenticated user plays the rider
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    active = await client.get("/api/v1/riders/deliveries/active", headers=auth_headers)
+    assert active.status_code == 200, active.text
+    assert active.json()["id"] == str(did)
+
+
+async def test_rider_active_delivery_404_when_none(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    response = await client.get("/api/v1/riders/deliveries/active", headers=auth_headers)
+    assert response.status_code == 404
+
+
+async def test_rider_earnings_and_history(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    for status in ("picked_up", "in_transit", "delivered"):
+        res = await client.post(
+            f"/api/v1/riders/deliveries/{did}/status",
+            json={"status": status},
+            headers=auth_headers,
+        )
+        assert res.status_code == 200, res.text
+
+    history = await client.get("/api/v1/riders/deliveries", headers=auth_headers)
+    assert history.status_code == 200
+    assert [d["id"] for d in history.json()] == [str(did)]
+
+    earnings = await client.get("/api/v1/riders/earnings", headers=auth_headers)
+    assert earnings.status_code == 200
+    body = earnings.json()
+    assert body["completed_deliveries"] == 1
+    assert body["total_earned"] == pytest.approx(created["total_fare"])
 
 
 async def test_only_one_rider_can_win_an_offer(

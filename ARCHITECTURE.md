@@ -111,6 +111,7 @@ no duplicated sync data layer.
 | Driver positions + "nearby" | Redis **GEO** | `riders:geo` (sorted set) |
 | Rider presence (auto-expire) | TTL key, refreshed by heartbeat | `rider:{user_id}:online` |
 | In-flight offer | TTL key, atomic claim | `offer:{delivery_id}` |
+| In-flight offer, by rider (replay on `/ws/rider` connect) | TTL key, full offer payload | `rider_offer:{rider_id}` |
 | Dispatch bookkeeping | set + value | `dispatch:{id}:tried`, `dispatch:{id}:radius` |
 
 The broadcaster (`app/modules/tracking/broadcaster.py`) has two interchangeable
@@ -123,17 +124,17 @@ unaware which is live.
 | Channel | Direction | Frames |
 |---|---|---|
 | `GET /api/v1/track/{delivery_id}` | server → sender | `{type:"event", status,…}` history + live; `{type:"location", lat,lng}` from the rider's heartbeat |
-| `GET /api/v1/ws/rider` | server → rider | `{type:"offer", delivery_id, pickup, dropoff, total_fare, expires_in_s,…}` |
+| `GET /api/v1/ws/rider` | server → rider | `{type:"offer", delivery_id, pickup, dropoff, total_fare, expires_in_s,…}` (replayed on connect if still outstanding); `{type:"cancel", delivery_id}` if the sender cancels an assigned job |
 
 ---
 
 ## 4. Persistence (PostgreSQL)
 
-Tables (Alembic migrations `0001`–`0003`):
+Tables (Alembic migrations `0001`–`0004`):
 
 - `users` — phone-only accounts, `role` (sender/rider).
 - `deliveries` — the job aggregate: route, package, **frozen fare**, `status`, `payment_status`,
-  nullable `rider_id`.
+  nullable `rider_id`, nullable `rating`/`rating_note` (sender's post-delivery rating, set once).
 - `delivery_events` — append-only lifecycle timeline (powers WS replay).
 - `riders` — availability + last-known location (live truth is Redis GEO).
 - `payments` — one row per payment attempt.
@@ -156,9 +157,9 @@ Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO
 |---|---|
 | `auth`, `users` | phone/OTP login, JWT, profile & role |
 | `places`, `pricing` | autocomplete/resolve/route (geo provider), fare quotes |
-| `deliveries` | booking + lifecycle transitions + event broadcasting |
+| `deliveries` | booking + lifecycle transitions + event broadcasting + ratings |
 | `payments` | cash / Paystack charge records |
-| `riders` | presence, location heartbeat, **nearby**, offer accept/decline, rider status transitions |
+| `riders` | presence, location heartbeat, **nearby**, offer accept/decline, rider status transitions, active-job re-hydration, earnings/history |
 | `tracking` | WebSocket endpoints + broadcaster |
 | `dispatch` | matching state machine, offer store, Celery tasks, dispatcher |
 | `notifications` | FCM sender, device tokens, `Notifier` wired into delivery + dispatch |
@@ -173,9 +174,9 @@ with fake + live implementations chosen by config.
 | `auth`, `onboarding` | OTP login, permission onboarding |
 | `home` | map + **nearby okada dots** (`nearby_riders_api`, polling provider) |
 | `booking` | route → package → schedule → confirm/pay |
-| `tracking` | live status + **real rider GPS** marker |
-| `rider` | online toggle + heartbeat, **offer sheet (countdown)**, **active job** screen |
-| `account`, `activity` | profile / role switch, delivery history |
+| `tracking` | live status + **real rider GPS** marker + post-delivery rating |
+| `rider` | online toggle + heartbeat, **offer sheet (countdown)**, **active job** screen (auto-resumes on restart, reacts to sender cancellation), earnings/history |
+| `account`, `activity` | profile / role switch, delivery history (scheduled deliveries called out distinctly) |
 | `core/notifications` | `PushService` (FCM token registration + refresh) |
 
 Shared `SomaMap` (`mobile/lib/shared/widgets/soma_map.dart`) renders pickup/dropoff, the road
@@ -195,17 +196,34 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] Live rider GPS pushed to the sender's tracking channel from the heartbeat.
 - [x] FCM push (offer → rider, every status change → sender); no-op when unconfigured.
 - [x] Rider-authorized status transitions; demo `POST /deliveries/{id}/status` gated to debug.
-- [x] Migrations `0002` (expired), `0003` (device_tokens).
-- [x] **38 tests green** (dispatch, notifications, tracking, deliveries) on `fakeredis` + SQLite.
+- [x] Migrations `0002` (expired), `0003` (device_tokens), `0004` (delivery rating).
+- [x] **Road-distance ETA** for `GET /riders/nearby` — batched provider lookup (Google Distance
+      Matrix / OSRM table, one request regardless of rider count), falling back to the
+      straight-line estimate if the provider errors.
+- [x] **Rider job re-hydration** — `GET /riders/deliveries/active` (rider-scoped) lets the active-job
+      screen recover after a cold restart instead of relying solely on router `extra`.
+- [x] **Cancellation reaches the assigned rider** — sender cancel now also pushes to the
+      `rider:{id}` channel, not just the sender's tracking channel.
+- [x] **Offer replay on reconnect** — a rider-keyed reverse index (`OfferStore.get_rider_offer`)
+      lets `/ws/rider` replay any offer still outstanding when the rider (re)connects.
+- [x] **Persisted ratings** — `POST /deliveries/{id}/rating` (sender, once per delivered order).
+- [x] **Rider earnings & history** — `GET /riders/earnings`, `GET /riders/deliveries`.
+- [x] **Nearby privacy** — `GET /riders/nearby` snaps returned positions to ~100m.
+- [x] **54 tests green** (dispatch, notifications, tracking, deliveries, maps providers) on
+      `fakeredis` + SQLite.
 
 **Mobile**
 - [x] Nearby okada dots on the home map (6s polling, animated).
 - [x] Live rider GPS marker on tracking (falls back to status-lerp until first fix).
 - [x] Firebase init + `PushService` token registration/refresh (both modes).
 - [x] **Rider UI**: go online/offline + GPS heartbeat, countdown offer sheet, active-job screen
-      (confirm pickup → start delivery → complete).
+      (confirm pickup → start delivery → complete), auto-resume into an active job on (re)launch,
+      earnings/history screen.
+- [x] Rider job screen picks up sender-side cancellation live and returns to rider home.
+- [x] Post-delivery star rating now submits to the backend (was local-only) and is read-only once set.
+- [x] Scheduled-but-undispatched deliveries show as "Scheduled for …" in Activity, distinct from
+      an in-flight search.
 - [x] `EXPIRED` handled app-wide ("No rider found" on tracking + activity).
-- [x] `flutter analyze` clean.
 
 ---
 
@@ -215,25 +233,14 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [ ] **Device/hardware smoke test** — FCM delivery, the Android Firebase build, and the
       offer-sheet → accept → job handoff have only been checked via `flutter analyze`.
 - [ ] Add the debug **SHA-1** to the Firebase Android app (needed for phone-auth / App Check).
-- [ ] No Flutter widget/integration tests yet; backend has no load test of dispatch under contention.
-
-**Functional gaps**
-- [ ] **Rider job re-hydration:** the active-job screen receives the `Delivery` via router `extra`;
-      a cold restart mid-job can't refetch it (the sender-only `GET /deliveries/{id}` 403s a rider).
-      → add a rider-scoped `GET /riders/deliveries/{id}` (or `/riders/active`).
-- [ ] **Cancellation doesn't reach the assigned rider:** sender cancel notifies the sender and frees
-      the row, but the rider's job screen/WS isn't told. → push a cancel to the `rider:{id}` channel.
-- [ ] **Offer replay on reconnect:** a rider who connects to `/ws/rider` a moment late misses the
-      in-flight offer (recovered only by the next dispatch). → replay the active offer on connect.
-- [ ] **Rider earnings & history**, and **persisted ratings** (the star rating is captured locally only).
-- [ ] **Nearby privacy:** positions are returned exact; consider jitter/snapping before exposing riders.
-- [ ] **Scheduled deliveries:** enqueued with an ETA but not surfaced/managed in the sender UI.
+- [ ] No Flutter widget/integration tests yet (this round of mobile changes could not be run
+      through `flutter analyze` / on a device in this environment — verify before shipping);
+      backend has no load test of dispatch under contention.
 
 **Platform / hardening**
 - [ ] **Payments reconciliation:** no Paystack webhook — card/MoMo status is only what `charge()`
       returns at create; async confirmation isn't handled.
 - [ ] **Rate limiting / abuse controls**, request/trace metrics, and structured error alerting.
-- [ ] **ETA quality:** currently distance ÷ a fixed average speed; no traffic/routing ETA.
 - [ ] **Multi-region / scale:** single Redis; fine for one region — revisit if sharding riders by city.
 
 ---
@@ -245,7 +252,7 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 cd backend && docker-compose up
 
 # Backend tests (offline: fakeredis + SQLite + fake providers)
-cd backend && .venv/Scripts/python.exe -m pytest        # 38 passing
+cd backend && .venv/Scripts/python.exe -m pytest        # 54 passing
 
 # Mobile
 cd mobile && flutter run \
@@ -269,10 +276,13 @@ contain a client for the app's `applicationId`; the service-account key lives in
 |---|---|---|
 | `POST /deliveries` | sender | book (prices, persists, enqueues dispatch) |
 | `GET /deliveries` · `GET /deliveries/{id}` | sender | list / detail (sender-scoped) |
-| `POST /deliveries/{id}/cancel` | sender | cancel (until picked up) |
+| `POST /deliveries/{id}/cancel` | sender | cancel (until picked up); also notifies an assigned rider |
+| `POST /deliveries/{id}/rating` | sender | rate the rider once delivered (once each) |
 | `POST /riders/online` · `POST /riders/location` | rider | availability + GPS heartbeat |
-| `GET /riders/nearby` | any | ambient nearby riders for the home map |
+| `GET /riders/nearby` | any | ambient nearby riders for the home map (road-distance ETA, snapped position) |
+| `GET /riders/deliveries/active` | rider | current in-progress job (re-hydration after a cold restart) |
+| `GET /riders/deliveries` · `GET /riders/earnings` | rider | completed job history · lifetime earnings |
 | `POST /riders/offers/{id}/accept` · `/decline` | rider | respond to an offer |
 | `POST /riders/deliveries/{id}/status` | assigned rider | advance picked_up→delivered |
 | `POST /devices/register` | any | register an FCM token |
-| `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers |
+| `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers (replayed on connect) + cancel notices |

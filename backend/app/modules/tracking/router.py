@@ -16,8 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_session_factory
+from app.core.redis import get_redis, redis_enabled
 from app.core.security import decode_token
 from app.modules.deliveries.repository import DeliveryRepository
+from app.modules.dispatch.offer_store import OfferStore
 from app.modules.tracking.broadcaster import (
     DeliveryBroadcaster,
     get_broadcaster,
@@ -85,8 +87,11 @@ async def rider_stream(
     """Stream job offers (and other rider-directed events) to an online rider.
 
     The rider subscribes to their own ``rider:{user_id}`` channel; dispatch publishes
-    offers here. Offers made while disconnected are missed by design — the offer
-    timeout re-dispatches, and FCM (when configured) covers the backgrounded case.
+    offers here. An offer created *before* this connection was open (the rider was
+    briefly offline, or reconnecting) is replayed once on connect, so a momentary drop
+    doesn't cost the rider the offer — only one can ever be outstanding for a rider at
+    a time, so there is at most one to replay. One already timed out is not replayed
+    (the offer store's TTL means it simply won't be found).
     """
     try:
         subject = decode_token(token, settings)
@@ -96,6 +101,13 @@ async def rider_stream(
         return
 
     await websocket.accept()
+
+    if redis_enabled():
+        offers = OfferStore(get_redis(), state_ttl_s=settings.dispatch_deadline_s + 60)
+        pending_offer = await offers.get_rider_offer(user_id)
+        if pending_offer is not None:
+            await websocket.send_json(pending_offer)
+
     async with broadcaster.subscribe_channel(rider_channel(user_id)) as queue:
         try:
             while True:

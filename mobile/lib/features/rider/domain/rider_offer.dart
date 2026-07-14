@@ -1,7 +1,26 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+/// A frame delivered over `/ws/rider` — either a new job offer or notice that
+/// the sender cancelled a job this rider already holds.
+sealed class RiderStreamEvent {
+  const RiderStreamEvent();
+
+  static RiderStreamEvent? fromJson(Map<String, dynamic> json) => switch (json['type']) {
+        'offer' => RiderOffer.fromJson(json),
+        'cancel' => RiderJobCancelled(deliveryId: json['delivery_id'] as String),
+        _ => null,
+      };
+}
+
+/// The sender cancelled [deliveryId] while this rider was assigned to it.
+class RiderJobCancelled extends RiderStreamEvent {
+  const RiderJobCancelled({required this.deliveryId});
+
+  final String deliveryId;
+}
+
 /// A job offer pushed to a rider over `/ws/rider`.
-class RiderOffer {
+class RiderOffer extends RiderStreamEvent {
   const RiderOffer({
     required this.deliveryId,
     required this.pickupAddress,

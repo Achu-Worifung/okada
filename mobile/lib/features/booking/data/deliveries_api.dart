@@ -58,4 +58,13 @@ class DeliveriesApi {
         await _dio.post<Map<String, dynamic>>('/deliveries/$id/cancel');
     return Delivery.fromJson(response.data!);
   }
+
+  /// Rates the rider once a delivery is delivered (once per delivery).
+  Future<Delivery> rate(String id, int rating, {String? note}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/deliveries/$id/rating',
+      data: {'rating': rating, if (note != null) 'note': note},
+    );
+    return Delivery.fromJson(response.data!);
+  }
 }

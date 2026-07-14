@@ -24,11 +24,52 @@ class RiderHomeScreen extends ConsumerStatefulWidget {
 class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   bool _offerShowing = false;
   bool _onJob = false;
+  String? _activeDeliveryId;
+
+  @override
+  void initState() {
+    super.initState();
+    // A cold restart (or just navigating back here) loses whatever job the
+    // rider was on mid-delivery — resume it instead of stranding them offline.
+    _resumeActiveJob();
+  }
+
+  Future<void> _resumeActiveJob() async {
+    try {
+      final delivery = await ref.read(riderApiProvider).getActiveJob();
+      if (delivery == null || !mounted || _onJob) return;
+      _onJob = true;
+      _activeDeliveryId = delivery.id;
+      await context.push('/rider/job/${delivery.id}', extra: delivery);
+      _onJob = false;
+      _activeDeliveryId = null;
+    } catch (_) {
+      // No active job, or a transient error — nothing to resume into.
+    }
+  }
+
+  void _handleStreamEvent(RiderStreamEvent event) {
+    switch (event) {
+      case RiderOffer offer:
+        _handleOffer(offer);
+      case RiderJobCancelled cancelled:
+        _handleCancel(cancelled);
+    }
+  }
 
   void _handleOffer(RiderOffer offer) {
     // One offer at a time, and never over an active job.
     if (_offerShowing || _onJob || !mounted) return;
     _presentOffer(offer);
+  }
+
+  void _handleCancel(RiderJobCancelled cancelled) {
+    // Only relevant if it's the job we're currently on.
+    if (!_onJob || cancelled.deliveryId != _activeDeliveryId || !mounted) return;
+    if (context.canPop()) context.pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('The sender cancelled this delivery.')),
+    );
   }
 
   Future<void> _presentOffer(RiderOffer offer) async {
@@ -56,8 +97,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
       final delivery = await ref.read(riderApiProvider).acceptOffer(offer.deliveryId);
       if (!mounted) return;
       _onJob = true;
+      _activeDeliveryId = delivery.id;
       await context.push('/rider/job/${delivery.id}', extra: delivery);
       _onJob = false;
+      _activeDeliveryId = null;
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -78,9 +121,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final rider = ref.watch(riderControllerProvider);
-    // React to each incoming offer.
-    ref.listen(riderOfferStreamProvider, (_, next) {
-      next.whenData(_handleOffer);
+    // React to each incoming offer or cancellation.
+    ref.listen(riderStreamEventsProvider, (_, next) {
+      next.whenData(_handleStreamEvent);
     });
 
     return Scaffold(
@@ -90,13 +133,20 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _PillButton(
-                  icon: Icons.arrow_back,
-                  label: 'Sender mode',
-                  onTap: () => context.go('/home'),
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _PillButton(
+                    icon: Icons.arrow_back,
+                    label: 'Sender mode',
+                    onTap: () => context.go('/home'),
+                  ),
+                  _PillButton(
+                    icon: Icons.payments_outlined,
+                    label: 'Earnings',
+                    onTap: () => context.push('/rider/earnings'),
+                  ),
+                ],
               ),
             ),
           ),

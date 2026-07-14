@@ -53,6 +53,13 @@ class DeliveryStatusUpdate(BaseModel):
     note: str | None = Field(default=None, max_length=255)
 
 
+class DeliveryRatingCreate(BaseModel):
+    """The sender's post-delivery star rating of the rider."""
+
+    rating: int = Field(ge=1, le=5)
+    note: str | None = Field(default=None, max_length=255)
+
+
 class DeliveryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -81,6 +88,9 @@ class DeliveryRead(BaseModel):
     total_fare: float
     payment_method: PaymentMethod
     payment_status: PaymentStatus
+
+    rating: int | None
+    rating_note: str | None
 
     created_at: datetime
     events: list[DeliveryEventRead] = []

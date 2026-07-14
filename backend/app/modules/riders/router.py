@@ -6,8 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.core.deps import GeoProviderDep
-from app.core.exceptions import ProviderError
+from app.core.deps import GeoProviderDep, PaginationDep
+from app.core.exceptions import NotFoundError, ProviderError
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -21,6 +21,7 @@ from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
+    RiderEarningsRead,
     RiderLocationUpdate,
     RiderOnlineUpdate,
     RiderRead,
@@ -32,6 +33,10 @@ from app.providers.maps.base import GeoPoint
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
+
+# Snap displayed positions to a ~100m grid — an ambient "riders near you" layer
+# doesn't need (and shouldn't expose) a rider's exact location.
+_POSITION_SNAP_DP = 3
 
 
 def get_rider_service(session: DbSession) -> RiderService:
@@ -124,8 +129,8 @@ async def nearby_riders(
     return [
         NearbyRiderRead(
             user_id=r.user_id,
-            lat=r.lat,
-            lng=r.lng,
+            lat=round(r.lat, _POSITION_SNAP_DP),
+            lng=round(r.lng, _POSITION_SNAP_DP),
             distance_km=round(d, 3),
             eta_min=eta_minutes_from_km(d),
         )
@@ -164,3 +169,42 @@ async def advance_delivery(
     """The assigned rider advances their job (picked_up → in_transit → delivered)."""
     delivery = await service.advance_by_rider(delivery_id, user_id, payload)
     return DeliveryRead.model_validate(delivery)
+
+
+@router.get("/deliveries/active", response_model=DeliveryRead)
+async def active_delivery(
+    user_id: CurrentUserId, service: DeliveryServiceDep
+) -> DeliveryRead:
+    """The calling rider's current in-progress job.
+
+    Lets the rider app re-hydrate the active-job screen after a cold restart,
+    where the delivery would otherwise only be available via router `extra`
+    from the accept action (and the sender-scoped `GET /deliveries/{id}` 403s
+    a rider).
+    """
+    delivery = await service.get_active_for_rider(user_id)
+    if delivery is None:
+        raise NotFoundError("No active delivery for this rider.")
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.get("/deliveries", response_model=list[DeliveryRead])
+async def rider_delivery_history(
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    pagination: PaginationDep,
+) -> list[DeliveryRead]:
+    """The rider's completed job history."""
+    deliveries = await service.list_for_rider(
+        user_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return [DeliveryRead.model_validate(d) for d in deliveries]
+
+
+@router.get("/earnings", response_model=RiderEarningsRead)
+async def rider_earnings(
+    user_id: CurrentUserId, service: DeliveryServiceDep
+) -> RiderEarningsRead:
+    """Lifetime completed-delivery count and total fare earned."""
+    completed, total = await service.earnings_for_rider(user_id)
+    return RiderEarningsRead(completed_deliveries=completed, total_earned=total)

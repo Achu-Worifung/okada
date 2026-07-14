@@ -279,7 +279,7 @@ class _StatusSheet extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               if (delivered) ...[
-                const _RiderRating(),
+                _RiderRating(deliveryId: delivery.id, initialRating: delivery.rating),
                 const SizedBox(height: 16),
               ],
               if (terminal)
@@ -412,21 +412,49 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
   }
 }
 
-/// A quick, tactile rider rating for the delivered state. Captured locally for
-/// now — wire to a rider-rating endpoint once the backend exposes one.
-class _RiderRating extends StatefulWidget {
-  const _RiderRating();
+/// A quick, tactile rider rating for the delivered state. Tapping a star
+/// submits immediately (one rating per delivery — the backend rejects a
+/// second attempt, so once submitted the stars become read-only).
+class _RiderRating extends ConsumerStatefulWidget {
+  const _RiderRating({required this.deliveryId, this.initialRating});
+
+  final String deliveryId;
+  final int? initialRating;
 
   @override
-  State<_RiderRating> createState() => _RiderRatingState();
+  ConsumerState<_RiderRating> createState() => _RiderRatingState();
 }
 
-class _RiderRatingState extends State<_RiderRating> {
-  int _rating = 0;
+class _RiderRatingState extends ConsumerState<_RiderRating> {
+  late int _rating = widget.initialRating ?? 0;
+  late bool _submitted = widget.initialRating != null;
+  bool _busy = false;
+
+  Future<void> _rate(int stars) async {
+    if (_busy || _submitted) return;
+    setState(() {
+      _rating = stars;
+      _busy = true;
+    });
+    try {
+      await ref
+          .read(deliveryRepositoryProvider)
+          .rateDelivery(widget.deliveryId, stars);
+      if (mounted) setState(() => _submitted = true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _rating = widget.initialRating ?? 0);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asApiException(error).message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final rated = _rating > 0;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
@@ -437,7 +465,7 @@ class _RiderRatingState extends State<_RiderRating> {
       child: Column(
         children: [
           Text(
-            rated ? 'Thanks — that helps riders.' : 'Rate your rider',
+            _submitted ? 'Thanks — that helps riders.' : 'Rate your rider',
             style: SomaText.labelBold,
           ),
           const SizedBox(height: 10),
@@ -448,7 +476,7 @@ class _RiderRatingState extends State<_RiderRating> {
                 _Star(
                   filled: i <= _rating,
                   index: i,
-                  onTap: () => setState(() => _rating = i),
+                  onTap: () => _rate(i),
                 ),
             ],
           ),

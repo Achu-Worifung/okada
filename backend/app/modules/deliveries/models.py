@@ -69,6 +69,10 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
+    # Sender's post-delivery rating of the rider (1-5), set at most once.
+    rating: Mapped[int | None] = mapped_column(nullable=True)
+    rating_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     events: Mapped[list[DeliveryEvent]] = relationship(
         back_populates="delivery",
         cascade="all, delete-orphan",

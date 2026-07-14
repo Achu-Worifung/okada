@@ -36,3 +36,8 @@ class NearbyRiderRead(BaseModel):
     lng: float
     distance_km: float
     eta_min: int
+
+
+class RiderEarningsRead(BaseModel):
+    completed_deliveries: int
+    total_earned: float
