@@ -102,6 +102,9 @@ class DeliveryRead(BaseModel):
     id: uuid.UUID
     sender_id: uuid.UUID
     rider_id: uuid.UUID | None
+    # Set when this delivery is one of several split from a single multi-drop
+    # booking (drops that diverged in direction); null otherwise.
+    order_group_id: uuid.UUID | None = None
 
     pickup_address: str
     pickup_lat: float
@@ -133,3 +136,12 @@ class DeliveryRead(BaseModel):
     # Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
     # destination is the dropoff_*/recipient_* fields above.
     stops: list[DeliveryStopRead] = []
+
+
+class OrderRead(BaseModel):
+    """The result of booking a multi-drop order: one delivery when the drops
+    share a direction, or several (one rider each) when they diverge."""
+
+    order_group_id: uuid.UUID | None
+    split: bool
+    deliveries: list[DeliveryRead]

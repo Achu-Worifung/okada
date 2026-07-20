@@ -27,6 +27,12 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     rider_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    # Links sibling deliveries split from one multi-drop booking (drops that
+    # diverged in direction, each on its own rider). Null for a standalone
+    # delivery that wasn't split.
+    order_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        index=True, nullable=True
+    )
 
     # Route
     pickup_address: Mapped[str] = mapped_column(String(255), nullable=False)

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
+from app.modules.deliveries.routing import Drop, cluster_drops, haversine_km
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
     DeliveryRatingCreate,
@@ -58,32 +59,106 @@ class DeliveryService:
         self._dispatcher = dispatcher or NullDispatcher()
         self._notifier = notifier or NullNotifier()
 
-    async def create(self, sender: User, payload: DeliveryCreate) -> Delivery:
-        """Price the route, persist the delivery (+ any stops) and initiate payment."""
-        # Full visiting order: pickup → each waypoint → the final destination.
-        # For a single-drop delivery there are no waypoints, so this reduces to
-        # the original pickup → dropoff leg.
-        pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
-        final = GeoPoint(payload.dropoff_lat, payload.dropoff_lng, payload.dropoff_address)
-        waypoints = [
-            GeoPoint(s.dropoff_lat, s.dropoff_lng, s.dropoff_address)
+    def _drops(self, payload: DeliveryCreate) -> list[Drop]:
+        """Every drop in the booking (waypoints + final destination), unordered."""
+        return [
+            Drop(
+                address=s.dropoff_address,
+                lat=s.dropoff_lat,
+                lng=s.dropoff_lng,
+                recipient_name=s.recipient_name,
+                recipient_phone=s.recipient_phone,
+                package_size=s.package_size,
+                package_description=s.package_description,
+            )
             for s in payload.additional_stops
+        ] + [
+            Drop(
+                address=payload.dropoff_address,
+                lat=payload.dropoff_lat,
+                lng=payload.dropoff_lng,
+                recipient_name=payload.recipient_name,
+                recipient_phone=payload.recipient_phone,
+                package_size=payload.package_size,
+                package_description=payload.package_description,
+            )
         ]
-        distance = await self._route_distance_km([pickup, *waypoints, final])
-        fare = self._pricing.quote(distance)
+
+    async def create(self, sender: User, payload: DeliveryCreate) -> Delivery:
+        """Price the route, persist the delivery (+ any stops) and initiate payment.
+
+        Always one delivery for one rider — honours the drops in the order given
+        (waypoints as supplied, then the final destination). For direction-aware
+        splitting across riders, use :meth:`create_order`.
+        """
+        drops = self._drops(payload)
+        return await self._create_one(
+            sender, payload, final=drops[-1], waypoints=drops[:-1], order_group_id=None
+        )
+
+    async def create_order(
+        self, sender: User, payload: DeliveryCreate
+    ) -> list[Delivery]:
+        """Book a multi-drop order, splitting divergent drops across riders.
+
+        Drops heading the same way stay on one delivery/one rider; drops that
+        diverge in direction become separate deliveries (each dispatched to its
+        own rider), linked by a shared ``order_group_id``.
+        """
+        clusters = cluster_drops(
+            payload.pickup_lat, payload.pickup_lng, self._drops(payload)
+        )
+        group_id = uuid.uuid4() if len(clusters) > 1 else None
+        deliveries: list[Delivery] = []
+        for cluster in clusters:
+            # Visit each cluster nearest-first; the farthest drop is its final
+            # destination, the rest are waypoints.
+            ordered = sorted(
+                cluster,
+                key=lambda d: haversine_km(
+                    payload.pickup_lat, payload.pickup_lng, d.lat, d.lng
+                ),
+            )
+            deliveries.append(
+                await self._create_one(
+                    sender,
+                    payload,
+                    final=ordered[-1],
+                    waypoints=ordered[:-1],
+                    order_group_id=group_id,
+                )
+            )
+        return deliveries
+
+    async def _create_one(
+        self,
+        sender: User,
+        payload: DeliveryCreate,
+        *,
+        final: Drop,
+        waypoints: list[Drop],
+        order_group_id: uuid.UUID | None,
+    ) -> Delivery:
+        """Persist one delivery for one rider — ``final`` as the destination,
+        ``waypoints`` as ordered earlier stops."""
+        pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
+        route = [pickup, *(GeoPoint(w.lat, w.lng, w.address) for w in waypoints),
+                 GeoPoint(final.lat, final.lng, final.address)]
+        fare = self._pricing.quote(await self._route_distance_km(route))
 
         delivery = Delivery(
             sender_id=sender.id,
+            order_group_id=order_group_id,
             pickup_address=payload.pickup_address,
             pickup_lat=payload.pickup_lat,
             pickup_lng=payload.pickup_lng,
-            dropoff_address=payload.dropoff_address,
-            dropoff_lat=payload.dropoff_lat,
-            dropoff_lng=payload.dropoff_lng,
-            package_size=payload.package_size,
-            package_description=payload.package_description,
-            recipient_name=payload.recipient_name,
-            recipient_phone=payload.recipient_phone,
+            dropoff_address=final.address,
+            dropoff_lat=final.lat,
+            dropoff_lng=final.lng,
+            package_size=final.package_size,
+            package_description=final.package_description,
+            recipient_name=final.recipient_name,
+            recipient_phone=final.recipient_phone,
             scheduled_at=payload.scheduled_at,
             status=DeliveryStatus.PENDING,
             base_fare=fare.base_fare,
@@ -96,18 +171,18 @@ class DeliveryService:
         )
         await self._repository.add(delivery)
 
-        for index, stop in enumerate(payload.additional_stops):
+        for index, wp in enumerate(waypoints):
             await self._repository.add_stop(
                 DeliveryStop(
                     delivery_id=delivery.id,
                     sequence=index,
-                    dropoff_address=stop.dropoff_address,
-                    dropoff_lat=stop.dropoff_lat,
-                    dropoff_lng=stop.dropoff_lng,
-                    recipient_name=stop.recipient_name,
-                    recipient_phone=stop.recipient_phone,
-                    package_size=stop.package_size,
-                    package_description=stop.package_description,
+                    dropoff_address=wp.address,
+                    dropoff_lat=wp.lat,
+                    dropoff_lng=wp.lng,
+                    recipient_name=wp.recipient_name,
+                    recipient_phone=wp.recipient_phone,
+                    package_size=wp.package_size,
+                    package_description=wp.package_description,
                     status=StopStatus.PENDING,
                 )
             )
