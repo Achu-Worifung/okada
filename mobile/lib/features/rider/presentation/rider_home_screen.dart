@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -33,6 +34,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
 
   Future<void> _presentOffer(RiderOffer offer) async {
     _offerShowing = true;
+    // Buzz as the offer lands so an online rider notices even with the phone
+    // pocketed — the countdown sheet is easy to miss otherwise.
+    HapticFeedback.heavyImpact();
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +11,7 @@ import '../../../core/theme/typography.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../shared/widgets/soma_map.dart';
+import '../../../shared/widgets/soma_toast.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
@@ -47,6 +49,14 @@ class TrackingScreen extends ConsumerWidget {
         return Scaffold(
           body: Stack(
             children: [
+              // Fires the "rider found" celebration the moment pending→accepted
+              // lands. Armed only when the screen opened while still searching,
+              // so reopening an already-assigned delivery stays quiet.
+              _RiderFoundWatcher(
+                deliveryId: deliveryId,
+                openedWhileSearching:
+                    delivery.status == DeliveryStatus.pending,
+              ),
               Positioned.fill(
                 child: delivered
                     ? const ColoredBox(color: SomaColors.primaryTint)
@@ -95,6 +105,50 @@ class TrackingScreen extends ConsumerWidget {
     if (next == null) return;
     await ref.read(deliveryRepositoryProvider).advanceStatus(deliveryId, next);
     // The WS pushes the new status, which re-renders the screen.
+  }
+}
+
+/// An invisible listener that celebrates the arrival of a rider. It watches the
+/// live status and, the first time it sees pending→accepted, buzzes and drops a
+/// "Rider found" banner. Armed only when the sender opened the screen while the
+/// search was still on, so it never fires on a replay of an old delivery.
+class _RiderFoundWatcher extends ConsumerStatefulWidget {
+  const _RiderFoundWatcher({
+    required this.deliveryId,
+    required this.openedWhileSearching,
+  });
+
+  final String deliveryId;
+  final bool openedWhileSearching;
+
+  @override
+  ConsumerState<_RiderFoundWatcher> createState() => _RiderFoundWatcherState();
+}
+
+class _RiderFoundWatcherState extends ConsumerState<_RiderFoundWatcher> {
+  bool _celebrated = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.openedWhileSearching) {
+      ref.listen(trackingStatusProvider(widget.deliveryId), (prev, next) {
+        if (_celebrated) return;
+        final was =
+            prev?.maybeWhen(data: (s) => s.status, orElse: () => null);
+        final now = next.maybeWhen(data: (s) => s.status, orElse: () => null);
+        if (now == DeliveryStatus.accepted &&
+            was == DeliveryStatus.pending) {
+          _celebrated = true;
+          HapticFeedback.mediumImpact();
+          showSomaToast(
+            context,
+            message: 'Rider found — on the way to pickup!',
+            icon: Icons.two_wheeler,
+          );
+        }
+      });
+    }
+    return const SizedBox.shrink();
   }
 }
 
