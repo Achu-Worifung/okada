@@ -14,6 +14,8 @@ from app.modules.riders.deps import (
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
+from app.modules.riders.location_store import NearbyRider
+from app.modules.riders.privacy import haversine_km, snap_position
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
@@ -94,16 +96,22 @@ async def nearby_riders(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[NearbyRiderRead]:
     riders = await locations.nearby(lat, lng, radius_km=radius_km, limit=limit)
-    return [
-        NearbyRiderRead(
-            user_id=r.user_id,
-            lat=r.lat,
-            lng=r.lng,
-            distance_km=round(r.distance_km, 3),
-            eta_min=r.eta_min,
+    result: list[NearbyRiderRead] = []
+    for r in riders:
+        # Expose only a coarsened, query-independent position (not the exact GEO
+        # fix), and measure distance to *that* so nothing extra leaks.
+        slat, slng = snap_position(r.lat, r.lng)
+        snapped = NearbyRider(r.user_id, slat, slng, haversine_km(lat, lng, slat, slng))
+        result.append(
+            NearbyRiderRead(
+                user_id=snapped.user_id,
+                lat=snapped.lat,
+                lng=snapped.lng,
+                distance_km=round(snapped.distance_km, 3),
+                eta_min=snapped.eta_min,
+            )
         )
-        for r in riders
-    ]
+    return result
 
 
 @router.post("/offers/{delivery_id}/accept", response_model=DeliveryRead)
