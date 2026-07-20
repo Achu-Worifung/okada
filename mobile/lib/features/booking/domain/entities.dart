@@ -141,6 +141,7 @@ class Delivery {
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
+    this.scheduledAt,
     this.createdAt,
     this.events = const [],
   });
@@ -157,8 +158,18 @@ class Delivery {
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
+
+  /// When the sender asked the delivery to be dispatched, for a booked-ahead
+  /// delivery. Null for an immediate one.
+  final DateTime? scheduledAt;
   final DateTime? createdAt;
   final List<DeliveryEvent> events;
+
+  /// A future-dated delivery still waiting for its scheduled dispatch time.
+  bool get isUpcoming =>
+      status == DeliveryStatus.pending &&
+      scheduledAt != null &&
+      scheduledAt!.isAfter(DateTime.now());
 
   factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
         id: json['id'] as String,
@@ -174,6 +185,9 @@ class Delivery {
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,
         paymentStatus: json['payment_status'] as String,
+        scheduledAt: json['scheduled_at'] != null
+            ? DateTime.tryParse(json['scheduled_at'] as String)
+            : null,
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)
             : null,
