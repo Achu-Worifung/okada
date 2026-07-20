@@ -118,6 +118,7 @@ class _DeliveryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = _statusDisplay(delivery.status);
+    final when = _formatWhen(delivery.createdAt);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -131,6 +132,7 @@ class _DeliveryCard extends StatelessWidget {
             border: Border.all(color: SomaColors.border, width: 1.5),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
                 width: 44,
@@ -142,6 +144,8 @@ class _DeliveryCard extends StatelessWidget {
                 child: Icon(s.icon, color: s.fg, size: 22),
               ),
               const SizedBox(width: 14),
+              // Two lines only: where it's headed, then its status and when —
+              // the status colour carries the state without a separate pill.
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,68 +157,34 @@ class _DeliveryCard extends StatelessWidget {
                       style: SomaText.label,
                     ),
                     const SizedBox(height: 3),
-                    Text(
-                      'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: s.label,
+                            style: SomaText.caption.copyWith(
+                              color: s.fg,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (when.isNotEmpty)
+                            TextSpan(
+                              text: ' · $when',
+                              style: SomaText.caption,
+                            ),
+                        ],
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SomaText.caption,
                     ),
-                    const SizedBox(height: 8),
-                    _StatusPill(display: s),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
-                  const SizedBox(height: 4),
-                  const Icon(
-                    Icons.chevron_right,
-                    color: SomaColors.textMuted,
-                    size: 20,
-                  ),
-                ],
-              ),
+              const SizedBox(width: 12),
+              Text(money(delivery.fare.totalFare), style: SomaText.titleM),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.display});
-
-  final _StatusDisplay display;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: display.bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: display.fg, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            display.label,
-            style: SomaText.small.copyWith(
-              color: display.fg,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -384,11 +354,11 @@ class _SkeletonCard extends StatelessWidget {
                     _bar(160, 13),
                     const SizedBox(height: 8),
                     _bar(110, 11),
-                    const SizedBox(height: 10),
-                    _bar(72, 16),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
+              _bar(52, 16),
             ],
           ),
         ),
