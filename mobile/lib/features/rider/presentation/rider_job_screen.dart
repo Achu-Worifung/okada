@@ -11,6 +11,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import 'navigation_controller.dart';
 import 'rider_controller.dart';
 
 /// The rider's active job: map + the single next action that advances the
@@ -28,6 +29,17 @@ class RiderJobScreen extends ConsumerStatefulWidget {
 class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   late Delivery _delivery = widget.delivery;
   bool _busy = false;
+
+  /// Where the rider is navigating right now: the pickup while heading there,
+  /// the dropoff once the package is aboard, and nowhere once delivered. This
+  /// is the target the live route (and any wrong-turn reroute) aims at.
+  NavTarget? get _navTarget => switch (_delivery.status) {
+        DeliveryStatus.accepted =>
+          (lat: _delivery.pickupLat, lng: _delivery.pickupLng),
+        DeliveryStatus.pickedUp || DeliveryStatus.inTransit =>
+          (lat: _delivery.dropoffLat, lng: _delivery.dropoffLng),
+        _ => null,
+      };
 
   DeliveryStatus? get _next => switch (_delivery.status) {
         DeliveryStatus.accepted => DeliveryStatus.pickedUp,
@@ -82,6 +94,26 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
     final delivered = _delivery.status == DeliveryStatus.delivered;
     final copy = _copy;
 
+    // Live navigation to the active target. It streams the rider's GPS and, on
+    // a wrong turn, recomputes the route from where they now are — surfaced here
+    // as a fresh polyline plus a nudge so the rider knows the line changed.
+    final target = _navTarget;
+    NavRoute? nav;
+    if (target != null) {
+      ref.listen(navigationProvider(target), (prev, next) {
+        final was = prev?.maybeWhen(data: (v) => v.reroutes, orElse: () => 0) ?? 0;
+        final now = next.maybeWhen(data: (v) => v.reroutes, orElse: () => 0);
+        if (now > was && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Wrong turn — route recalculated.')),
+          );
+        }
+      });
+      nav = ref
+          .watch(navigationProvider(target))
+          .maybeWhen(data: (v) => v, orElse: () => null);
+    }
+
     return Scaffold(
       body: Stack(
         children: [
@@ -89,6 +121,8 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
             child: SomaMap(
               pickup: LatLng(_delivery.pickupLat, _delivery.pickupLng),
               dropoff: LatLng(_delivery.dropoffLat, _delivery.dropoffLng),
+              route: nav?.polyline,
+              riderLocation: nav?.position,
             ),
           ),
           Align(
