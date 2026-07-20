@@ -253,30 +253,7 @@ class _StatusSheet extends StatelessWidget {
                 _StatusTimeline(status: status),
               ],
               const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: SomaColors.bgSofter,
-                  borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        delivery.dropoffAddress,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SomaText.label,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      money(delivery.fare.totalFare),
-                      style: SomaText.titleM,
-                    ),
-                  ],
-                ),
-              ),
+              _TripSummary(delivery: delivery),
               const SizedBox(height: 16),
               if (delivered) ...[
                 const _RiderRating(),
@@ -316,6 +293,135 @@ class _StatusSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The trip at a glance: the pickup → drop-off route, who's receiving it, and
+/// the fare. The activity list stays lean, so this is where the full detail
+/// lives — one quiet grouped card rather than a scatter of separate rows.
+class _TripSummary extends StatelessWidget {
+  const _TripSummary({required this.delivery});
+
+  final Delivery delivery;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: SomaColors.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RouteStop(
+            label: 'Pickup',
+            address: delivery.pickupAddress,
+            color: SomaColors.primary,
+            showConnector: true,
+          ),
+          _RouteStop(
+            label: 'Drop-off',
+            address: delivery.dropoffAddress,
+            color: SomaColors.ink,
+            showConnector: false,
+          ),
+          const Divider(height: 24, color: SomaColors.border),
+          Row(
+            children: [
+              const Icon(
+                Icons.person_outline,
+                size: 18,
+                color: SomaColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  delivery.recipientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.label,
+                ),
+              ),
+              Text(
+                delivery.paymentMethod == PaymentMethod.cash
+                    ? 'Cash on delivery'
+                    : 'Paid',
+                style: SomaText.small,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text('Total', style: SomaText.label),
+              const Spacer(),
+              Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One end of the route — a coloured dot, an optional trailing connector down
+/// to the next stop, and the stop's label + address.
+class _RouteStop extends StatelessWidget {
+  const _RouteStop({
+    required this.label,
+    required this.address,
+    required this.color,
+    required this.showConnector,
+  });
+
+  final String label;
+  final String address;
+  final Color color;
+  final bool showConnector;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            const SizedBox(height: 3),
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            if (showConnector)
+              Container(
+                width: 2,
+                height: 26,
+                margin: const EdgeInsets.symmetric(vertical: 3),
+                color: SomaColors.border,
+              ),
+          ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: SomaText.small),
+              const SizedBox(height: 1),
+              Text(
+                address,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SomaText.label,
+              ),
+              if (showConnector) const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

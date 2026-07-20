@@ -125,45 +125,52 @@ class _DeliveryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         onTap: () => context.push('/track/${delivery.id}'),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: SomaColors.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             border: Border.all(color: SomaColors.border, width: 1.5),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          // No status icon: the destination leads, the price anchors the right,
+          // and a small status-coloured dot carries the state on the line below.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: s.bg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(s.icon, color: s.fg, size: 22),
-              ),
-              const SizedBox(width: 14),
-              // Two lines only: where it's headed, then its status and when —
-              // the status colour carries the state without a separate pill.
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
                       delivery.dropoffAddress,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SomaText.label,
                     ),
-                    const SizedBox(height: 3),
-                    Text.rich(
+                  ),
+                  const SizedBox(width: 12),
+                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: s.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text.rich(
                       TextSpan(
                         children: [
                           TextSpan(
                             text: s.label,
                             style: SomaText.caption.copyWith(
-                              color: s.fg,
+                              color: s.color,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -177,11 +184,9 @@ class _DeliveryCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Text(money(delivery.fare.totalFare), style: SomaText.titleM),
             ],
           ),
         ),
@@ -368,57 +373,27 @@ class _SkeletonCard extends StatelessWidget {
 // ----- status → visuals + copy -------------------------------------------
 
 class _StatusDisplay {
-  const _StatusDisplay(this.label, this.fg, this.bg, this.icon);
+  const _StatusDisplay(this.label, this.color);
 
   final String label;
-  final Color fg;
-  final Color bg;
-  final IconData icon;
+  final Color color;
 }
 
 _StatusDisplay _statusDisplay(DeliveryStatus status) => switch (status) {
-      DeliveryStatus.pending => const _StatusDisplay(
-          'Finding rider',
-          SomaColors.primary,
-          SomaColors.primaryTint,
-          Icons.radar,
-        ),
-      DeliveryStatus.accepted => const _StatusDisplay(
-          'Rider assigned',
-          SomaColors.primary,
-          SomaColors.primaryTint,
-          Icons.two_wheeler,
-        ),
-      DeliveryStatus.pickedUp => const _StatusDisplay(
-          'Picked up',
-          SomaColors.primary,
-          SomaColors.primaryTint,
-          Icons.inventory_2_outlined,
-        ),
-      DeliveryStatus.inTransit => const _StatusDisplay(
-          'In transit',
-          SomaColors.primary,
-          SomaColors.primaryTint,
-          Icons.local_shipping_outlined,
-        ),
-      DeliveryStatus.delivered => const _StatusDisplay(
-          'Delivered',
-          SomaColors.primary,
-          SomaColors.primaryTint,
-          Icons.check_circle,
-        ),
-      DeliveryStatus.cancelled => const _StatusDisplay(
-          'Cancelled',
-          SomaColors.danger,
-          SomaColors.dangerTint,
-          Icons.cancel_outlined,
-        ),
-      DeliveryStatus.expired => const _StatusDisplay(
-          'No rider found',
-          SomaColors.danger,
-          SomaColors.dangerTint,
-          Icons.search_off,
-        ),
+      DeliveryStatus.pending =>
+        const _StatusDisplay('Finding rider', SomaColors.primary),
+      DeliveryStatus.accepted =>
+        const _StatusDisplay('Rider assigned', SomaColors.primary),
+      DeliveryStatus.pickedUp =>
+        const _StatusDisplay('Picked up', SomaColors.primary),
+      DeliveryStatus.inTransit =>
+        const _StatusDisplay('In transit', SomaColors.primary),
+      DeliveryStatus.delivered =>
+        const _StatusDisplay('Delivered', SomaColors.textSecondary),
+      DeliveryStatus.cancelled =>
+        const _StatusDisplay('Cancelled', SomaColors.danger),
+      DeliveryStatus.expired =>
+        const _StatusDisplay('No rider found', SomaColors.danger),
     };
 
 String _formatWhen(DateTime? dt) {
