@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../booking/domain/entities.dart';
+import '../domain/rider_earnings.dart';
 
 /// HTTP data source for the rider side: presence, heartbeat, offers and jobs.
 class RiderApi {
@@ -40,6 +41,12 @@ class RiderApi {
 
   Future<void> declineOffer(String deliveryId) async {
     await _dio.post<void>('/riders/offers/$deliveryId/decline');
+  }
+
+  /// The rider's earnings summary + completed-delivery history.
+  Future<RiderEarnings> getEarnings() async {
+    final response = await _dio.get<Map<String, dynamic>>('/riders/earnings');
+    return RiderEarnings.fromJson(response.data!);
   }
 
   /// Advance the assigned job (picked_up → in_transit → delivered).

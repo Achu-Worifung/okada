@@ -7,6 +7,7 @@ lifecycle. It composes the pricing, geo, payment and tracking collaborators
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryRating
@@ -24,6 +25,17 @@ from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster
 from app.modules.users.models import User
 from app.providers.maps.base import GeoPoint, GeoProvider
+
+
+@dataclass(frozen=True)
+class RiderEarnings:
+    """A rider's completed-work summary plus the delivered jobs behind it."""
+
+    total_earned: float
+    deliveries_completed: int
+    average_rating: float | None
+    rating_count: int
+    deliveries: list[Delivery]
 
 
 def _email_for(sender: User) -> str:
@@ -144,6 +156,23 @@ class DeliveryService:
         """The rider's current in-progress delivery, if any — lets the rider app
         resume a job it wasn't handed the id for (e.g. relaunched from scratch)."""
         return await self._repository.get_active_for_rider(rider_id, with_events=True)
+
+    async def earnings_for_rider(
+        self, rider_id: uuid.UUID, *, limit: int, offset: int
+    ) -> RiderEarnings:
+        """The rider's earnings summary + their completed deliveries (paginated)."""
+        total, completed = await self._repository.rider_earnings_totals(rider_id)
+        average, rating_count = await self._repository.rider_rating_summary(rider_id)
+        deliveries = await self._repository.list_completed_for_rider(
+            rider_id, limit=limit, offset=offset
+        )
+        return RiderEarnings(
+            total_earned=total,
+            deliveries_completed=completed,
+            average_rating=average,
+            rating_count=rating_count,
+            deliveries=deliveries,
+        )
 
     async def rate(
         self,

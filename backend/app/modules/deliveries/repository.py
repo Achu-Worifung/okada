@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
@@ -77,3 +77,50 @@ class DeliveryRepository(BaseRepository[Delivery]):
         self.session.add(rating)
         await self.session.flush()
         return rating
+
+    # ----- rider earnings / history -----------------------------------------
+
+    async def list_completed_for_rider(
+        self, rider_id: uuid.UUID, *, limit: int, offset: int
+    ) -> list[Delivery]:
+        result = await self.session.execute(
+            select(Delivery)
+            .where(
+                Delivery.rider_id == rider_id,
+                Delivery.status == DeliveryStatus.DELIVERED,
+            )
+            .options(selectinload(Delivery.events))
+            .order_by(Delivery.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def rider_earnings_totals(self, rider_id: uuid.UUID) -> tuple[float, int]:
+        """(total fare earned, deliveries completed) across the rider's delivered jobs."""
+        row = (
+            await self.session.execute(
+                select(
+                    func.coalesce(func.sum(Delivery.total_fare), 0.0),
+                    func.count(),
+                ).where(
+                    Delivery.rider_id == rider_id,
+                    Delivery.status == DeliveryStatus.DELIVERED,
+                )
+            )
+        ).one()
+        return float(row[0]), int(row[1])
+
+    async def rider_rating_summary(
+        self, rider_id: uuid.UUID
+    ) -> tuple[float | None, int]:
+        """(average stars, number of ratings) received by the rider."""
+        row = (
+            await self.session.execute(
+                select(func.avg(DeliveryRating.stars), func.count()).where(
+                    DeliveryRating.rider_id == rider_id
+                )
+            )
+        ).one()
+        avg = round(float(row[0]), 2) if row[0] is not None else None
+        return avg, int(row[1])

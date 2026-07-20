@@ -94,13 +94,20 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _PillButton(
-                  icon: Icons.arrow_back,
-                  label: 'Sender mode',
-                  onTap: () => context.go('/home'),
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _PillButton(
+                    icon: Icons.arrow_back,
+                    label: 'Sender mode',
+                    onTap: () => context.go('/home'),
+                  ),
+                  _PillButton(
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: 'Earnings',
+                    onTap: () => context.push('/rider/earnings'),
+                  ),
+                ],
               ),
             ),
           ),

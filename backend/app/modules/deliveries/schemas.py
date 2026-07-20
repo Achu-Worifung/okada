@@ -99,3 +99,15 @@ class DeliveryRead(BaseModel):
 
     created_at: datetime
     events: list[DeliveryEventRead] = []
+
+
+class RiderEarningsRead(BaseModel):
+    """A rider's completed-work summary + the delivered jobs behind it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    total_earned: float
+    deliveries_completed: int
+    average_rating: float | None
+    rating_count: int
+    deliveries: list[DeliveryRead]

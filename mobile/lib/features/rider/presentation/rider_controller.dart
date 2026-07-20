@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../../core/providers/providers.dart';
 import '../../booking/domain/entities.dart';
 import '../data/rider_api.dart';
+import '../domain/rider_earnings.dart';
 import '../domain/rider_offer.dart';
 
 final riderApiProvider = Provider<RiderApi>((ref) => RiderApi(ref.read(dioProvider)));
@@ -17,6 +18,11 @@ final riderApiProvider = Provider<RiderApi>((ref) => RiderApi(ref.read(dioProvid
 final riderDeliveryProvider =
     FutureProvider.autoDispose.family<Delivery, String>((ref, id) {
   return ref.read(riderApiProvider).getDelivery(id);
+});
+
+/// The rider's earnings summary + completed-job history.
+final riderEarningsProvider = FutureProvider.autoDispose<RiderEarnings>((ref) {
+  return ref.read(riderApiProvider).getEarnings();
 });
 
 /// Rider availability: online flag, last known position, and toggle state.

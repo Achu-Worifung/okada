@@ -6,9 +6,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.deps import PaginationDep
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.deliveries.schemas import (
+    DeliveryRead,
+    DeliveryStatusUpdate,
+    RiderEarningsRead,
+)
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
@@ -125,6 +130,19 @@ async def decline_offer(
 ) -> None:
     """The offered rider declines — dispatch immediately tries the next candidate."""
     await dispatch.decline(delivery_id, user_id)
+
+
+@router.get("/earnings", response_model=RiderEarningsRead)
+async def read_earnings(
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    pagination: PaginationDep,
+) -> RiderEarningsRead:
+    """The rider's earnings summary + completed-delivery history (paginated)."""
+    earnings = await service.earnings_for_rider(
+        user_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return RiderEarningsRead.model_validate(earnings)
 
 
 @router.get("/active", response_model=DeliveryRead | None)

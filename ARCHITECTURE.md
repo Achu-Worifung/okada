@@ -197,8 +197,10 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] Rider-authorized status transitions; demo `POST /deliveries/{id}/status` gated to debug.
 - [x] Rider-scoped re-hydration: `GET /riders/deliveries/{id}` + `GET /riders/active` (cold-restart resume).
 - [x] Offer replay on `/ws/rider` (re)connect — the outstanding offer is stashed per rider and resent.
-- [x] Migrations `0002` (expired), `0003` (device_tokens).
-- [x] **43 tests green** (dispatch, notifications, tracking, deliveries) on `fakeredis` + SQLite.
+- [x] Persisted ratings (`POST /deliveries/{id}/rating`) + rider earnings/history (`GET /riders/earnings`).
+- [x] Paystack settlement webhook (`POST /webhooks/paystack`, HMAC-verified) reconciles payment status.
+- [x] Migrations `0002` (expired), `0003` (device_tokens), `0004` (delivery_ratings).
+- [x] **52 tests green** (dispatch, notifications, tracking, deliveries, payments, ratings).
 
 **Mobile**
 - [x] Nearby okada dots on the home map (6s polling, animated).
@@ -209,6 +211,8 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] `EXPIRED` handled app-wide ("No rider found" on tracking + activity).
 - [x] Rider active-job re-hydration on relaunch (`RiderJobLoader` fetches by id); sender-cancel
       pops the rider's job screen (watches the delivery's tracking channel).
+- [x] Rider **Earnings** screen (total earned, jobs completed, average rating + completed-job history).
+- [x] Cash removed — every booking is prepaid via Mobile Money; delivered screen rating persists.
 - [x] `flutter analyze` clean.
 
 ---
@@ -222,13 +226,10 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [ ] No Flutter widget/integration tests yet; backend has no load test of dispatch under contention.
 
 **Functional gaps**
-- [ ] **Rider earnings & history**, and **persisted ratings** (the star rating is captured locally only).
 - [ ] **Nearby privacy:** positions are returned exact; consider jitter/snapping before exposing riders.
 - [ ] **Scheduled deliveries:** enqueued with an ETA but not surfaced/managed in the sender UI.
 
 **Platform / hardening**
-- [ ] **Payments reconciliation:** no Paystack webhook — card/MoMo status is only what `charge()`
-      returns at create; async confirmation isn't handled.
 - [ ] **Rate limiting / abuse controls**, request/trace metrics, and structured error alerting.
 - [ ] **ETA quality:** currently distance ÷ a fixed average speed; no traffic/routing ETA.
 - [ ] **Multi-region / scale:** single Redis; fine for one region — revisit if sharding riders by city.

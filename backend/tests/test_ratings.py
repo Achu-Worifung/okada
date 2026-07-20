@@ -87,6 +87,40 @@ async def test_rate_delivered_delivery_persists_and_upserts(
     assert again.json()["stars"] == 4
 
 
+async def test_rider_earnings_reflects_completed_and_rated_jobs(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    did = await _delivered_job(client, auth_headers, fake_redis, sessionmaker)
+    await client.post(
+        f"/api/v1/deliveries/{did}/rating", json={"stars": 5}, headers=auth_headers
+    )
+
+    res = await client.get("/api/v1/riders/earnings", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["deliveries_completed"] == 1
+    assert body["total_earned"] > 0
+    assert body["average_rating"] == 5.0
+    assert body["rating_count"] == 1
+    assert len(body["deliveries"]) == 1
+    assert body["deliveries"][0]["id"] == str(did)
+
+
+async def test_rider_earnings_empty_for_new_rider(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    res = await client.get("/api/v1/riders/earnings", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["deliveries_completed"] == 0
+    assert body["total_earned"] == 0
+    assert body["average_rating"] is None
+    assert body["deliveries"] == []
+
+
 async def test_cannot_rate_before_delivered(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
