@@ -43,3 +43,14 @@ class GeoProvider(Protocol):
         straight line if no route can be computed.
         """
         ...
+
+    async def travel_time_minutes(
+        self, origin: GeoPoint, destination: GeoPoint
+    ) -> float:
+        """Estimated driving time in minutes — **traffic-aware** where the
+        provider supports it (Google reads live ``duration_in_traffic``; OSRM
+        returns routed free-flow time). Implementations fall back to a
+        distance ÷ average-speed estimate when routing is unavailable, so a
+        caller always gets a usable number.
+        """
+        ...

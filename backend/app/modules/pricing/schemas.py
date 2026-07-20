@@ -28,3 +28,10 @@ class QuoteByCoordsRequest(BaseModel):
     pickup_lng: float = Field(ge=-180, le=180)
     dropoff_lat: float = Field(ge=-90, le=90)
     dropoff_lng: float = Field(ge=-180, le=180)
+
+
+class EtaResponse(BaseModel):
+    """A traffic-aware trip estimate: minutes to drive, and the road distance."""
+
+    eta_min: int
+    distance_km: float
