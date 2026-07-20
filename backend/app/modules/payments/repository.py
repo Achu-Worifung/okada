@@ -17,3 +17,11 @@ class PaymentRepository(BaseRepository[Payment]):
             select(Payment).where(Payment.delivery_id == delivery_id)
         )
         return list(result.scalars().all())
+
+    async def list_by_reference(self, reference: str) -> list[Payment]:
+        """Payments carrying a given provider reference (the Paystack tx ref) —
+        the lookup the settlement webhook reconciles against."""
+        result = await self.session.execute(
+            select(Payment).where(Payment.provider_ref == reference)
+        )
+        return list(result.scalars().all())
