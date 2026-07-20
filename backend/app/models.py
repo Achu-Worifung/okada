@@ -7,7 +7,7 @@ Importing this module ensures every ORM class is registered on
 from __future__ import annotations
 
 from app.core.database import Base
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.notifications.models import DeviceToken
 from app.modules.payments.models import Payment
 from app.modules.places.models import SavedPlace
@@ -20,6 +20,7 @@ __all__ = [
     "SavedPlace",
     "Delivery",
     "DeliveryEvent",
+    "DeliveryStop",
     "Rider",
     "Payment",
     "DeviceToken",

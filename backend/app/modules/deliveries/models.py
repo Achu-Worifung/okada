@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, str_enum
@@ -14,6 +14,7 @@ from app.modules.enums import (
     PackageSize,
     PaymentMethod,
     PaymentStatus,
+    StopStatus,
 )
 
 
@@ -79,6 +80,15 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         order_by="DeliveryEvent.created_at",
     )
 
+    # Earlier drop-offs (waypoints) for a multi-stop delivery, in visiting order.
+    # Empty for an ordinary single-drop delivery, whose only drop is the
+    # dropoff_* fields above (kept as the final destination).
+    stops: Mapped[list[DeliveryStop]] = relationship(
+        back_populates="delivery",
+        cascade="all, delete-orphan",
+        order_by="DeliveryStop.sequence",
+    )
+
 
 class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
     """An append-only status/location entry powering live tracking and audit."""
@@ -99,3 +109,38 @@ class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
     )
 
     delivery: Mapped[Delivery] = relationship(back_populates="events")
+
+
+class DeliveryStop(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One earlier drop-off in a multi-stop delivery — its own recipient,
+    package and location. Visited in ``sequence`` order before the delivery's
+    final destination (the parent's dropoff_* fields)."""
+
+    __tablename__ = "delivery_stops"
+
+    delivery_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("deliveries.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    dropoff_address: Mapped[str] = mapped_column(String(255), nullable=False)
+    dropoff_lat: Mapped[float] = mapped_column(Float, nullable=False)
+    dropoff_lng: Mapped[float] = mapped_column(Float, nullable=False)
+
+    recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    recipient_phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    package_size: Mapped[PackageSize] = mapped_column(
+        str_enum(PackageSize, "package_size"), nullable=False
+    )
+    package_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    status: Mapped[StopStatus] = mapped_column(
+        str_enum(StopStatus, "stop_status"),
+        default=StopStatus.PENDING,
+        nullable=False,
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    delivery: Mapped[Delivery] = relationship(back_populates="stops")

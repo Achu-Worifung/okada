@@ -7,9 +7,10 @@ lifecycle. It composes the pricing, geo, payment and tracking collaborators
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
@@ -21,6 +22,7 @@ from app.modules.enums import (
     DELIVERY_TRANSITIONS,
     DeliveryStatus,
     PaymentStatus,
+    StopStatus,
 )
 from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.payments.service import PaymentService
@@ -57,11 +59,17 @@ class DeliveryService:
         self._notifier = notifier or NullNotifier()
 
     async def create(self, sender: User, payload: DeliveryCreate) -> Delivery:
-        """Price the route, persist the delivery and initiate payment."""
-        distance = await self._geo.distance_km(
-            GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address),
-            GeoPoint(payload.dropoff_lat, payload.dropoff_lng, payload.dropoff_address),
-        )
+        """Price the route, persist the delivery (+ any stops) and initiate payment."""
+        # Full visiting order: pickup → each waypoint → the final destination.
+        # For a single-drop delivery there are no waypoints, so this reduces to
+        # the original pickup → dropoff leg.
+        pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
+        final = GeoPoint(payload.dropoff_lat, payload.dropoff_lng, payload.dropoff_address)
+        waypoints = [
+            GeoPoint(s.dropoff_lat, s.dropoff_lng, s.dropoff_address)
+            for s in payload.additional_stops
+        ]
+        distance = await self._route_distance_km([pickup, *waypoints, final])
         fare = self._pricing.quote(distance)
 
         delivery = Delivery(
@@ -87,6 +95,22 @@ class DeliveryService:
             payment_status=PaymentStatus.PENDING,
         )
         await self._repository.add(delivery)
+
+        for index, stop in enumerate(payload.additional_stops):
+            await self._repository.add_stop(
+                DeliveryStop(
+                    delivery_id=delivery.id,
+                    sequence=index,
+                    dropoff_address=stop.dropoff_address,
+                    dropoff_lat=stop.dropoff_lat,
+                    dropoff_lng=stop.dropoff_lng,
+                    recipient_name=stop.recipient_name,
+                    recipient_phone=stop.recipient_phone,
+                    package_size=stop.package_size,
+                    package_description=stop.package_description,
+                    status=StopStatus.PENDING,
+                )
+            )
 
         payment = await self._payments.charge(
             delivery_id=delivery.id,
@@ -203,7 +227,49 @@ class DeliveryService:
             raise ForbiddenError("You are not the rider for this delivery.")
         return await self._transition(delivery, payload)
 
+    async def complete_stop(
+        self, delivery_id: uuid.UUID, rider_id: uuid.UUID, stop_id: uuid.UUID
+    ) -> Delivery:
+        """Mark one waypoint drop-off delivered (the assigned rider, mid-route)."""
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.rider_id != rider_id:
+            raise ForbiddenError("You are not the rider for this delivery.")
+        if delivery.status not in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):
+            raise ConflictError("The delivery isn't out for delivery yet.")
+
+        stop = next((s for s in delivery.stops if s.id == stop_id), None)
+        if stop is None:
+            raise NotFoundError("Stop not found.")
+        if stop.status is StopStatus.DELIVERED:
+            return delivery  # idempotent
+
+        stop.status = StopStatus.DELIVERED
+        stop.delivered_at = datetime.now(UTC)
+        await self._repository.session.flush()
+
+        remaining = sum(1 for s in delivery.stops if s.status is StopStatus.PENDING)
+        await self._broadcaster.publish(
+            delivery.id,
+            {
+                "type": "stop_delivered",
+                "delivery_id": str(delivery.id),
+                "stop_id": str(stop.id),
+                "sequence": stop.sequence,
+                "stops_remaining": remaining,
+            },
+        )
+        return await self._reload(delivery.id)
+
     # ----- internal helpers -------------------------------------------------
+
+    async def _route_distance_km(self, points: list[GeoPoint]) -> float:
+        """Total road distance along an ordered list of points (sum of legs)."""
+        total = 0.0
+        for a, b in zip(points, points[1:], strict=False):
+            total += await self._geo.distance_km(a, b)
+        return round(total, 2)
 
     async def _transition(self, delivery: Delivery, payload: DeliveryStatusUpdate) -> Delivery:
         allowed = DELIVERY_TRANSITIONS[delivery.status]
@@ -211,6 +277,13 @@ class DeliveryService:
             raise ConflictError(
                 f"Cannot move delivery from {delivery.status} to {payload.status}.",
                 details={"from": delivery.status, "to": payload.status},
+            )
+        # The final destination can't be completed until every earlier stop is.
+        if payload.status is DeliveryStatus.DELIVERED and any(
+            s.status is StopStatus.PENDING for s in delivery.stops
+        ):
+            raise ConflictError(
+                "Deliver all earlier stops before completing this delivery."
             )
         delivery.status = payload.status
         if payload.status is DeliveryStatus.DELIVERED:

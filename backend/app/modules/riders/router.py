@@ -208,3 +208,18 @@ async def rider_earnings(
     """Lifetime completed-delivery count and total fare earned."""
     completed, total = await service.earnings_for_rider(user_id)
     return RiderEarningsRead(completed_deliveries=completed, total_earned=total)
+
+
+@router.post(
+    "/deliveries/{delivery_id}/stops/{stop_id}/delivered",
+    response_model=DeliveryRead,
+)
+async def complete_stop(
+    delivery_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> DeliveryRead:
+    """The assigned rider marks one waypoint drop-off delivered, mid-route."""
+    delivery = await service.complete_stop(delivery_id, user_id, stop_id)
+    return DeliveryRead.model_validate(delivery)

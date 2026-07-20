@@ -11,6 +11,7 @@ from app.modules.enums import (
     PackageSize,
     PaymentMethod,
     PaymentStatus,
+    StopStatus,
 )
 
 
@@ -22,6 +23,35 @@ class DeliveryEventRead(BaseModel):
     lng: float | None
     note: str | None
     created_at: datetime
+
+
+class DeliveryStopCreate(BaseModel):
+    """An earlier drop-off (waypoint) in a multi-stop delivery — visited before
+    the delivery's final destination, in the order supplied."""
+
+    dropoff_address: str = Field(max_length=255)
+    dropoff_lat: float
+    dropoff_lng: float
+    recipient_name: str = Field(max_length=120)
+    recipient_phone: str = Field(max_length=20)
+    package_size: PackageSize
+    package_description: str | None = None
+
+
+class DeliveryStopRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    sequence: int
+    dropoff_address: str
+    dropoff_lat: float
+    dropoff_lng: float
+    recipient_name: str
+    recipient_phone: str
+    package_size: PackageSize
+    package_description: str | None
+    status: StopStatus
+    delivered_at: datetime | None
 
 
 class DeliveryCreate(BaseModel):
@@ -44,6 +74,12 @@ class DeliveryCreate(BaseModel):
     scheduled_at: datetime | None = None
 
     payment_method: PaymentMethod
+
+    # Optional earlier drop-offs, visited in order before the final destination
+    # above. Empty = an ordinary single-drop delivery (unchanged behaviour).
+    additional_stops: list[DeliveryStopCreate] = Field(
+        default_factory=list, max_length=10
+    )
 
 
 class DeliveryStatusUpdate(BaseModel):
@@ -94,3 +130,6 @@ class DeliveryRead(BaseModel):
 
     created_at: datetime
     events: list[DeliveryEventRead] = []
+    # Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
+    # destination is the dropoff_*/recipient_* fields above.
+    stops: list[DeliveryStopRead] = []
