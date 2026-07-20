@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryRating
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryCreate, DeliveryStatusUpdate
 from app.modules.dispatch.dispatcher import Dispatcher, NullDispatcher
@@ -144,6 +144,37 @@ class DeliveryService:
         """The rider's current in-progress delivery, if any — lets the rider app
         resume a job it wasn't handed the id for (e.g. relaunched from scratch)."""
         return await self._repository.get_active_for_rider(rider_id, with_events=True)
+
+    async def rate(
+        self,
+        delivery_id: uuid.UUID,
+        sender_id: uuid.UUID,
+        *,
+        stars: int,
+        comment: str | None,
+    ) -> DeliveryRating:
+        """Record (or update) the sender's rating of the rider for a completed
+        delivery. One rating per delivery — re-rating overwrites it."""
+        delivery = await self.get_for_sender(delivery_id, sender_id)
+        if delivery.status is not DeliveryStatus.DELIVERED:
+            raise ConflictError("You can only rate a completed delivery.")
+        if delivery.rider_id is None:
+            raise ConflictError("This delivery had no rider to rate.")
+
+        existing = await self._repository.get_rating(delivery_id)
+        if existing is not None:
+            existing.stars = stars
+            existing.comment = comment
+            return existing
+        return await self._repository.add_rating(
+            DeliveryRating(
+                delivery_id=delivery_id,
+                rider_id=delivery.rider_id,
+                sender_id=sender_id,
+                stars=stars,
+                comment=comment,
+            )
+        )
 
     async def list_for_sender(
         self, sender_id: uuid.UUID, *, limit: int, offset: int

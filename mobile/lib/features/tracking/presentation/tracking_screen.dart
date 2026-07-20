@@ -310,7 +310,7 @@ class _StatusSheet extends StatelessWidget {
               _TripSummary(delivery: delivery),
               const SizedBox(height: 16),
               if (delivered) ...[
-                const _RiderRating(),
+                _RiderRating(deliveryId: delivery.id),
                 const SizedBox(height: 16),
               ],
               if (terminal)
@@ -575,17 +575,36 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
   }
 }
 
-/// A quick, tactile rider rating for the delivered state. Captured locally for
-/// now — wire to a rider-rating endpoint once the backend exposes one.
-class _RiderRating extends StatefulWidget {
-  const _RiderRating();
+/// A quick, tactile rider rating for the delivered state. Persists each tap to
+/// the backend (upsert — the last tap wins), optimistically so the stars fill
+/// instantly; a failed save surfaces a snackbar and rolls back.
+class _RiderRating extends ConsumerStatefulWidget {
+  const _RiderRating({required this.deliveryId});
+
+  final String deliveryId;
 
   @override
-  State<_RiderRating> createState() => _RiderRatingState();
+  ConsumerState<_RiderRating> createState() => _RiderRatingState();
 }
 
-class _RiderRatingState extends State<_RiderRating> {
+class _RiderRatingState extends ConsumerState<_RiderRating> {
   int _rating = 0;
+
+  Future<void> _submit(int stars) async {
+    final previous = _rating;
+    setState(() => _rating = stars);
+    try {
+      await ref
+          .read(deliveryRepositoryProvider)
+          .rateDelivery(widget.deliveryId, stars);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _rating = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(asApiException(error).message)),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -611,7 +630,7 @@ class _RiderRatingState extends State<_RiderRating> {
                 _Star(
                   filled: i <= _rating,
                   index: i,
-                  onTap: () => setState(() => _rating = i),
+                  onTap: () => _submit(i),
                 ),
             ],
           ),

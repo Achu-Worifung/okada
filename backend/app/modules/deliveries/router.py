@@ -16,6 +16,8 @@ from app.modules.deliveries.schemas import (
     DeliveryCreate,
     DeliveryRead,
     DeliveryStatusUpdate,
+    RatingCreate,
+    RatingRead,
 )
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
@@ -94,6 +96,20 @@ async def cancel_delivery(
 ) -> DeliveryRead:
     delivery = await service.cancel(delivery_id, user_id)
     return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/{delivery_id}/rating", response_model=RatingRead)
+async def rate_delivery(
+    delivery_id: uuid.UUID,
+    payload: RatingCreate,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> RatingRead:
+    """The sender rates the rider once the delivery is complete."""
+    rating = await service.rate(
+        delivery_id, user_id, stars=payload.stars, comment=payload.comment
+    )
+    return RatingRead.model_validate(rating)
 
 
 @router.post("/{delivery_id}/status", response_model=DeliveryRead)

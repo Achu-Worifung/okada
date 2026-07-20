@@ -46,6 +46,21 @@ class DeliveryCreate(BaseModel):
     payment_method: PaymentMethod
 
 
+class RatingCreate(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=500)
+
+
+class RatingRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    delivery_id: uuid.UUID
+    rider_id: uuid.UUID
+    stars: int
+    comment: str | None
+    created_at: datetime
+
+
 class DeliveryStatusUpdate(BaseModel):
     status: DeliveryStatus
     lat: float | None = None

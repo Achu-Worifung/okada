@@ -26,4 +26,7 @@ abstract interface class DeliveryRepository {
   /// Cancels a delivery. Only valid before the rider takes the package
   /// (server enforces the lifecycle; the UI only offers it early).
   Future<Delivery> cancelDelivery(String id);
+
+  /// Rates the rider for a completed delivery (1–5 stars, optional comment).
+  Future<void> rateDelivery(String id, int stars, {String? comment});
 }

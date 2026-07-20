@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryRating
 from app.modules.enums import DeliveryStatus
 
 # A rider is actively carrying out a delivery in these states.
@@ -66,3 +66,14 @@ class DeliveryRepository(BaseRepository[Delivery]):
         self.session.add(event)
         await self.session.flush()
         return event
+
+    async def get_rating(self, delivery_id: uuid.UUID) -> DeliveryRating | None:
+        result = await self.session.execute(
+            select(DeliveryRating).where(DeliveryRating.delivery_id == delivery_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def add_rating(self, rating: DeliveryRating) -> DeliveryRating:
+        self.session.add(rating)
+        await self.session.flush()
+        return rating

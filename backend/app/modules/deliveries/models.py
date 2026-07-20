@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, str_enum
@@ -95,3 +95,25 @@ class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
     )
 
     delivery: Mapped[Delivery] = relationship(back_populates="events")
+
+
+class DeliveryRating(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """The sender's rating of the rider for a completed delivery — one per
+    delivery, so re-rating updates in place. Powers the rider's average rating."""
+
+    __tablename__ = "delivery_ratings"
+
+    delivery_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("deliveries.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+        nullable=False,
+    )
+    rider_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    sender_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    stars: Mapped[int] = mapped_column(Integer, nullable=False)
+    comment: Mapped[str | None] = mapped_column(String(500), nullable=True)

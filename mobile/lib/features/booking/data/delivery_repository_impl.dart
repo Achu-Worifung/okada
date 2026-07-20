@@ -44,4 +44,8 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
 
   @override
   Future<Delivery> cancelDelivery(String id) => _deliveries.cancel(id);
+
+  @override
+  Future<void> rateDelivery(String id, int stars, {String? comment}) =>
+      _deliveries.rate(id, stars, comment: comment);
 }
