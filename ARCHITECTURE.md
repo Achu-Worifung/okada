@@ -195,8 +195,10 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] Live rider GPS pushed to the sender's tracking channel from the heartbeat.
 - [x] FCM push (offer → rider, every status change → sender); no-op when unconfigured.
 - [x] Rider-authorized status transitions; demo `POST /deliveries/{id}/status` gated to debug.
+- [x] Rider-scoped re-hydration: `GET /riders/deliveries/{id}` + `GET /riders/active` (cold-restart resume).
+- [x] Offer replay on `/ws/rider` (re)connect — the outstanding offer is stashed per rider and resent.
 - [x] Migrations `0002` (expired), `0003` (device_tokens).
-- [x] **38 tests green** (dispatch, notifications, tracking, deliveries) on `fakeredis` + SQLite.
+- [x] **43 tests green** (dispatch, notifications, tracking, deliveries) on `fakeredis` + SQLite.
 
 **Mobile**
 - [x] Nearby okada dots on the home map (6s polling, animated).
@@ -205,6 +207,8 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] **Rider UI**: go online/offline + GPS heartbeat, countdown offer sheet, active-job screen
       (confirm pickup → start delivery → complete).
 - [x] `EXPIRED` handled app-wide ("No rider found" on tracking + activity).
+- [x] Rider active-job re-hydration on relaunch (`RiderJobLoader` fetches by id); sender-cancel
+      pops the rider's job screen (watches the delivery's tracking channel).
 - [x] `flutter analyze` clean.
 
 ---
@@ -218,13 +222,6 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [ ] No Flutter widget/integration tests yet; backend has no load test of dispatch under contention.
 
 **Functional gaps**
-- [ ] **Rider job re-hydration:** the active-job screen receives the `Delivery` via router `extra`;
-      a cold restart mid-job can't refetch it (the sender-only `GET /deliveries/{id}` 403s a rider).
-      → add a rider-scoped `GET /riders/deliveries/{id}` (or `/riders/active`).
-- [ ] **Cancellation doesn't reach the assigned rider:** sender cancel notifies the sender and frees
-      the row, but the rider's job screen/WS isn't told. → push a cancel to the `rider:{id}` channel.
-- [ ] **Offer replay on reconnect:** a rider who connects to `/ws/rider` a moment late misses the
-      in-flight offer (recovered only by the next dispatch). → replay the active offer on connect.
 - [ ] **Rider earnings & history**, and **persisted ratings** (the star rating is captured locally only).
 - [ ] **Nearby privacy:** positions are returned exact; consider jitter/snapping before exposing riders.
 - [ ] **Scheduled deliveries:** enqueued with an ETA but not surfaced/managed in the sender UI.

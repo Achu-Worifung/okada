@@ -11,8 +11,9 @@ status (which stays PENDING throughout dispatch):
 """
 from __future__ import annotations
 
+import json
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis
@@ -20,6 +21,10 @@ if TYPE_CHECKING:
 
 def _offer_key(delivery_id: uuid.UUID) -> str:
     return f"offer:{delivery_id}"
+
+
+def _rider_offer_key(rider_id: uuid.UUID) -> str:
+    return f"rider_offer:{rider_id}"
 
 
 def _tried_key(delivery_id: uuid.UUID) -> str:
@@ -72,6 +77,25 @@ class OfferStore:
 
     async def clear_offer(self, delivery_id: uuid.UUID) -> None:
         await self._redis.delete(_offer_key(delivery_id))
+
+    # ----- per-rider outstanding offer (for replay on reconnect) ------------
+    #
+    # Keyed by rider (not delivery) and holding the full offer payload, so a
+    # rider whose ``/ws/rider`` connected a moment after dispatch can be handed
+    # the offer they'd otherwise have missed. TTL matches the offer window, and
+    # accept/decline/timeout clear it so a stale offer is never replayed.
+
+    async def store_rider_offer(
+        self, rider_id: uuid.UUID, event: dict[str, Any], *, ttl_s: int
+    ) -> None:
+        await self._redis.set(_rider_offer_key(rider_id), json.dumps(event), ex=ttl_s)
+
+    async def get_rider_offer(self, rider_id: uuid.UUID) -> dict[str, Any] | None:
+        value = await self._redis.get(_rider_offer_key(rider_id))
+        return json.loads(value) if value else None
+
+    async def clear_rider_offer(self, rider_id: uuid.UUID) -> None:
+        await self._redis.delete(_rider_offer_key(rider_id))
 
     async def add_tried(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> None:
         key = _tried_key(delivery_id)

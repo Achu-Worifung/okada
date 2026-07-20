@@ -130,6 +130,21 @@ class DeliveryService:
             raise ForbiddenError("You do not have access to this delivery.")
         return delivery
 
+    async def get_for_rider(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> Delivery:
+        """Fetch a delivery the given rider is assigned to (re-hydration after a
+        cold restart — the sender-only ``get_for_sender`` would 403 a rider)."""
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.rider_id != rider_id:
+            raise ForbiddenError("You are not the rider for this delivery.")
+        return delivery
+
+    async def active_for_rider(self, rider_id: uuid.UUID) -> Delivery | None:
+        """The rider's current in-progress delivery, if any — lets the rider app
+        resume a job it wasn't handed the id for (e.g. relaunched from scratch)."""
+        return await self._repository.get_active_for_rider(rider_id, with_events=True)
+
     async def list_for_sender(
         self, sender_id: uuid.UUID, *, limit: int, offset: int
     ) -> list[Delivery]:

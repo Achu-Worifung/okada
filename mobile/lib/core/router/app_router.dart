@@ -87,11 +87,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rider/job/:id',
         builder: (context, state) {
-          // The accepted Delivery is passed through so the rider screen doesn't
-          // need the sender-only GET /deliveries/{id}. Falls back to rider home
-          // if opened without it (e.g. a cold deep link).
+          // The accepted Delivery is passed through for the common in-session
+          // hand-off. When it's absent — a cold restart or a tapped push — the
+          // loader re-hydrates it from the id via the rider-scoped endpoint.
           final delivery = state.extra;
           if (delivery is Delivery) return RiderJobScreen(delivery: delivery);
+          final id = state.pathParameters['id'];
+          if (id != null) return RiderJobLoader(deliveryId: id);
           return const RiderHomeScreen();
         },
       ),

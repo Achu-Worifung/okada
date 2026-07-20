@@ -190,6 +190,56 @@ async def test_only_one_rider_can_win_an_offer(
             await svc.accept(did, offered)
 
 
+async def test_offer_is_stored_for_replay_and_cleared_on_resolve(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    first = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    await _put_rider_online(fake_redis, settings, PICKUP_LAT + 0.01, PICKUP_LNG)
+
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        # The offered rider's full offer payload is stashed for replay on reconnect.
+        stored = await offers.get_rider_offer(first)
+        assert stored is not None
+        assert stored["type"] == "offer"
+        assert stored["delivery_id"] == str(did)
+
+        # Declining clears it, so a reconnecting rider isn't re-offered a dead job.
+        await svc.decline(did, first)
+        assert await offers.get_rider_offer(first) is None
+        await session.commit()
+
+
+async def test_offer_replay_cleared_on_accept(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        assert await offers.get_rider_offer(rider) is not None
+        await svc.accept(did, rider)
+        await session.commit()
+
+    # Won → no dangling offer to replay to the now-busy rider.
+    assert await offers.get_rider_offer(rider) is None
+
+
 async def test_decline_moves_to_next_candidate(
     client: AsyncClient,
     auth_headers: dict[str, str],
@@ -320,6 +370,60 @@ async def test_assigned_rider_advances_delivery(
     )
     assert advanced.status_code == 200, advanced.text
     assert advanced.json()["status"] == "picked_up"
+
+
+async def test_rider_can_rehydrate_assigned_delivery(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])  # the authenticated user is the rider
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    # The rider-scoped GET returns the job (the sender-only GET would 403 here).
+    one = await client.get(f"/api/v1/riders/deliveries/{did}", headers=auth_headers)
+    assert one.status_code == 200, one.text
+    assert one.json()["id"] == str(did)
+    assert one.json()["rider_id"] == str(rider)
+
+    # And /active surfaces it without the app needing to know the id.
+    active = await client.get("/api/v1/riders/active", headers=auth_headers)
+    assert active.status_code == 200, active.text
+    assert active.json()["id"] == str(did)
+
+
+async def test_rider_cannot_rehydrate_unassigned_delivery(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    # rider_id is still null, so the caller is not the delivery's rider → 403.
+    forbidden = await client.get(
+        f"/api/v1/riders/deliveries/{created['id']}", headers=auth_headers
+    )
+    assert forbidden.status_code == 403
+
+
+async def test_rider_active_delivery_null_when_idle(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    # A rider with no in-progress job gets an empty (null) body, not a 404.
+    res = await client.get("/api/v1/riders/active", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert res.json() is None
 
 
 async def test_non_assigned_rider_cannot_advance(

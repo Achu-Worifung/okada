@@ -97,9 +97,35 @@ async def rider_stream(
 
     await websocket.accept()
     async with broadcaster.subscribe_channel(rider_channel(user_id)) as queue:
+        # Subscribe first, then replay any offer still outstanding for this rider
+        # so one that landed a moment before connect isn't lost (the subscribe
+        # ordering means a concurrently-published offer is never dropped either).
+        await _replay_pending_offer(websocket, user_id, settings)
         try:
             while True:
                 event = await queue.get()
                 await websocket.send_json(event)
         except WebSocketDisconnect:
             return
+
+
+async def _replay_pending_offer(
+    websocket: WebSocket, user_id: uuid.UUID, settings: Settings
+) -> None:
+    """Best-effort resend of the rider's outstanding offer on (re)connect.
+
+    Only meaningful when Redis backs the offer store; without it dispatch never
+    ran, so there's nothing to replay. Never raises into the socket loop.
+    """
+    from app.core.redis import get_redis, redis_enabled
+    from app.modules.dispatch.offer_store import OfferStore
+
+    if not redis_enabled():
+        return
+    try:
+        store = OfferStore(get_redis(), state_ttl_s=settings.dispatch_deadline_s + 60)
+        pending = await store.get_rider_offer(user_id)
+        if pending is not None:
+            await websocket.send_json(pending)
+    except Exception:  # noqa: BLE001 - replay must never break the connection
+        return

@@ -127,6 +127,25 @@ async def decline_offer(
     await dispatch.decline(delivery_id, user_id)
 
 
+@router.get("/active", response_model=DeliveryRead | None)
+async def read_active_delivery(
+    user_id: CurrentUserId, service: DeliveryServiceDep
+) -> DeliveryRead | None:
+    """The rider's current in-progress job, or null — for resuming after a cold
+    restart when the app doesn't have the delivery id."""
+    delivery = await service.active_for_rider(user_id)
+    return DeliveryRead.model_validate(delivery) if delivery is not None else None
+
+
+@router.get("/deliveries/{delivery_id}", response_model=DeliveryRead)
+async def read_rider_delivery(
+    delivery_id: uuid.UUID, user_id: CurrentUserId, service: DeliveryServiceDep
+) -> DeliveryRead:
+    """Re-hydrate a specific assigned job (the active-job screen, relaunched)."""
+    delivery = await service.get_for_rider(delivery_id, user_id)
+    return DeliveryRead.model_validate(delivery)
+
+
 @router.post("/deliveries/{delivery_id}/status", response_model=DeliveryRead)
 async def advance_delivery(
     delivery_id: uuid.UUID,

@@ -11,6 +11,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../tracking/presentation/tracking_controller.dart';
 import 'navigation_controller.dart';
 import 'rider_controller.dart';
 
@@ -29,6 +30,7 @@ class RiderJobScreen extends ConsumerStatefulWidget {
 class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   late Delivery _delivery = widget.delivery;
   bool _busy = false;
+  bool _handledCancel = false;
 
   /// Where the rider is navigating right now: the pickup while heading there,
   /// the dropoff once the package is aboard, and nowhere once delivered. This
@@ -93,6 +95,21 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   Widget build(BuildContext context) {
     final delivered = _delivery.status == DeliveryStatus.delivered;
     final copy = _copy;
+
+    // A sender can cancel while the rider is still en route. The cancellation is
+    // broadcast on the delivery's tracking channel, so watch it and bail out of
+    // the job (back to rider home) the moment it lands — the rider isn't left
+    // driving to a pickup that's been called off.
+    ref.listen(trackingStatusProvider(_delivery.id), (_, next) {
+      final status = next.maybeWhen(data: (s) => s.status, orElse: () => null);
+      if (status == DeliveryStatus.cancelled && !_handledCancel && mounted) {
+        _handledCancel = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The sender cancelled this delivery.')),
+        );
+        context.go('/rider');
+      }
+    });
 
     // Live navigation to the active target. It streams the rider's GPS and, on
     // a wrong turn, recomputes the route from where they now are — surfaced here
@@ -196,6 +213,77 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens the active-job screen from just a delivery id — the entry point when
+/// the app is relaunched mid-job (a push tap, or a cold start) and doesn't have
+/// the [Delivery] object in hand. Fetches it via the rider-scoped endpoint;
+/// falls back to rider home if the job can't be loaded (finished, reassigned).
+class RiderJobLoader extends ConsumerWidget {
+  const RiderJobLoader({super.key, required this.deliveryId});
+
+  final String deliveryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(riderDeliveryProvider(deliveryId)).when(
+          data: (delivery) => RiderJobScreen(delivery: delivery),
+          loading: () => const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(color: SomaColors.primary),
+            ),
+          ),
+          error: (_, __) => _RiderJobUnavailable(
+            onBack: () => context.go('/rider'),
+          ),
+        );
+  }
+}
+
+class _RiderJobUnavailable extends StatelessWidget {
+  const _RiderJobUnavailable({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.inbox_outlined,
+                  size: 40,
+                  color: SomaColors.textSecondary,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  "This job isn't available",
+                  style: SomaText.h3,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'It may have finished or been reassigned.',
+                  style: SomaText.caption,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: 200,
+                  child: PrimaryButton(label: 'Back to home', onPressed: onBack),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

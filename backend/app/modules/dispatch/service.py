@@ -95,8 +95,11 @@ class DispatchService:
         await self._offers.create_offer(
             delivery_id, rider.user_id, ttl_s=self._settings.dispatch_offer_timeout_s
         )
-        await self._broadcaster.publish_channel(
-            rider_channel(rider.user_id), self._offer_event(delivery, rider)
+        event = self._offer_event(delivery, rider)
+        await self._broadcaster.publish_channel(rider_channel(rider.user_id), event)
+        # Stash the offer so a rider who reconnects mid-window gets it replayed.
+        await self._offers.store_rider_offer(
+            rider.user_id, event, ttl_s=self._settings.dispatch_offer_timeout_s
         )
         await self._notifier.notify_offer(rider.user_id, delivery)  # push (offline reach)
         self._dispatcher.schedule_timeout(
@@ -108,6 +111,7 @@ class DispatchService:
         if await self._offers.get_offer(delivery_id) != rider_id:
             return  # already accepted, declined, or superseded
         await self._offers.clear_offer(delivery_id)
+        await self._offers.clear_rider_offer(rider_id)
         await self._offers.add_tried(delivery_id, rider_id)
         self._dispatcher.enqueue_dispatch(delivery_id)
 
@@ -122,6 +126,7 @@ class DispatchService:
             raise ConflictError("This offer is no longer available.")
         delivery = await self._deliveries.accept(delivery_id, rider_id)
         await self._offers.cleanup(delivery_id)
+        await self._offers.clear_rider_offer(rider_id)
         return delivery
 
     async def decline(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> None:
@@ -129,6 +134,7 @@ class DispatchService:
         if await self._offers.get_offer(delivery_id) != rider_id:
             raise ConflictError("No active offer for this rider.")
         await self._offers.clear_offer(delivery_id)
+        await self._offers.clear_rider_offer(rider_id)
         await self._offers.add_tried(delivery_id, rider_id)
         self._dispatcher.enqueue_dispatch(delivery_id)
 

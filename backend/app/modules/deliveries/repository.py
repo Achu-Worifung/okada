@@ -21,14 +21,24 @@ _ACTIVE_STATUSES = (
 class DeliveryRepository(BaseRepository[Delivery]):
     model = Delivery
 
-    async def get_active_for_rider(self, rider_id: uuid.UUID) -> Delivery | None:
-        """The rider's current in-progress delivery, if any (for live location)."""
-        result = await self.session.execute(
+    async def get_active_for_rider(
+        self, rider_id: uuid.UUID, *, with_events: bool = False
+    ) -> Delivery | None:
+        """The rider's current in-progress delivery, if any.
+
+        The live-location heartbeat only needs the row (default), so it stays a
+        single query; the re-hydration endpoint asks for ``with_events`` to
+        serialize a full :class:`DeliveryRead`.
+        """
+        query = (
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status.in_(_ACTIVE_STATUSES))
             .order_by(Delivery.created_at.desc())
             .limit(1)
         )
+        if with_events:
+            query = query.options(selectinload(Delivery.events))
+        result = await self.session.execute(query)
         return result.scalar_one_or_none()
 
     async def get_with_events(self, delivery_id: uuid.UUID) -> Delivery | None:

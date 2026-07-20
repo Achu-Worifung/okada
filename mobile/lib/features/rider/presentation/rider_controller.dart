@@ -6,10 +6,18 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../booking/domain/entities.dart';
 import '../data/rider_api.dart';
 import '../domain/rider_offer.dart';
 
 final riderApiProvider = Provider<RiderApi>((ref) => RiderApi(ref.read(dioProvider)));
+
+/// Re-hydrates an assigned job by id — used when the active-job screen is opened
+/// without the [Delivery] in hand (a cold restart mid-job).
+final riderDeliveryProvider =
+    FutureProvider.autoDispose.family<Delivery, String>((ref, id) {
+  return ref.read(riderApiProvider).getDelivery(id);
+});
 
 /// Rider availability: online flag, last known position, and toggle state.
 class RiderState {

@@ -21,6 +21,15 @@ class RiderApi {
     await _dio.post<void>('/riders/location', data: {'lat': lat, 'lng': lng});
   }
 
+  /// Re-hydrate an assigned job after a cold restart (the sender-only
+  /// `GET /deliveries/{id}` 403s a rider, so the rider side has its own route).
+  Future<Delivery> getDelivery(String deliveryId) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/riders/deliveries/$deliveryId',
+    );
+    return Delivery.fromJson(response.data!);
+  }
+
   /// Accept an offer — atomically wins the job and returns the assigned delivery.
   Future<Delivery> acceptOffer(String deliveryId) async {
     final response = await _dio.post<Map<String, dynamic>>(
