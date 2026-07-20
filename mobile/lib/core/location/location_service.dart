@@ -37,4 +37,32 @@ class LocationService {
         b.latitude,
         b.longitude,
       );
+
+  /// A continuous stream of the device's position for live navigation, emitting
+  /// a fresh [LatLng] each time it moves at least [distanceFilterMeters]. Like
+  /// [currentLocation] it stays silent — completing without emitting — rather
+  /// than throwing when location is unavailable, so callers degrade gracefully.
+  Stream<LatLng> positionStream({int distanceFilterMeters = 10}) async* {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+
+      yield* Geolocator.getPositionStream(
+        locationSettings: LocationSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: distanceFilterMeters,
+        ),
+      ).map((p) => LatLng(p.latitude, p.longitude));
+    } catch (_) {
+      return;
+    }
+  }
 }

@@ -19,6 +19,7 @@ class SomaMap extends ConsumerStatefulWidget {
     this.pickup,
     this.dropoff,
     this.center,
+    this.route,
     this.riderProgress,
     this.riderLocation,
     this.nearbyRiders = const {},
@@ -42,6 +43,13 @@ class SomaMap extends ConsumerStatefulWidget {
   /// leg to the pickup overrides it to green so the pickup keeps the same
   /// colour it has everywhere else.
   final double destinationHue;
+
+  /// An explicit route polyline to draw instead of the pickup→dropoff line the
+  /// map fetches itself. Live navigation supplies this: it's the road route from
+  /// the rider's *current* position to their target, recomputed on a wrong turn,
+  /// so the drawn line follows the recalculated path rather than the original
+  /// pickup→dropoff route. Null falls back to the internally fetched route.
+  final List<LatLng>? route;
 
   /// Ambient online riders to scatter on the map, keyed by a stable id so each
   /// marker glides to its next position instead of jumping. Empty hides them.
@@ -136,6 +144,14 @@ class _SomaMapState extends ConsumerState<SomaMap>
         oldWidget.dropoff != widget.dropoff) {
       final points = _points;
       if (points.length >= 2) _fitToPoints(points);
+    }
+    // Re-frame to the recalculated route when navigation hands us a new line
+    // (a wrong turn triggered a reroute). Identity is stable between GPS ticks —
+    // the list only changes on an actual reroute — so this won't fire per fix.
+    if (widget.route != null &&
+        !identical(oldWidget.route, widget.route) &&
+        widget.route!.length >= 2) {
+      _fitToPoints(widget.route!);
     }
     // Advance the rider marker to its new position when the status moves it.
     final target = widget.riderProgress;
@@ -249,8 +265,16 @@ class _SomaMapState extends ConsumerState<SomaMap>
     // GoogleMap build throws, so show the reason once instead of a crash loop.
     if (!mapsSdkReady) return const _MapUnavailable();
 
+    // An explicit navigation route wins over the internally fetched one. Cache
+    // it so onMapCreated can frame it, mirroring what _watchRoute does.
     // Watched here (during build), not inside the AnimatedBuilder tick.
-    final routePoints = _watchRoute();
+    final List<LatLng>? routePoints;
+    if (widget.route != null) {
+      routePoints = widget.route;
+      _routePoints = widget.route;
+    } else {
+      routePoints = _watchRoute();
+    }
 
     // The map itself is only rebuilt while a marker is in motion; in steady
     // state the AnimatedBuilder sits idle and no marker churn occurs.
