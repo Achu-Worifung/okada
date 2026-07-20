@@ -105,14 +105,9 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                   const SizedBox(height: 22),
                   Text('Payment', style: SomaText.labelBold),
                   const SizedBox(height: 12),
-                  for (final method in PaymentMethod.values)
-                    _PaymentOption(
-                      method: method,
-                      selected: draft.paymentMethod == method,
-                      onTap: () => ref
-                          .read(bookingControllerProvider.notifier)
-                          .setPaymentMethod(method),
-                    ),
+                  // Mobile Money (via Paystack) is the only method — the booking
+                  // is prepaid, so there's nothing for the rider to collect.
+                  const _PaymentOption(method: PaymentMethod.paystack),
                 ],
               ),
             ),
@@ -275,55 +270,42 @@ class _FareBreakdown extends StatelessWidget {
   }
 }
 
+/// The single payment method — Mobile Money via Paystack. Shown as a fixed,
+/// selected tile rather than a chooser now that cash is gone.
 class _PaymentOption extends StatelessWidget {
-  const _PaymentOption({
-    required this.method,
-    required this.selected,
-    required this.onTap,
-  });
+  const _PaymentOption({required this.method});
 
   final PaymentMethod method;
-  final bool selected;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final icon = method == PaymentMethod.cash
-        ? Icons.payments_outlined
-        : Icons.credit_card;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        color: SomaColors.primaryTint,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
-            borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-            border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
-              width: 1.5,
+        border: Border.all(color: SomaColors.primary, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: SomaColors.primary,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(method.label, style: SomaText.label),
+                const SizedBox(height: 2),
+                Text('Prepaid · secure checkout', style: SomaText.small),
+              ],
             ),
           ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
-                size: 22,
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(method.label, style: SomaText.label)),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: selected ? SomaColors.primary : SomaColors.textMuted,
-              ),
-            ],
-          ),
-        ),
+          const Icon(Icons.check_circle, color: SomaColors.primary),
+        ],
       ),
     );
   }

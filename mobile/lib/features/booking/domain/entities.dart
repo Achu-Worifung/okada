@@ -49,10 +49,12 @@ enum PackageSize {
 }
 
 enum PaymentMethod {
+  // `cash` is retained only to parse historical deliveries; it is no longer an
+  // offered payment option — every new booking is prepaid via Mobile Money.
   cash,
   paystack;
 
-  String get label => this == PaymentMethod.cash ? 'Cash' : 'Paystack';
+  String get label => this == PaymentMethod.cash ? 'Cash' : 'Mobile Money';
 }
 
 class Fare {

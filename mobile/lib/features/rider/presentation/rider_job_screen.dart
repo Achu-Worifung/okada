@@ -316,12 +316,8 @@ class _JobFacts extends StatelessWidget {
                   style: SomaText.label,
                 ),
               ),
-              Text(
-                delivery.paymentMethod == PaymentMethod.cash
-                    ? 'Cash on delivery'
-                    : 'Paid',
-                style: SomaText.small,
-              ),
+              // Prepaid via Mobile Money — the rider collects nothing on arrival.
+              Text('Prepaid', style: SomaText.small),
             ],
           ),
           const Divider(height: 20, color: SomaColors.border),

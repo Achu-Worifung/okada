@@ -351,6 +351,14 @@ class _StatusSheet extends StatelessWidget {
   }
 }
 
+/// Sender-facing payment state. Bookings are prepaid via Mobile Money, so this
+/// reflects settlement, not a cash-vs-card choice.
+String _paymentLabel(String paymentStatus) => switch (paymentStatus) {
+      'paid' => 'Paid',
+      'failed' => 'Payment failed',
+      _ => 'Payment pending',
+    };
+
 /// The trip at a glance: the pickup → drop-off route, who's receiving it, and
 /// the fare. The activity list stays lean, so this is where the full detail
 /// lives — one quiet grouped card rather than a scatter of separate rows.
@@ -399,12 +407,7 @@ class _TripSummary extends StatelessWidget {
                   style: SomaText.label,
                 ),
               ),
-              Text(
-                delivery.paymentMethod == PaymentMethod.cash
-                    ? 'Cash on delivery'
-                    : 'Paid',
-                style: SomaText.small,
-              ),
+              Text(_paymentLabel(delivery.paymentStatus), style: SomaText.small),
             ],
           ),
           const SizedBox(height: 12),
