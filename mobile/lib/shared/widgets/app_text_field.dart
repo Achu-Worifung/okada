@@ -9,28 +9,34 @@ class AppTextField extends StatelessWidget {
   const AppTextField({
     super.key,
     this.controller,
+    this.focusNode,
     this.hintText,
     this.keyboardType,
     this.prefix,
     this.maxLines = 1,
     this.onChanged,
+    this.onTap,
   });
 
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final String? hintText;
   final TextInputType? keyboardType;
   final Widget? prefix;
   final int maxLines;
   final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final singleLine = maxLines == 1;
     final field = TextField(
       controller: controller,
+      focusNode: focusNode,
       keyboardType: keyboardType,
       maxLines: maxLines,
       onChanged: onChanged,
+      onTap: onTap,
       style: SomaText.label,
       textAlignVertical: singleLine ? TextAlignVertical.center : null,
       decoration: InputDecoration(

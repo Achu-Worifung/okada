@@ -62,6 +62,16 @@ class BookingController extends Notifier<BookingDraft> {
     );
   }
 
+  /// Adds an extra drop-off to the order (a second recipient/location).
+  void addDrop(DropDraft drop) =>
+      state = state.copyWith(additionalDrops: [...state.additionalDrops, drop]);
+
+  /// Removes the additional drop-off at [index] (0-based over additionalDrops).
+  void removeDrop(int index) {
+    final next = [...state.additionalDrops]..removeAt(index);
+    state = state.copyWith(additionalDrops: next);
+  }
+
   void setSchedule(DateTime? scheduledAt) =>
       state = state.copyWith(scheduledAt: scheduledAt);
 
@@ -83,6 +93,9 @@ class BookingController extends Notifier<BookingDraft> {
 
   /// Submits the booking and returns the created delivery.
   Future<Delivery> submit() => _repo.createDelivery(state);
+
+  /// Submits a multi-drop order, which the backend may split across riders.
+  Future<Order> submitOrder() => _repo.createOrder(state);
 
   Future<List<PlaceSuggestion>> search(String query) => _repo.autocomplete(query);
 }

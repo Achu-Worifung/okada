@@ -9,10 +9,12 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/phone_screen.dart';
 import '../../features/auth/presentation/welcome_screen.dart';
+import '../../features/booking/presentation/add_drop_screen.dart';
 import '../../features/booking/presentation/confirm_pay_screen.dart';
 import '../../features/booking/presentation/package_screen.dart';
 import '../../features/booking/presentation/route_screen.dart';
 import '../../features/booking/presentation/schedule_screen.dart';
+import '../../features/booking/presentation/stops_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
@@ -79,6 +81,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/account/edit', builder: (_, __) => const EditProfileScreen()),
       GoRoute(path: '/book/route', builder: (_, __) => const RouteScreen()),
       GoRoute(path: '/book/package', builder: (_, __) => const PackageScreen()),
+      GoRoute(path: '/book/stops', builder: (_, __) => const StopsScreen()),
+      GoRoute(path: '/book/stops/add', builder: (_, __) => const AddDropScreen()),
       GoRoute(path: '/book/schedule', builder: (_, __) => const ScheduleScreen()),
       GoRoute(path: '/book/confirm', builder: (_, __) => const ConfirmPayScreen()),
       GoRoute(

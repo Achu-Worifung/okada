@@ -59,7 +59,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
           recipientPhone:
               '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
         );
-    context.push('/book/schedule');
+    context.push('/book/stops');
   }
 
   @override

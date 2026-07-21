@@ -14,6 +14,7 @@ class BookingDraft {
     this.recipientPhone,
     this.scheduledAt,
     this.paymentMethod = PaymentMethod.paystack,
+    this.additionalDrops = const [],
     this.fare,
   });
 
@@ -27,9 +28,21 @@ class BookingDraft {
   final String? recipientPhone;
   final DateTime? scheduledAt;
   final PaymentMethod paymentMethod;
+
+  /// Extra drop-offs beyond the primary one (dropoff/recipient above). Empty for
+  /// an ordinary single-drop booking.
+  final List<DropDraft> additionalDrops;
   final Fare? fare;
 
   bool get hasRoute => pickup != null && dropoff != null;
+
+  bool get isMultiDrop => additionalDrops.isNotEmpty;
+
+  /// All drop points (`[lat, lng]`), primary first — for the split estimate.
+  List<List<double>> get allDropPoints => [
+        if (dropoff != null) [dropoff!.lat, dropoff!.lng],
+        for (final d in additionalDrops) [d.place.lat, d.place.lng],
+      ];
 
   bool get hasPackageDetails =>
       (recipientName?.isNotEmpty ?? false) && (recipientPhone?.isNotEmpty ?? false);
@@ -45,6 +58,7 @@ class BookingDraft {
     String? recipientPhone,
     DateTime? scheduledAt,
     PaymentMethod? paymentMethod,
+    List<DropDraft>? additionalDrops,
     Fare? fare,
   }) {
     return BookingDraft(
@@ -58,6 +72,7 @@ class BookingDraft {
       recipientPhone: recipientPhone ?? this.recipientPhone,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      additionalDrops: additionalDrops ?? this.additionalDrops,
       fare: fare ?? this.fare,
     );
   }
@@ -76,5 +91,12 @@ class BookingDraft {
         'recipient_phone': recipientPhone,
         if (scheduledAt != null) 'scheduled_at': scheduledAt!.toUtc().toIso8601String(),
         'payment_method': paymentMethod.name,
+      };
+
+  /// Serialises into the `POST /deliveries/order` body — the single-drop payload
+  /// plus any additional drop-offs, which the backend may split across riders.
+  Map<String, dynamic> toOrderPayload() => {
+        ...toCreatePayload(),
+        'additional_stops': [for (final d in additionalDrops) d.toJson()],
       };
 }

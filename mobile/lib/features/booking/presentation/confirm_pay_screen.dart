@@ -38,10 +38,24 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
       _error = null;
     });
     try {
-      final delivery = await ref
-          .read(bookingControllerProvider.notifier)
-          .submit();
-      if (mounted) context.go('/track/${delivery.id}');
+      // The order endpoint handles both a single delivery and a multi-drop
+      // order that the backend may split across riders.
+      final order =
+          await ref.read(bookingControllerProvider.notifier).submitOrder();
+      if (!mounted) return;
+      if (order.split) {
+        // Divergent drops became several deliveries; each appears in Activity.
+        // Land on the first and tell the sender the order was split.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Your order was split across ${order.deliveries.length} riders — '
+              'track each in Activity.',
+            ),
+          ),
+        );
+      }
+      context.go('/track/${order.deliveries.first.id}');
     } catch (error) {
       // A payment/booking failure is high-stakes — surface it persistently with
       // a retry, not a snackbar the user can miss.
@@ -102,6 +116,15 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                       return _FareBreakdown(fare: snapshot.data!);
                     },
                   ),
+                  if (draft.isMultiDrop) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Shown for the first drop-off. With '
+                      '${draft.additionalDrops.length} more stop(s), the final '
+                      'total is confirmed when you book.',
+                      style: SomaText.caption,
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   Text('Payment', style: SomaText.labelBold),
                   const SizedBox(height: 12),
