@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 43_200  # 30 days
 
+    # Rate limiting (per client IP). Enforced only when Redis is configured;
+    # fail-open otherwise. Set a limit to 0 to disable that limiter.
+    otp_request_limit: int = 5
+    otp_request_window_s: int = 600  # 5 code requests / 10 min
+    otp_verify_limit: int = 10
+    otp_verify_window_s: int = 600  # 10 verify attempts / 10 min
+
     # Database — async driver
     database_url: str = "postgresql+asyncpg://soma:soma@localhost:5432/soma"
 
