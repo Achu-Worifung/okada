@@ -17,6 +17,7 @@ from app.modules.deliveries.schemas import (
     DeliveryRatingCreate,
     DeliveryRead,
     DeliveryStatusUpdate,
+    OrderRead,
 )
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
@@ -67,6 +68,25 @@ async def create_delivery(
     sender = await users.get(user_id)
     delivery = await service.create(sender, payload)
     return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/order", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
+async def create_order(
+    payload: DeliveryCreate,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    users: UserServiceDep,
+) -> OrderRead:
+    """Book a multi-drop order. Drops heading the same way ride with one rider;
+    drops that diverge in direction are split into separate deliveries, each
+    dispatched to its own rider, linked by a shared order id."""
+    sender = await users.get(user_id)
+    deliveries = await service.create_order(sender, payload)
+    return OrderRead(
+        order_group_id=deliveries[0].order_group_id,
+        split=len(deliveries) > 1,
+        deliveries=[DeliveryRead.model_validate(d) for d in deliveries],
+    )
 
 
 @router.get("", response_model=list[DeliveryRead])

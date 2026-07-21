@@ -11,6 +11,7 @@ from app.modules.enums import (
     PackageSize,
     PaymentMethod,
     PaymentStatus,
+    StopStatus,
 )
 
 
@@ -22,6 +23,35 @@ class DeliveryEventRead(BaseModel):
     lng: float | None
     note: str | None
     created_at: datetime
+
+
+class DeliveryStopCreate(BaseModel):
+    """An earlier drop-off (waypoint) in a multi-stop delivery — visited before
+    the delivery's final destination, in the order supplied."""
+
+    dropoff_address: str = Field(max_length=255)
+    dropoff_lat: float
+    dropoff_lng: float
+    recipient_name: str = Field(max_length=120)
+    recipient_phone: str = Field(max_length=20)
+    package_size: PackageSize
+    package_description: str | None = None
+
+
+class DeliveryStopRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    sequence: int
+    dropoff_address: str
+    dropoff_lat: float
+    dropoff_lng: float
+    recipient_name: str
+    recipient_phone: str
+    package_size: PackageSize
+    package_description: str | None
+    status: StopStatus
+    delivered_at: datetime | None
 
 
 class DeliveryCreate(BaseModel):
@@ -45,6 +75,12 @@ class DeliveryCreate(BaseModel):
 
     payment_method: PaymentMethod
 
+    # Optional earlier drop-offs, visited in order before the final destination
+    # above. Empty = an ordinary single-drop delivery (unchanged behaviour).
+    additional_stops: list[DeliveryStopCreate] = Field(
+        default_factory=list, max_length=10
+    )
+
 
 class DeliveryStatusUpdate(BaseModel):
     status: DeliveryStatus
@@ -66,6 +102,9 @@ class DeliveryRead(BaseModel):
     id: uuid.UUID
     sender_id: uuid.UUID
     rider_id: uuid.UUID | None
+    # Set when this delivery is one of several split from a single multi-drop
+    # booking (drops that diverged in direction); null otherwise.
+    order_group_id: uuid.UUID | None = None
 
     pickup_address: str
     pickup_lat: float
@@ -94,3 +133,15 @@ class DeliveryRead(BaseModel):
 
     created_at: datetime
     events: list[DeliveryEventRead] = []
+    # Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
+    # destination is the dropoff_*/recipient_* fields above.
+    stops: list[DeliveryStopRead] = []
+
+
+class OrderRead(BaseModel):
+    """The result of booking a multi-drop order: one delivery when the drops
+    share a direction, or several (one rider each) when they diverge."""
+
+    order_group_id: uuid.UUID | None
+    split: bool
+    deliveries: list[DeliveryRead]

@@ -47,6 +47,13 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
 }
 
 
+class StopStatus(StrEnum):
+    """State of a single drop-off within a multi-stop delivery."""
+
+    PENDING = "pending"
+    DELIVERED = "delivered"
+
+
 class PaymentMethod(StrEnum):
     CASH = "cash"
     PAYSTACK = "paystack"

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
-from app.modules.deliveries.models import Delivery, DeliveryEvent
+from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.enums import DeliveryStatus
 
 # A rider is actively carrying out a delivery in these states.
@@ -26,7 +26,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status.in_(_ACTIVE_STATUSES))
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
             .order_by(Delivery.created_at.desc())
             .limit(1)
         )
@@ -36,7 +36,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.id == delivery_id)
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
         )
         return result.scalar_one_or_none()
 
@@ -46,7 +46,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.sender_id == sender_id)
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
             .order_by(Delivery.created_at.desc())
             .limit(limit)
             .offset(offset)
@@ -60,7 +60,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status == DeliveryStatus.DELIVERED)
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
             .order_by(Delivery.created_at.desc())
             .limit(limit)
             .offset(offset)
@@ -85,3 +85,8 @@ class DeliveryRepository(BaseRepository[Delivery]):
         """Flush pending changes on an already-tracked delivery (e.g. a rating)."""
         await self.session.flush()
         return delivery
+
+    async def add_stop(self, stop: DeliveryStop) -> DeliveryStop:
+        self.session.add(stop)
+        await self.session.flush()
+        return stop
