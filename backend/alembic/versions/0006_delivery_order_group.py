@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0005_delivery_order_group"
-down_revision: str | None = "0004_delivery_stops"
+revision: str = "0006_delivery_order_group"
+down_revision: str | None = "0005_delivery_stops"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

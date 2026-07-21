@@ -26,7 +26,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status.in_(_ACTIVE_STATUSES))
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
             .order_by(Delivery.created_at.desc())
             .limit(1)
         )
@@ -60,7 +60,7 @@ class DeliveryRepository(BaseRepository[Delivery]):
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status == DeliveryStatus.DELIVERED)
-            .options(selectinload(Delivery.events))
+            .options(selectinload(Delivery.events), selectinload(Delivery.stops))
             .order_by(Delivery.created_at.desc())
             .limit(limit)
             .offset(offset)
