@@ -33,6 +33,10 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
       _deliveries.create(draft.toCreatePayload());
 
   @override
+  Future<Order> createOrder(BookingDraft draft) =>
+      _deliveries.createOrder(draft.toOrderPayload());
+
+  @override
   Future<Delivery> getDelivery(String id) => _deliveries.getById(id);
 
   @override

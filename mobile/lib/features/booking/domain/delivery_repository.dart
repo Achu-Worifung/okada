@@ -16,6 +16,10 @@ abstract interface class DeliveryRepository {
 
   Future<Delivery> createDelivery(BookingDraft draft);
 
+  /// Books a multi-drop order — one delivery when the drops share a direction,
+  /// several (one rider each) when they diverge.
+  Future<Order> createOrder(BookingDraft draft);
+
   Future<Delivery> getDelivery(String id);
 
   /// The sender's deliveries, newest first, for the Activity tab.

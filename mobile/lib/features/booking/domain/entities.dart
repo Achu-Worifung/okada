@@ -111,6 +111,65 @@ enum DeliveryStatus {
       };
 }
 
+/// A chosen extra drop-off while booking a multi-drop order: where it goes, who
+/// receives it, and what's in it. The primary drop stays on the [BookingDraft]'s
+/// dropoff/recipient/package fields; these are the additional ones.
+class DropDraft {
+  const DropDraft({
+    required this.place,
+    required this.recipientName,
+    required this.recipientPhone,
+    this.packageSize = PackageSize.small,
+    this.description,
+  });
+
+  final GeoPlace place;
+  final String recipientName;
+  final String recipientPhone;
+  final PackageSize packageSize;
+  final String? description;
+
+  Map<String, dynamic> toJson() => {
+        'dropoff_address': place.address,
+        'dropoff_lat': place.lat,
+        'dropoff_lng': place.lng,
+        'recipient_name': recipientName,
+        'recipient_phone': recipientPhone,
+        'package_size': packageSize.name,
+        if (description != null) 'package_description': description,
+      };
+}
+
+/// A single drop-off within a multi-stop delivery (read model).
+class DeliveryStop {
+  const DeliveryStop({
+    required this.sequence,
+    required this.dropoffAddress,
+    required this.dropoffLat,
+    required this.dropoffLng,
+    required this.recipientName,
+    required this.status,
+  });
+
+  final int sequence;
+  final String dropoffAddress;
+  final double dropoffLat;
+  final double dropoffLng;
+  final String recipientName;
+  final String status; // 'pending' | 'delivered'
+
+  bool get isDelivered => status == 'delivered';
+
+  factory DeliveryStop.fromJson(Map<String, dynamic> json) => DeliveryStop(
+        sequence: json['sequence'] as int,
+        dropoffAddress: json['dropoff_address'] as String,
+        dropoffLat: (json['dropoff_lat'] as num).toDouble(),
+        dropoffLng: (json['dropoff_lng'] as num).toDouble(),
+        recipientName: json['recipient_name'] as String,
+        status: json['status'] as String,
+      );
+}
+
 class DeliveryEvent {
   const DeliveryEvent({required this.status, this.note, this.createdAt});
 
@@ -145,8 +204,10 @@ class Delivery {
     this.scheduledAt,
     this.rating,
     this.ratingNote,
+    this.orderGroupId,
     this.createdAt,
     this.events = const [],
+    this.stops = const [],
   });
 
   final String id;
@@ -170,8 +231,19 @@ class Delivery {
   /// The sender's post-delivery star rating of the rider (1-5), if given.
   final int? rating;
   final String? ratingNote;
+
+  /// Set when this delivery is one of several split from a single multi-drop
+  /// booking (drops that diverged in direction); null for a standalone one.
+  final String? orderGroupId;
   final DateTime? createdAt;
   final List<DeliveryEvent> events;
+
+  /// Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
+  /// destination is the dropoff/recipient fields above.
+  final List<DeliveryStop> stops;
+
+  /// A delivery carrying more than one package (final destination + waypoints).
+  bool get isMultiDrop => stops.isNotEmpty;
 
   factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
         id: json['id'] as String,
@@ -193,11 +265,37 @@ class Delivery {
             : null,
         rating: (json['rating'] as num?)?.toInt(),
         ratingNote: json['rating_note'] as String?,
+        orderGroupId: json['order_group_id'] as String?,
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)
             : null,
         events: (json['events'] as List? ?? [])
             .map((e) => DeliveryEvent.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        stops: (json['stops'] as List? ?? [])
+            .map((e) => DeliveryStop.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// The result of booking a multi-drop order: one delivery when the drops share a
+/// direction, or several (one rider each) when they diverge.
+class Order {
+  const Order({
+    required this.orderGroupId,
+    required this.split,
+    required this.deliveries,
+  });
+
+  final String? orderGroupId;
+  final bool split;
+  final List<Delivery> deliveries;
+
+  factory Order.fromJson(Map<String, dynamic> json) => Order(
+        orderGroupId: json['order_group_id'] as String?,
+        split: json['split'] as bool,
+        deliveries: (json['deliveries'] as List? ?? [])
+            .map((e) => Delivery.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }

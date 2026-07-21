@@ -31,6 +31,14 @@ class DeliveriesApi {
     return Delivery.fromJson(response.data!);
   }
 
+  /// Books a (possibly multi-drop) order. The backend keeps drops heading the
+  /// same way on one rider and splits divergent ones across riders.
+  Future<Order> createOrder(Map<String, dynamic> payload) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/deliveries/order', data: payload);
+    return Order.fromJson(response.data!);
+  }
+
   Future<Delivery> getById(String id) async {
     final response = await _dio.get<Map<String, dynamic>>('/deliveries/$id');
     return Delivery.fromJson(response.data!);
