@@ -11,7 +11,11 @@ import uuid
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryCreate, DeliveryStatusUpdate
+from app.modules.deliveries.schemas import (
+    DeliveryCreate,
+    DeliveryRatingCreate,
+    DeliveryStatusUpdate,
+)
 from app.modules.dispatch.dispatcher import Dispatcher, NullDispatcher
 from app.modules.enums import (
     DELIVERY_TRANSITIONS,
@@ -21,7 +25,7 @@ from app.modules.enums import (
 from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
-from app.modules.tracking.broadcaster import DeliveryBroadcaster
+from app.modules.tracking.broadcaster import DeliveryBroadcaster, rider_channel
 from app.modules.users.models import User
 from app.providers.maps.base import GeoPoint, GeoProvider
 
@@ -135,11 +139,46 @@ class DeliveryService:
     ) -> list[Delivery]:
         return await self._repository.list_for_sender(sender_id, limit=limit, offset=offset)
 
+    async def get_active_for_rider(self, rider_id: uuid.UUID) -> Delivery | None:
+        """The rider's current in-progress job — lets a cold-restarted app re-hydrate."""
+        return await self._repository.get_active_for_rider(rider_id)
+
+    async def list_for_rider(
+        self, rider_id: uuid.UUID, *, limit: int, offset: int
+    ) -> list[Delivery]:
+        return await self._repository.list_for_rider(rider_id, limit=limit, offset=offset)
+
+    async def earnings_for_rider(self, rider_id: uuid.UUID) -> tuple[int, float]:
+        return await self._repository.earnings_for_rider(rider_id)
+
     async def cancel(self, delivery_id: uuid.UUID, sender_id: uuid.UUID) -> Delivery:
         delivery = await self.get_for_sender(delivery_id, sender_id)
-        return await self._transition(
-            delivery, DeliveryStatusUpdate(status=DeliveryStatus.CANCELLED, note="Cancelled by sender")
+        rider_id = delivery.rider_id
+        cancelled = await self._transition(
+            delivery,
+            DeliveryStatusUpdate(status=DeliveryStatus.CANCELLED, note="Cancelled by sender"),
         )
+        if rider_id is not None:
+            # The assigned rider isn't on the sender's tracking channel — tell them
+            # directly so their job screen doesn't keep waiting on a dead delivery.
+            await self._broadcaster.publish_channel(
+                rider_channel(rider_id),
+                {"type": "cancel", "delivery_id": str(delivery_id)},
+            )
+        return cancelled
+
+    async def rate(
+        self, delivery_id: uuid.UUID, sender_id: uuid.UUID, payload: DeliveryRatingCreate
+    ) -> Delivery:
+        delivery = await self.get_for_sender(delivery_id, sender_id)
+        if delivery.status is not DeliveryStatus.DELIVERED:
+            raise ConflictError("Can only rate a delivered order.")
+        if delivery.rating is not None:
+            raise ConflictError("This delivery has already been rated.")
+        delivery.rating = payload.rating
+        delivery.rating_note = payload.note
+        await self._repository.save(delivery)
+        return await self._reload(delivery_id)
 
     async def update_status(
         self, delivery_id: uuid.UUID, payload: DeliveryStatusUpdate

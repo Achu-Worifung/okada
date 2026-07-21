@@ -4,13 +4,18 @@ Uses Places Autocomplete, Place Details (geocoding) and the Distance Matrix API.
 """
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.core.exceptions import ProviderError
 from app.core.logging import get_logger
-from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion
+from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion, haversine_km
 
 logger = get_logger(__name__)
+
+# Distance Matrix caps origins/destinations at 25 each per request.
+_MAX_DESTINATIONS_PER_REQUEST = 25
 
 
 class GoogleGeoProvider(GeoProvider):
@@ -63,6 +68,43 @@ class GoogleGeoProvider(GeoProvider):
         except (KeyError, IndexError) as exc:
             raise ProviderError("Distance matrix returned no route.") from exc
         return round(meters / 1000, 2)
+
+    async def distance_km_many(
+        self, origin: GeoPoint, destinations: list[GeoPoint]
+    ) -> list[float]:
+        if not destinations:
+            return []
+        chunks = [
+            destinations[i : i + _MAX_DESTINATIONS_PER_REQUEST]
+            for i in range(0, len(destinations), _MAX_DESTINATIONS_PER_REQUEST)
+        ]
+        results = await asyncio.gather(*(self._distance_matrix_chunk(origin, c) for c in chunks))
+        return [d for chunk_result in results for d in chunk_result]
+
+    async def _distance_matrix_chunk(
+        self, origin: GeoPoint, destinations: list[GeoPoint]
+    ) -> list[float]:
+        try:
+            data = await self._get(
+                "https://maps.googleapis.com/maps/api/distancematrix/json",
+                {
+                    "origins": f"{origin.lat},{origin.lng}",
+                    "destinations": "|".join(f"{d.lat},{d.lng}" for d in destinations),
+                    "key": self._key,
+                },
+            )
+            elements = data["rows"][0]["elements"]
+        except (ProviderError, KeyError, IndexError):
+            logger.warning("distance_matrix_unavailable_falling_back_to_haversine")
+            return [round(haversine_km(origin, d), 2) for d in destinations]
+
+        results: list[float] = []
+        for element, dest in zip(elements, destinations, strict=True):
+            if element.get("status") == "OK":
+                results.append(round(element["distance"]["value"] / 1000, 2))
+            else:
+                results.append(round(haversine_km(origin, dest), 2))
+        return results
 
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         data = await self._get(

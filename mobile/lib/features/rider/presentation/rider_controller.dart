@@ -6,10 +6,27 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../booking/domain/entities.dart';
 import '../data/rider_api.dart';
 import '../domain/rider_offer.dart';
 
 final riderApiProvider = Provider<RiderApi>((ref) => RiderApi(ref.read(dioProvider)));
+
+/// The rider's current in-progress job, fetched once to re-hydrate
+/// `RiderJobLoader` when the job screen is opened without router `extra`
+/// (e.g. a cold restart). Null when nothing is in progress.
+final riderActiveDeliveryProvider = FutureProvider.autoDispose<Delivery?>((ref) {
+  return ref.read(riderApiProvider).getActiveJob();
+});
+
+/// The rider's completed job history and lifetime earnings.
+final riderHistoryProvider = FutureProvider.autoDispose<List<Delivery>>((ref) {
+  return ref.read(riderApiProvider).deliveryHistory();
+});
+
+final riderEarningsProvider = FutureProvider.autoDispose<RiderEarnings>((ref) {
+  return ref.read(riderApiProvider).earnings();
+});
 
 /// Rider availability: online flag, last known position, and toggle state.
 class RiderState {
@@ -99,9 +116,12 @@ class RiderController extends Notifier<RiderState> {
 final riderControllerProvider =
     NotifierProvider<RiderController, RiderState>(RiderController.new);
 
-/// Job offers streamed over `/ws/rider` while the rider is online. Reconnects
-/// with a short backoff; emits nothing while offline so it costs nothing then.
-final riderOfferStreamProvider = StreamProvider.autoDispose<RiderOffer>((ref) async* {
+/// Job offers and cancellation notices streamed over `/ws/rider` while the
+/// rider is online. Reconnects with a short backoff; emits nothing while
+/// offline so it costs nothing then. On (re)connect, an offer already
+/// outstanding for this rider is replayed by the server, so a brief drop
+/// doesn't cost the rider the offer.
+final riderStreamEventsProvider = StreamProvider.autoDispose<RiderStreamEvent>((ref) async* {
   final online = ref.watch(riderControllerProvider.select((s) => s.online));
   if (!online) return;
 
@@ -116,9 +136,8 @@ final riderOfferStreamProvider = StreamProvider.autoDispose<RiderOffer>((ref) as
       await channel.ready;
       await for (final message in channel.stream) {
         final map = jsonDecode(message as String) as Map<String, dynamic>;
-        if (map['type'] == 'offer') {
-          yield RiderOffer.fromJson(map);
-        }
+        final event = RiderStreamEvent.fromJson(map);
+        if (event != null) yield event;
       }
     } catch (_) {
       // Fall through to reconnect.

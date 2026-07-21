@@ -6,6 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.deps import GeoProviderDep, PaginationDep
+from app.core.exceptions import NotFoundError, ProviderError
+from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
@@ -14,17 +17,26 @@ from app.modules.riders.deps import (
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
+from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
+    RiderEarningsRead,
     RiderLocationUpdate,
     RiderOnlineUpdate,
     RiderRead,
 )
 from app.modules.riders.service import RiderService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.providers.maps.base import GeoPoint
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
+
+# Snap displayed positions to a ~100m grid — an ambient "riders near you" layer
+# doesn't need (and shouldn't expose) a rider's exact location.
+_POSITION_SNAP_DP = 3
 
 
 def get_rider_service(session: DbSession) -> RiderService:
@@ -88,21 +100,41 @@ async def update_location(
 async def nearby_riders(
     _user_id: CurrentUserId,
     locations: RiderLocationStoreDep,
+    geo: GeoProviderDep,
     lat: Annotated[float, Query(ge=-90, le=90)],
     lng: Annotated[float, Query(ge=-180, le=180)],
     radius_km: Annotated[float, Query(gt=0, le=50)] = 5.0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[NearbyRiderRead]:
+    """Nearby online riders, sorted by straight-line proximity (cheap, Redis GEO).
+
+    The distance/ETA shown to the caller is then refined to real road distance
+    with a single batched provider call (not one call per rider), so the list
+    stays fast on this poll-every-6s endpoint. Falls back to the straight-line
+    estimate if the routing provider is unavailable.
+    """
     riders = await locations.nearby(lat, lng, radius_km=radius_km, limit=limit)
+    if not riders:
+        return []
+
+    try:
+        road_km = await geo.distance_km_many(
+            GeoPoint(lat=lat, lng=lng, address=""),
+            [GeoPoint(lat=r.lat, lng=r.lng, address="") for r in riders],
+        )
+    except ProviderError:
+        logger.warning("nearby_riders_road_distance_unavailable")
+        road_km = [r.distance_km for r in riders]
+
     return [
         NearbyRiderRead(
             user_id=r.user_id,
-            lat=r.lat,
-            lng=r.lng,
-            distance_km=round(r.distance_km, 3),
-            eta_min=r.eta_min,
+            lat=round(r.lat, _POSITION_SNAP_DP),
+            lng=round(r.lng, _POSITION_SNAP_DP),
+            distance_km=round(d, 3),
+            eta_min=eta_minutes_from_km(d),
         )
-        for r in riders
+        for r, d in zip(riders, road_km, strict=True)
     ]
 
 
@@ -137,3 +169,42 @@ async def advance_delivery(
     """The assigned rider advances their job (picked_up → in_transit → delivered)."""
     delivery = await service.advance_by_rider(delivery_id, user_id, payload)
     return DeliveryRead.model_validate(delivery)
+
+
+@router.get("/deliveries/active", response_model=DeliveryRead)
+async def active_delivery(
+    user_id: CurrentUserId, service: DeliveryServiceDep
+) -> DeliveryRead:
+    """The calling rider's current in-progress job.
+
+    Lets the rider app re-hydrate the active-job screen after a cold restart,
+    where the delivery would otherwise only be available via router `extra`
+    from the accept action (and the sender-scoped `GET /deliveries/{id}` 403s
+    a rider).
+    """
+    delivery = await service.get_active_for_rider(user_id)
+    if delivery is None:
+        raise NotFoundError("No active delivery for this rider.")
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.get("/deliveries", response_model=list[DeliveryRead])
+async def rider_delivery_history(
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    pagination: PaginationDep,
+) -> list[DeliveryRead]:
+    """The rider's completed job history."""
+    deliveries = await service.list_for_rider(
+        user_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return [DeliveryRead.model_validate(d) for d in deliveries]
+
+
+@router.get("/earnings", response_model=RiderEarningsRead)
+async def rider_earnings(
+    user_id: CurrentUserId, service: DeliveryServiceDep
+) -> RiderEarningsRead:
+    """Lifetime completed-delivery count and total fare earned."""
+    completed, total = await service.earnings_for_rider(user_id)
+    return RiderEarningsRead(completed_deliveries=completed, total_earned=total)

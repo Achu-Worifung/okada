@@ -141,6 +141,10 @@ class Delivery {
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
+    this.riderId,
+    this.scheduledAt,
+    this.rating,
+    this.ratingNote,
     this.createdAt,
     this.events = const [],
   });
@@ -157,6 +161,15 @@ class Delivery {
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
+  final String? riderId;
+
+  /// When set and still in the future, this delivery hasn't been dispatched
+  /// yet — it's booked for later, not actively searching for a rider.
+  final DateTime? scheduledAt;
+
+  /// The sender's post-delivery star rating of the rider (1-5), if given.
+  final int? rating;
+  final String? ratingNote;
   final DateTime? createdAt;
   final List<DeliveryEvent> events;
 
@@ -174,6 +187,12 @@ class Delivery {
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,
         paymentStatus: json['payment_status'] as String,
+        riderId: json['rider_id'] as String?,
+        scheduledAt: json['scheduled_at'] != null
+            ? DateTime.tryParse(json['scheduled_at'] as String)
+            : null,
+        rating: (json['rating'] as num?)?.toInt(),
+        ratingNote: json['rating_note'] as String?,
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)
             : null,

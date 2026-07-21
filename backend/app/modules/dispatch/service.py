@@ -92,12 +92,11 @@ class DispatchService:
             return
 
         rider = candidates[0]
+        event = self._offer_event(delivery, rider)
         await self._offers.create_offer(
-            delivery_id, rider.user_id, ttl_s=self._settings.dispatch_offer_timeout_s
+            delivery_id, rider.user_id, ttl_s=self._settings.dispatch_offer_timeout_s, event=event
         )
-        await self._broadcaster.publish_channel(
-            rider_channel(rider.user_id), self._offer_event(delivery, rider)
-        )
+        await self._broadcaster.publish_channel(rider_channel(rider.user_id), event)
         await self._notifier.notify_offer(rider.user_id, delivery)  # push (offline reach)
         self._dispatcher.schedule_timeout(
             delivery_id, rider.user_id, countdown=self._settings.dispatch_offer_timeout_s
@@ -107,7 +106,7 @@ class DispatchService:
         """An offer window elapsed — if still outstanding, move to the next rider."""
         if await self._offers.get_offer(delivery_id) != rider_id:
             return  # already accepted, declined, or superseded
-        await self._offers.clear_offer(delivery_id)
+        await self._offers.clear_offer(delivery_id, rider_id)
         await self._offers.add_tried(delivery_id, rider_id)
         self._dispatcher.enqueue_dispatch(delivery_id)
 
@@ -121,6 +120,7 @@ class DispatchService:
         if not await self._offers.claim_offer(delivery_id, rider_id):
             raise ConflictError("This offer is no longer available.")
         delivery = await self._deliveries.accept(delivery_id, rider_id)
+        await self._offers.clear_rider_offer(rider_id)
         await self._offers.cleanup(delivery_id)
         return delivery
 
@@ -128,7 +128,7 @@ class DispatchService:
         """A rider declines — record it and immediately try the next candidate."""
         if await self._offers.get_offer(delivery_id) != rider_id:
             raise ConflictError("No active offer for this rider.")
-        await self._offers.clear_offer(delivery_id)
+        await self._offers.clear_offer(delivery_id, rider_id)
         await self._offers.add_tried(delivery_id, rider_id)
         self._dispatcher.enqueue_dispatch(delivery_id)
 

@@ -115,9 +115,25 @@ class _DeliveryCard extends StatelessWidget {
 
   final Delivery delivery;
 
+  /// A delivery still `pending` with a future `scheduledAt` hasn't been
+  /// dispatched yet — it's booked for later, not actively searching for a
+  /// rider right now, so it deserves its own status rather than reading as
+  /// an in-flight search.
+  bool get _isUpcomingSchedule =>
+      delivery.status == DeliveryStatus.pending &&
+      delivery.scheduledAt != null &&
+      delivery.scheduledAt!.isAfter(DateTime.now());
+
   @override
   Widget build(BuildContext context) {
-    final s = _statusDisplay(delivery.status);
+    final s = _isUpcomingSchedule
+        ? const _StatusDisplay(
+            'Scheduled',
+            SomaColors.primary,
+            SomaColors.primaryTint,
+            Icons.schedule,
+          )
+        : _statusDisplay(delivery.status);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -154,7 +170,9 @@ class _DeliveryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
+                      _isUpcomingSchedule
+                          ? 'To ${delivery.recipientName} · For ${_formatWhen(delivery.scheduledAt)}'
+                          : 'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: SomaText.caption,

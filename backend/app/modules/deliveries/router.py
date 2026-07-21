@@ -14,6 +14,7 @@ from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
+    DeliveryRatingCreate,
     DeliveryRead,
     DeliveryStatusUpdate,
 )
@@ -93,6 +94,18 @@ async def cancel_delivery(
     delivery_id: uuid.UUID, user_id: CurrentUserId, service: DeliveryServiceDep
 ) -> DeliveryRead:
     delivery = await service.cancel(delivery_id, user_id)
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/{delivery_id}/rating", response_model=DeliveryRead)
+async def rate_delivery(
+    delivery_id: uuid.UUID,
+    payload: DeliveryRatingCreate,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> DeliveryRead:
+    """The sender rates the rider once a delivery is complete (one rating each)."""
+    delivery = await service.rate(delivery_id, user_id, payload)
     return DeliveryRead.model_validate(delivery)
 
 

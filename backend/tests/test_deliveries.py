@@ -107,3 +107,66 @@ async def test_invalid_transition_rejected(
     )
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "conflict"
+
+
+async def _create_and_deliver(client: AsyncClient, headers: dict[str, str]) -> str:
+    delivery = await _create(client, headers)
+    did = delivery["id"]
+    for status in ("accepted", "picked_up", "in_transit", "delivered"):
+        response = await client.post(
+            f"/api/v1/deliveries/{did}/status", json={"status": status}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+    return did
+
+
+async def test_rate_delivery_after_delivered(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    did = await _create_and_deliver(client, auth_headers)
+    rated = await client.post(
+        f"/api/v1/deliveries/{did}/rating",
+        json={"rating": 5, "note": "Great service"},
+        headers=auth_headers,
+    )
+    assert rated.status_code == 200, rated.text
+    assert rated.json()["rating"] == 5
+    assert rated.json()["rating_note"] == "Great service"
+
+
+async def test_rate_delivery_before_delivered_rejected(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    delivery = await _create(client, auth_headers)
+    response = await client.post(
+        f"/api/v1/deliveries/{delivery['id']}/rating",
+        json={"rating": 4},
+        headers=auth_headers,
+    )
+    assert response.status_code == 409
+
+
+async def test_rate_delivery_twice_rejected(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    did = await _create_and_deliver(client, auth_headers)
+    first = await client.post(
+        f"/api/v1/deliveries/{did}/rating", json={"rating": 5}, headers=auth_headers
+    )
+    assert first.status_code == 200
+    second = await client.post(
+        f"/api/v1/deliveries/{did}/rating", json={"rating": 3}, headers=auth_headers
+    )
+    assert second.status_code == 409
+
+
+async def test_rate_delivery_out_of_range_rejected(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    delivery = await _create(client, auth_headers)
+    response = await client.post(
+        f"/api/v1/deliveries/{delivery['id']}/rating",
+        json={"rating": 6},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
@@ -22,10 +22,11 @@ class DeliveryRepository(BaseRepository[Delivery]):
     model = Delivery
 
     async def get_active_for_rider(self, rider_id: uuid.UUID) -> Delivery | None:
-        """The rider's current in-progress delivery, if any (for live location)."""
+        """The rider's current in-progress delivery, if any (live location + re-hydration)."""
         result = await self.session.execute(
             select(Delivery)
             .where(Delivery.rider_id == rider_id, Delivery.status.in_(_ACTIVE_STATUSES))
+            .options(selectinload(Delivery.events))
             .order_by(Delivery.created_at.desc())
             .limit(1)
         )
@@ -52,7 +53,35 @@ class DeliveryRepository(BaseRepository[Delivery]):
         )
         return list(result.scalars().all())
 
+    async def list_for_rider(
+        self, rider_id: uuid.UUID, *, limit: int, offset: int
+    ) -> list[Delivery]:
+        """Completed job history for a rider (earnings screen)."""
+        result = await self.session.execute(
+            select(Delivery)
+            .where(Delivery.rider_id == rider_id, Delivery.status == DeliveryStatus.DELIVERED)
+            .options(selectinload(Delivery.events))
+            .order_by(Delivery.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def earnings_for_rider(self, rider_id: uuid.UUID) -> tuple[int, float]:
+        """(completed delivery count, total fare earned) for a rider."""
+        result = await self.session.execute(
+            select(func.count(Delivery.id), func.coalesce(func.sum(Delivery.total_fare), 0.0))
+            .where(Delivery.rider_id == rider_id, Delivery.status == DeliveryStatus.DELIVERED)
+        )
+        count, total = result.one()
+        return int(count), float(total)
+
     async def add_event(self, event: DeliveryEvent) -> DeliveryEvent:
         self.session.add(event)
         await self.session.flush()
         return event
+
+    async def save(self, delivery: Delivery) -> Delivery:
+        """Flush pending changes on an already-tracked delivery (e.g. a rating)."""
+        await self.session.flush()
+        return delivery

@@ -16,7 +16,9 @@ import '../../features/booking/presentation/schedule_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
+import '../../features/rider/presentation/rider_earnings_screen.dart';
 import '../../features/rider/presentation/rider_home_screen.dart';
+import '../../features/rider/presentation/rider_job_loader.dart';
 import '../../features/rider/presentation/rider_job_screen.dart';
 import '../../features/tracking/presentation/tracking_screen.dart';
 import 'splash_screen.dart';
@@ -85,14 +87,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/rider', builder: (_, __) => const RiderHomeScreen()),
       GoRoute(
+        path: '/rider/earnings',
+        builder: (_, __) => const RiderEarningsScreen(),
+      ),
+      GoRoute(
         path: '/rider/job/:id',
         builder: (context, state) {
           // The accepted Delivery is passed through so the rider screen doesn't
-          // need the sender-only GET /deliveries/{id}. Falls back to rider home
-          // if opened without it (e.g. a cold deep link).
+          // need the sender-only GET /deliveries/{id}. Without it (a cold
+          // restart or deep link), re-hydrate via the rider-scoped active-job
+          // endpoint instead of losing the job.
           final delivery = state.extra;
           if (delivery is Delivery) return RiderJobScreen(delivery: delivery);
-          return const RiderHomeScreen();
+          return const RiderJobLoader();
         },
       ),
     ],
