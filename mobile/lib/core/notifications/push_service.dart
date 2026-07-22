@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
+import 'local_notifications.dart';
 import 'notifications_api.dart';
 
 /// Registers the device for push and keeps its FCM token synced with the backend.
@@ -15,6 +16,7 @@ class PushService {
 
   final NotificationsApi _api;
   bool _wired = false;
+  bool _handlersWired = false;
 
   /// Called once the user is authenticated. Requests permission (idempotent),
   /// registers the current token, and keeps it fresh on rotation.
@@ -36,6 +38,33 @@ class PushService {
       }
     } catch (_) {
       // No Firebase, no permission, or offline — carry on without push.
+    }
+  }
+
+  /// Wire message display and tap routing. Called once from the app shell.
+  ///
+  /// - Foreground messages are shown as local notifications (Android shows
+  ///   nothing for them by default).
+  /// - Tapping a notification — foreground, background, or cold start — hands
+  ///   the message's data payload to [onOpened] for navigation.
+  void wireMessageHandlers({
+    required void Function(Map<String, dynamic> data) onOpened,
+  }) {
+    if (_handlersWired) return;
+    _handlersWired = true;
+    try {
+      LocalNotifications.instance.onTap = onOpened;
+      FirebaseMessaging.onMessage.listen((message) {
+        LocalNotifications.instance.show(message);
+      });
+      FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        onOpened(message.data);
+      });
+      FirebaseMessaging.instance.getInitialMessage().then((message) {
+        if (message != null) onOpened(message.data);
+      }).catchError((_) {});
+    } catch (_) {
+      // No Firebase on this platform/build — notifications stay silent.
     }
   }
 

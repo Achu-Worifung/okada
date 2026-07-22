@@ -9,7 +9,9 @@ from __future__ import annotations
 from app.core.database import Base
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.notifications.models import DeviceToken
+from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
+from app.modules.payouts.models import Payout
 from app.modules.places.models import SavedPlace
 from app.modules.riders.models import Rider
 from app.modules.users.models import User
@@ -23,5 +25,7 @@ __all__ = [
     "DeliveryStop",
     "Rider",
     "Payment",
+    "SavedPaymentMethod",
+    "Payout",
     "DeviceToken",
 ]

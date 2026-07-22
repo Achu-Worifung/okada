@@ -188,6 +188,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   onTap: () => context.push('/account/edit'),
                 ),
                 PlaceTile(
+                  title: 'Payment methods',
+                  subtitle: 'Mobile Money accounts',
+                  icon: Icons.account_balance_wallet_outlined,
+                  onTap: () => context.push('/account/payment-methods'),
+                ),
+                PlaceTile(
                   title: 'Switch to ${isRider ? 'Sender' : 'Rider'} mode',
                   subtitle: 'Currently: $roleLabel',
                   icon: Icons.swap_horiz,

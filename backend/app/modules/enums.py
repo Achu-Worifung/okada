@@ -63,3 +63,19 @@ class PaymentStatus(StrEnum):
     PENDING = "pending"
     PAID = "paid"
     FAILED = "failed"
+
+
+class MomoProvider(StrEnum):
+    """Ghanaian Mobile Money networks a payment method can belong to."""
+
+    MTN = "mtn"
+    VODAFONE = "vodafone"
+    AIRTELTIGO = "airteltigo"
+
+
+class PayoutStatus(StrEnum):
+    """Lifecycle of a rider withdrawal."""
+
+    PENDING = "pending"
+    SUCCESS = "success"
+    FAILED = "failed"

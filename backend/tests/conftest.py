@@ -10,8 +10,13 @@ import os
 from collections.abc import AsyncIterator
 
 # Force the dev fakes regardless of the local .env (real env vars take
-# precedence over the dotenv file) so the suite always runs offline.
+# precedence over the dotenv file) so the suite always runs offline and the
+# tests see the documented defaults, whatever the developer's .env says.
 os.environ["PROVIDERS_LIVE"] = "false"
+os.environ["FCM_CREDENTIALS_FILE"] = ""
+os.environ["PAYSTACK_SECRET_KEY"] = ""
+os.environ["OTP_REQUEST_LIMIT"] = "5"
+os.environ["OTP_VERIFY_LIMIT"] = "10"
 
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -42,6 +47,24 @@ async def fake_redis() -> AsyncIterator[object]:
         yield redis
     finally:
         await redis.aclose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _isolate_core_redis(fake_redis: object) -> AsyncIterator[None]:
+    """Pin the process-wide Redis singleton to this test's fake.
+
+    Modules that call ``get_redis()`` directly (e.g. the broadcaster) would
+    otherwise lazily connect to a real local Redis and cache a client bound to
+    the first test's event loop — every later test then dies with
+    "Event loop is closed".
+    """
+    import app.core.redis as core_redis
+
+    core_redis._client = fake_redis  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        core_redis._client = None
 
 
 @pytest_asyncio.fixture

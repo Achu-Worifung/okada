@@ -52,9 +52,13 @@ async def test_otp_verify_rate_limited(client: AsyncClient, limiter_on) -> None:
 
 
 async def test_no_limit_without_redis_backend(client: AsyncClient) -> None:
-    # No override → limiter fails open → repeated requests all succeed.
-    for _ in range(8):
-        res = await client.post(
-            "/api/v1/auth/otp/request", json={"phone": TEST_PHONE}
-        )
-        assert res.status_code == 202
+    # No backend → limiter fails open → repeated requests all succeed.
+    app.dependency_overrides[get_rate_limit_redis] = lambda: None
+    try:
+        for _ in range(8):
+            res = await client.post(
+                "/api/v1/auth/otp/request", json={"phone": TEST_PHONE}
+            )
+            assert res.status_code == 202
+    finally:
+        app.dependency_overrides.pop(get_rate_limit_redis, None)

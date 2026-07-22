@@ -14,6 +14,7 @@ class BookingDraft {
     this.recipientPhone,
     this.scheduledAt,
     this.paymentMethod = PaymentMethod.paystack,
+    this.paymentMethodId,
     this.additionalDrops = const [],
     this.fare,
   });
@@ -28,6 +29,9 @@ class BookingDraft {
   final String? recipientPhone;
   final DateTime? scheduledAt;
   final PaymentMethod paymentMethod;
+
+  /// A saved Mobile Money account to debit directly; null = Paystack checkout.
+  final String? paymentMethodId;
 
   /// Extra drop-offs beyond the primary one (dropoff/recipient above). Empty for
   /// an ordinary single-drop booking.
@@ -58,6 +62,8 @@ class BookingDraft {
     String? recipientPhone,
     DateTime? scheduledAt,
     PaymentMethod? paymentMethod,
+    String? paymentMethodId,
+    bool clearPaymentMethodId = false,
     List<DropDraft>? additionalDrops,
     Fare? fare,
   }) {
@@ -72,6 +78,8 @@ class BookingDraft {
       recipientPhone: recipientPhone ?? this.recipientPhone,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentMethodId:
+          clearPaymentMethodId ? null : (paymentMethodId ?? this.paymentMethodId),
       additionalDrops: additionalDrops ?? this.additionalDrops,
       fare: fare ?? this.fare,
     );
@@ -91,6 +99,7 @@ class BookingDraft {
         'recipient_phone': recipientPhone,
         if (scheduledAt != null) 'scheduled_at': scheduledAt!.toUtc().toIso8601String(),
         'payment_method': paymentMethod.name,
+        if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
       };
 
   /// Serialises into the `POST /deliveries/order` body — the single-drop payload

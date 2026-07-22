@@ -28,9 +28,13 @@ _BOOKING = {
 class _RecordingSender:
     def __init__(self) -> None:
         self.calls: list[tuple[list[str], str, dict]] = []
+        self.channels: list[str | None] = []
 
-    async def send(self, tokens, *, title, body, data=None) -> None:
+    async def send(
+        self, tokens, *, title, body, data=None, android_channel_id=None
+    ) -> None:
         self.calls.append((tokens, title, data or {}))
+        self.channels.append(android_channel_id)
 
 
 async def test_register_is_idempotent_per_token(
@@ -89,3 +93,34 @@ async def test_notify_status_pushes_to_the_sender(
     assert tokens == ["tok-1"]
     assert data["status"] == "accepted"
     assert data["type"] == "status"
+    assert sender.channels[0] == "delivery_updates"
+
+
+async def test_notify_offer_uses_the_high_priority_channel(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    await client.post(
+        "/api/v1/devices/register",
+        json={"token": "tok-rider", "platform": "android"},
+        headers=auth_headers,
+    )
+    me = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
+    rider_id = uuid.UUID(me["id"])
+
+    async with sessionmaker() as session:
+        repo = DeviceTokenRepository(session)
+        sender = _RecordingSender()
+        service = NotificationService(repo, sender)
+        delivery = SimpleNamespace(
+            id=uuid.uuid4(), pickup_address="Osu, Accra", total_fare=25.0
+        )
+        await service.notify_offer(rider_id, delivery)
+
+    assert sender.calls
+    tokens, _, data = sender.calls[0]
+    assert tokens == ["tok-rider"]
+    assert data["type"] == "offer"
+    assert data["channel"] == "delivery_offers"
+    assert sender.channels[0] == "delivery_offers"

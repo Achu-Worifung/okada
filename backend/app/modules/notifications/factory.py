@@ -11,6 +11,8 @@ from app.modules.notifications.service import NotificationService
 
 
 def build_notifier(session: AsyncSession, settings: Settings) -> Notifier:
-    if not settings.fcm_credentials_file:
+    # Same gate as every other provider factory: PROVIDERS_LIVE=false keeps
+    # the suite (and dev without Firebase) fully offline.
+    if not (settings.providers_live and settings.fcm_credentials_file):
         return NullNotifier()
     return NotificationService(DeviceTokenRepository(session), get_firebase_sender())

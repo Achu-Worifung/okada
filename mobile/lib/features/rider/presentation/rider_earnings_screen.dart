@@ -9,16 +9,29 @@ import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../data/rider_api.dart';
 import 'rider_controller.dart';
+import 'withdraw_sheet.dart';
 
 /// The rider's lifetime earnings summary and completed-job history.
 class RiderEarningsScreen extends ConsumerWidget {
   const RiderEarningsScreen({super.key});
 
+  Future<void> _openWithdraw(
+    BuildContext context, WidgetRef ref, double available,
+  ) async {
+    final withdrawn = await showWithdrawSheet(context, available: available);
+    if (withdrawn == true) {
+      ref.invalidate(riderEarningsProvider);
+      ref.invalidate(riderPayoutsProvider);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final earnings = ref.watch(riderEarningsProvider);
     final history = ref.watch(riderHistoryProvider);
+    final payouts = ref.watch(riderPayoutsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -37,20 +50,37 @@ class RiderEarningsScreen extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(riderEarningsProvider);
             ref.invalidate(riderHistoryProvider);
+            ref.invalidate(riderPayoutsProvider);
             await ref.read(riderHistoryProvider.future);
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
             children: [
               earnings.when(
-                loading: () => const _SummaryCard(completed: null, totalEarned: null),
+                loading: () => const _SummaryCard(earnings: null),
                 error: (e, _) => _SummaryError(message: asApiException(e).message),
                 data: (value) => _SummaryCard(
-                  completed: value.completedDeliveries,
-                  totalEarned: value.totalEarned,
+                  earnings: value,
+                  onWithdraw: value.availableBalance > 0
+                      ? () => _openWithdraw(context, ref, value.availableBalance)
+                      : null,
                 ),
               ),
               const SizedBox(height: 22),
+              payouts.maybeWhen(
+                data: (list) => list.isEmpty
+                    ? const SizedBox.shrink()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Withdrawals', style: SomaText.labelBold),
+                          const SizedBox(height: 10),
+                          for (final p in list) _PayoutTile(payout: p),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+                orElse: () => const SizedBox.shrink(),
+              ),
               Text('Completed deliveries', style: SomaText.labelBold),
               const SizedBox(height: 10),
               history.when(
@@ -73,13 +103,15 @@ class RiderEarningsScreen extends ConsumerWidget {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.completed, required this.totalEarned});
+  const _SummaryCard({required this.earnings, this.onWithdraw});
 
-  final int? completed;
-  final double? totalEarned;
+  final RiderEarnings? earnings;
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
+    final value = earnings;
+    final faded = Colors.white.withValues(alpha: 0.85);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -90,23 +122,100 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Total earned',
-            style: SomaText.caption.copyWith(color: Colors.white.withValues(alpha: 0.85)),
-          ),
+          Text('Available balance', style: SomaText.caption.copyWith(color: faded)),
           const SizedBox(height: 6),
           Text(
-            totalEarned == null ? '—' : money(totalEarned!),
+            value == null ? '—' : money(value.availableBalance),
             style: SomaText.h1.copyWith(color: Colors.white),
           ),
           const SizedBox(height: 4),
           Text(
-            completed == null
+            value == null
                 ? 'Loading…'
-                : '$completed ${completed == 1 ? 'delivery' : 'deliveries'} completed',
-            style: SomaText.caption.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                : '${money(value.totalEarned)} earned · '
+                    '${money(value.totalWithdrawn)} withdrawn · '
+                    '${value.completedDeliveries} '
+                    '${value.completedDeliveries == 1 ? 'delivery' : 'deliveries'}',
+            style: SomaText.caption.copyWith(color: faded),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onWithdraw,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                disabledBackgroundColor: Colors.white.withValues(alpha: 0.4),
+                foregroundColor: SomaColors.primary,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                ),
+              ),
+              child: Text(
+                'Withdraw',
+                style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+              ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PayoutTile extends StatelessWidget {
+  const _PayoutTile({required this.payout});
+
+  final Payout payout;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, tint, label) = switch (payout.status) {
+      'success' => (SomaColors.primary, SomaColors.primaryTint, 'Paid'),
+      'failed' => (SomaColors.danger, SomaColors.dangerTint, 'Failed'),
+      _ => (SomaColors.textSlate, SomaColors.bgSoft, 'Pending'),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: SomaColors.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(Icons.arrow_outward_rounded, color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(money(payout.amount), style: SomaText.label),
+                  const SizedBox(height: 2),
+                  Text(_formatWhen(payout.createdAt), style: SomaText.caption),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: tint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(label, style: SomaText.caption.copyWith(color: color)),
+            ),
+          ],
+        ),
       ),
     );
   }

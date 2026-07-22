@@ -1,0 +1,52 @@
+"""HTTP routes for rider withdrawals — mounted under the /riders surface."""
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+
+from app.core.config import Settings, get_settings
+from app.core.deps import PaginationDep
+from app.core.security import CurrentUserId, DbSession
+from app.modules.deliveries.repository import DeliveryRepository
+from app.modules.payment_methods.repository import SavedPaymentMethodRepository
+from app.modules.payouts.repository import PayoutRepository
+from app.modules.payouts.schemas import PayoutCreate, PayoutRead
+from app.modules.payouts.service import PayoutService
+from app.modules.riders.repository import RiderRepository
+from app.providers.payments_paystack.factory import build_paystack_transfers_provider
+
+router = APIRouter(prefix="/riders", tags=["payouts"])
+
+
+def get_payout_service(
+    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
+) -> PayoutService:
+    return PayoutService(
+        repository=PayoutRepository(session),
+        methods=SavedPaymentMethodRepository(session),
+        deliveries=DeliveryRepository(session),
+        riders=RiderRepository(session),
+        transfers=build_paystack_transfers_provider(settings),
+    )
+
+
+PayoutServiceDep = Annotated[PayoutService, Depends(get_payout_service)]
+
+
+@router.post("/payouts", response_model=PayoutRead, status_code=status.HTTP_201_CREATED)
+async def request_payout(
+    payload: PayoutCreate, user_id: CurrentUserId, service: PayoutServiceDep
+) -> PayoutRead:
+    payout = await service.request_payout(user_id, payload)
+    return PayoutRead.model_validate(payout)
+
+
+@router.get("/payouts", response_model=list[PayoutRead])
+async def list_payouts(
+    user_id: CurrentUserId, service: PayoutServiceDep, pagination: PaginationDep
+) -> list[PayoutRead]:
+    payouts = await service.list_for_user(
+        user_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return [PayoutRead.model_validate(p) for p in payouts]

@@ -18,6 +18,8 @@ import '../../features/booking/presentation/stops_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
+import '../../features/payment_methods/presentation/add_payment_method_screen.dart';
+import '../../features/payment_methods/presentation/payment_methods_screen.dart';
 import '../../features/rider/presentation/rider_earnings_screen.dart';
 import '../../features/rider/presentation/rider_home_screen.dart';
 import '../../features/rider/presentation/rider_job_loader.dart';
@@ -79,6 +81,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/activity', builder: (_, __) => const ActivityScreen()),
       GoRoute(path: '/account', builder: (_, __) => const AccountScreen()),
       GoRoute(path: '/account/edit', builder: (_, __) => const EditProfileScreen()),
+      GoRoute(
+        path: '/account/payment-methods',
+        builder: (_, __) => const PaymentMethodsScreen(),
+      ),
+      GoRoute(
+        path: '/account/payment-methods/add',
+        builder: (_, __) => const AddPaymentMethodScreen(),
+      ),
       GoRoute(path: '/book/route', builder: (_, __) => const RouteScreen()),
       GoRoute(path: '/book/package', builder: (_, __) => const PackageScreen()),
       GoRoute(path: '/book/stops', builder: (_, __) => const StopsScreen()),

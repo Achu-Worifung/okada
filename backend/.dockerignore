@@ -1,0 +1,11 @@
+# Never bake secrets into the image — docker-compose volume-mounts secrets/
+# read-only at runtime instead.
+secrets/
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
