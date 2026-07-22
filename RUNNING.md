@@ -119,6 +119,7 @@ CORS for the random Chrome dev-server port is handled in `backend/app/main.py`
 | Phone `/health` times out | Firewall or router client-isolation | Add the firewall rule; disable AP isolation |
 | Was working, now broken | PC's DHCP IP changed | Re-run `ipconfig`, update the IP |
 | OTP code rejected | Not in dev mode | Ensure `PROVIDERS_LIVE=false` in `backend/.env`; code is `000000` |
+| `405 Method Not Allowed` on a route you know exists (e.g. `POST /deliveries/order`) | Running a **stale Docker image** — the API code is baked in at build time (no live reload), so merged/pulled changes aren't in the container | Rebuild: `docker compose up -d --build` (see [Docker](#full-stack-in-docker-optional)) |
 
 ---
 
@@ -133,6 +134,27 @@ cd backend && docker compose up   # needs backend/.env present
 This serves the API on :8000 itself (migrations run on boot), so skip steps
 1b–1c above. Note: in `backend/docker-compose.yml` the Postgres service is named
 `postgres` (not `db`).
+
+> **Rebuild after code changes.** The `api`, `worker`, `beat` and `flower`
+> services use `build: .` with **no source bind-mount and no `--reload`** — the
+> code is copied into the image when it's built. So pulling/merging new backend
+> code does **not** update a running stack; you must rebuild the image:
+>
+> ```bash
+> cd backend && docker compose up -d --build
+> ```
+>
+> On boot the `api` service runs `alembic upgrade head` automatically, so any new
+> migrations apply against the persisted `pgdata` volume (no data loss, and
+> idempotent). If a rebuild seems to be skipped from layer cache, force it:
+>
+> ```bash
+> docker compose build --no-cache api worker beat && docker compose up -d
+> ```
+>
+> Symptom of a stale image: a `405 Method Not Allowed` on a route you know
+> exists (the request falls through to a different route that doesn't allow that
+> method).
 
 ---
 

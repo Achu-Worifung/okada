@@ -140,36 +140,45 @@ class _DeliveryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         onTap: () => context.push('/track/${delivery.id}'),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: SomaColors.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             border: Border.all(color: SomaColors.border, width: 1.5),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: s.bg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(s.icon, color: s.fg, size: 22),
+              // Status and price lead the card — the two things you scan for.
+              Row(
+                children: [
+                  _StatusPill(display: s),
+                  const Spacer(),
+                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      delivery.dropoffAddress,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SomaText.label,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
+              const SizedBox(height: 14),
+              // The route as labelled endpoints, matching the Confirm & Pay screen.
+              _RouteLine(
+                color: SomaColors.primary,
+                square: false,
+                text: delivery.pickupAddress,
+                strong: false,
+              ),
+              const SizedBox(height: 6),
+              _RouteLine(
+                color: SomaColors.ink,
+                square: true,
+                text: delivery.dropoffAddress,
+                strong: true,
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1, color: SomaColors.border),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
                       _isUpcomingSchedule
                           ? 'To ${delivery.recipientName} · For ${_formatWhen(delivery.scheduledAt)}'
                           : 'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
@@ -177,17 +186,8 @@ class _DeliveryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: SomaText.caption,
                     ),
-                    const SizedBox(height: 8),
-                    _StatusPill(display: s),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
-                  const SizedBox(height: 4),
+                  ),
+                  const SizedBox(width: 10),
                   const Icon(
                     Icons.chevron_right,
                     color: SomaColors.textMuted,
@@ -234,6 +234,55 @@ class _StatusPill extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One endpoint of a delivery's route — a coloured marker beside its address.
+/// A round primary dot for pickup, a dark square for the drop-off, mirroring
+/// the route summary on the Confirm & Pay screen.
+class _RouteLine extends StatelessWidget {
+  const _RouteLine({
+    required this.color,
+    required this.square,
+    required this.text,
+    required this.strong,
+  });
+
+  final Color color;
+  final bool square;
+  final String text;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              color: color,
+              shape: square ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: square ? BorderRadius.circular(2) : null,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: strong
+                ? SomaText.label
+                : SomaText.caption.copyWith(color: SomaColors.textSecondary),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -379,34 +428,27 @@ class _SkeletonCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             border: Border.all(color: SomaColors.divider, width: 1.5),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: SomaColors.bgSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+              Row(
+                children: [
+                  _bar(88, 20),
+                  const Spacer(),
+                  _bar(64, 16),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _bar(160, 13),
-                    const SizedBox(height: 8),
-                    _bar(110, 11),
-                    const SizedBox(height: 10),
-                    _bar(72, 16),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 16),
+              _bar(180, 12),
+              const SizedBox(height: 10),
+              _bar(150, 12),
+              const SizedBox(height: 16),
+              _bar(120, 11),
             ],
           ),
         ),
