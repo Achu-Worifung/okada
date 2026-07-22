@@ -56,17 +56,35 @@ WebSocket wire protocol: riders go online, heartbeat GPS, listen for offers, and
 walk real Accra street routes; senders book packages and watch them on the
 tracking socket. This is the fastest way to get live riders on the map.
 
+Run every command **from the repo root** (`D:\okada`), not from inside
+`simulator/` — the package is imported as `simulator.run`, so a bare
+`python -m run` fails with `ModuleNotFoundError: No module named 'simulator'`.
+
 ```bash
+# from the repo root
 python -m venv simulator/.venv
 simulator/.venv/Scripts/python -m pip install -r simulator/requirements.txt   # POSIX: .venv/bin/python
 
-python -m simulator.run --drivers 5 --customers 2
+simulator/.venv/Scripts/python -m simulator.run --drivers 5 --customers 2      # POSIX: .venv/bin/python
 ```
+
+(If you've **activated** the venv you can just call `python -m simulator.run …`,
+but still from the repo root.)
 
 `run.py` preflights that dispatch is actually available and **exits 2 with
 instructions** if it isn't — so bring up the stack in [§1](#1-bring-up-a-dispatch-capable-stack)
 first. Rider phones are derived from the agent index (`+2332410000NN`), so reruns
 reuse the same rider accounts instead of filling the DB with strangers.
+
+**Disable OTP rate limits for simulation.** Every agent logs in via OTP, and the
+production defaults cap that at **5 requests / 10 min per IP** — a multi-agent run
+trips `ApiError: HTTP 429 Too many requests`. For local runs set both limiters to
+`0` in `backend/.env`, then **restart the API** so the new settings load:
+
+```ini
+OTP_REQUEST_LIMIT=0
+OTP_VERIFY_LIMIT=0
+```
 
 See `simulator/README.md` for the full design notes (presence TTL, OSRM routing,
 the invariants it checks).
@@ -198,7 +216,9 @@ isolation, and the backend must be reachable on the LAN.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Deliveries book but **no rider is ever offered** the job | Dispatch is off (`NullDispatcher`) — no Redis / worker / beat | Use the Docker stack ([§1](#1-bring-up-a-dispatch-capable-stack)); confirm `worker` and `beat` are up |
+| `ModuleNotFoundError: No module named 'simulator'` | Ran from inside `simulator/` (e.g. `python -m run`) | Run from the repo root: `python -m simulator.run …` |
 | `python -m simulator.run` exits with code **2** | Preflight: dispatch not available | Bring up Redis + Celery worker + beat, then rerun |
+| `ApiError: HTTP 429 Too many requests` during login | OTP rate limiter (5 req / 10 min / IP) vs many agents | Set `OTP_REQUEST_LIMIT=0` and `OTP_VERIFY_LIMIT=0` in `backend/.env`, restart the API |
 | A rider stops receiving offers after ~15s | Heartbeat lapsed → aged out of the GEO index (presence TTL 15s) | Keep `POST /riders/location` firing under 15s apart (the simulator does this automatically) |
 | `405 Method Not Allowed` on a route that exists | Stale Docker image (code baked in at build time) | `docker compose up -d --build` ([§1](#1-bring-up-a-dispatch-capable-stack)) |
 | "Something went wrong. Please try again." on the phone number screen | App can't reach the backend | Confirm `/health` works from the same device; check IP, firewall, Wi-Fi |
