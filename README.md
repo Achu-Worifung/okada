@@ -84,9 +84,24 @@ PAYSTACK_SECRET_KEY=...     # Paystack Transactions (test or live secret key)
 
 ### 1. Database
 
+Run from the **repo root** (this uses the root `docker-compose.yml`, whose
+Postgres service is named `db`):
+
 ```bash
 docker compose up -d db        # PostgreSQL on :5432
 ```
+
+> **Note:** there is a second compose file, `backend/docker-compose.yml`, that
+> stands up the *full* dispatch pipeline (postgres, redis, api, worker, beat,
+> flower). In that file the Postgres service is named `postgres`, not `db`. To
+> run the whole stack in Docker (API included, migrations applied on boot):
+>
+> ```bash
+> cd backend && docker compose up        # needs backend/.env present
+> ```
+>
+> If you go that route, skip steps 2–3 below — the `api` service already serves
+> the backend on :8000.
 
 ### 2. Install & migrate
 

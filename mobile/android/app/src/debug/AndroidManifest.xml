@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds talk to the dev backend over plain HTTP on the LAN, which
+         Android 9+ blocks by default. Enabled for debug only; release stays
+         cleartext-blocked. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

@@ -128,7 +128,12 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                   const SizedBox(height: 22),
                   Text('Payment', style: SomaText.labelBold),
                   const SizedBox(height: 12),
-                  for (final method in PaymentMethod.values)
+                  // Cash was retired — Paystack is the only way to pay. The enum
+                  // keeps `cash` so historical cash deliveries still render, but
+                  // it's no longer offered at booking.
+                  for (final method in PaymentMethod.values.where(
+                    (m) => m != PaymentMethod.cash,
+                  ))
                     _PaymentOption(
                       method: method,
                       selected: draft.paymentMethod == method,

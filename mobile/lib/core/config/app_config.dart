@@ -7,15 +7,22 @@ class AppConfig {
   const AppConfig._();
 
   /// REST base, e.g. `http://localhost:8000/api/v1`.
+  ///
+  /// Default is the dev PC's LAN IP so a physical Android phone on the same
+  /// Wi-Fi works with a bare `flutter run`. On the phone, `localhost` is the
+  /// phone itself — use the PC's IP. For Chrome/desktop pass
+  /// `--dart-define=API_BASE_URL=http://localhost:8000/api/v1`. If the PC's IP
+  /// changes (DHCP), update the value below or override with --dart-define.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8000/api/v1',
+    defaultValue: 'http://192.168.0.166:8000/api/v1',
   );
 
-  /// WebSocket origin, e.g. `ws://localhost:8000/api/v1`.
+  /// WebSocket origin, e.g. `ws://localhost:8000/api/v1`. Defaults to the dev
+  /// PC's LAN IP for the same reason as [apiBaseUrl].
   static const String wsBaseUrl = String.fromEnvironment(
     'WS_BASE_URL',
-    defaultValue: 'ws://localhost:8000/api/v1',
+    defaultValue: 'ws://192.168.0.166:8000/api/v1',
   );
 
   /// Google Maps SDK key. On web it is injected into the Maps JS loader at

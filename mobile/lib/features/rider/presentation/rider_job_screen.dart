@@ -195,9 +195,8 @@ class _JobFacts extends StatelessWidget {
                 ),
               ),
               Text(
-                delivery.paymentMethod == PaymentMethod.cash
-                    ? 'Cash on delivery'
-                    : 'Paid',
+                // Cash was retired — every booking is prepaid via Paystack.
+                'Paid',
                 style: SomaText.small,
               ),
             ],
