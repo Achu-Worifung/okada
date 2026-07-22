@@ -792,6 +792,19 @@ class _PulseRingsState extends State<_PulseRings>
     );
   }
 
+  /// A ring painted as a zero-footprint overlay: `Positioned.fill` keeps it from
+  /// contributing to the Stack's size, and `OverflowBox` lets it grow past the
+  /// icon's bounds (with the Stack's `Clip.none`) without resizing anything.
+  Widget _ringOverlay(double t) => Positioned.fill(
+        child: Center(
+          child: OverflowBox(
+            maxWidth: double.infinity,
+            maxHeight: double.infinity,
+            child: _ring(t),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
@@ -806,12 +819,15 @@ class _PulseRingsState extends State<_PulseRings>
       animation: _c,
       builder: (context, child) {
         final t = _c.value;
+        // Only `child` is a non-positioned member, so the Stack's footprint stays
+        // fixed at the icon's size; the rings are overlays that spill out without
+        // resizing the card as they pulse.
         return Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            _ring(t),
-            _ring((t + 0.5) % 1),
+            _ringOverlay(t),
+            _ringOverlay((t + 0.5) % 1),
             child!,
           ],
         );

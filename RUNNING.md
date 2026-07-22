@@ -1,101 +1,164 @@
-# Running Soma locally
+# Running Soma — riders & test scenarios
 
-Two pieces run together: the **backend** (FastAPI on your PC) and the **Flutter
-app** (Chrome on the PC, or a physical Android phone). Pick the phone or the web
-path below — the backend steps are the same for both.
+Soma is a two-sided marketplace: **senders** book packages and **riders** accept
+and deliver them, matched by the **dispatch** pipeline. This guide is about
+standing up a dispatch-capable backend, **creating riders**, and **running test
+cases using them** — from a one-command simulator to hand-driven API calls.
 
-> **Dev mode:** with `PROVIDERS_LIVE=false` (the default in `.env`), no external
-> keys are needed. Log in with **any** Ghana number and OTP code **`000000`**.
+> **Dev mode:** with `PROVIDERS_LIVE=false` (the default in `.env`) no external
+> keys are needed. Log in with **any** Ghana number and OTP code **`000000`**;
+> the first login for a phone auto-creates a **sender**, which you then promote
+> to a rider.
 
 ---
 
-## 1. Backend
+## 1. Bring up a dispatch-capable stack
 
-### 1a. Database
-
-From the **repo root** (root `docker-compose.yml`, service name `db`):
-
-```bash
-docker compose up -d db          # PostgreSQL on :5432
-```
-
-No Docker? Use SQLite instead — see [README.md](README.md#no-postgres-handy).
-
-### 1b. Install, configure, migrate (first time only)
+**Riders only receive jobs when dispatch is running.** Dispatch needs Redis +
+Celery. Without `REDIS_URL` + a running Redis + a Celery **worker** + Celery
+**beat**, the app binds `NullDispatcher`: deliveries are created (API returns
+201) but **no rider is ever offered a job**. The Docker stack wires all of this
+for you:
 
 ```bash
 cd backend
-python -m venv .venv
-.venv\Scripts\Activate.ps1        # PowerShell  (source .venv/bin/activate on *nix)
-pip install -e ".[dev]"
-cp .env.example .env              # leave PROVIDERS_LIVE=false for dev
-alembic upgrade head
+docker compose up -d --build      # postgres, redis, api, worker, beat, flower
 ```
 
-### 1c. Serve
+- Serves the API on `:8000` (migrations run on boot).
+- Flower (Celery monitoring) is on <http://localhost:5555>.
+- Health check: <http://localhost:8000/health> → `{"status":"ok"}`.
 
-Bind to **all interfaces** so a phone on the LAN can reach it (not just
-`localhost`):
+> **Rebuild after code changes.** `api`, `worker`, `beat` and `flower` use
+> `build: .` with **no source bind-mount and no `--reload`** — code is baked into
+> the image at build time. Pulling/merging new backend code does **not** update a
+> running stack; you must rebuild: `docker compose up -d --build`. On boot the
+> `api` service runs `alembic upgrade head` automatically. If a rebuild seems
+> skipped from layer cache, force it:
+> `docker compose build --no-cache api worker beat && docker compose up -d`.
+>
+> Symptom of a stale image: `405 Method Not Allowed` on a route you know exists.
 
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-Check it: open <http://localhost:8000/health> → `{"status":"ok"}`.
-API docs at <http://localhost:8000/docs>.
+Running without Docker? You still need all four for dispatch: `REDIS_URL` set,
+Redis up, `celery -A app.core.celery_app:celery_app worker`, and
+`celery -A app.core.celery_app:celery_app beat`. The plain
+`uvicorn app.main:app` path (see [§4](#4-drive-it-by-hand-in-the-app)) is fine
+for UI work but **won't dispatch** to riders.
 
 ---
 
-## 2a. Run on a physical Android phone
+## 2. Create riders
 
-The phone reaches the backend over Wi-Fi by the **PC's LAN IP** — on the phone,
-`localhost` means the phone itself.
+### Option A — the simulator (recommended)
 
-**Requirements**
-- Phone and PC on the **same Wi-Fi**, with no "client/AP isolation" on the router.
-- Backend started with `--host 0.0.0.0` (step 1c).
-- Debug builds already allow plain-HTTP traffic (set in
-  `mobile/android/app/src/debug/AndroidManifest.xml`).
-
-**One-time: open the firewall port** (PowerShell **as Administrator**):
-
-```powershell
-New-NetFirewallRule -DisplayName "Soma dev API 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
-```
-
-**Find your PC's Wi-Fi IP** (look for the `192.168.x.x` under your Wi-Fi adapter):
-
-```powershell
-ipconfig
-```
-
-The app's default base URL is baked to **`192.168.0.166`** (see
-`mobile/lib/core/config/app_config.dart`). If your IP matches, just run:
+The simulator spins up N riders and M senders that drive the **real** HTTP +
+WebSocket wire protocol: riders go online, heartbeat GPS, listen for offers, and
+walk real Accra street routes; senders book packages and watch them on the
+tracking socket. This is the fastest way to get live riders on the map.
 
 ```bash
-cd mobile
-flutter pub get
-flutter run                       # with the phone connected & USB debugging on
+python -m venv simulator/.venv
+simulator/.venv/Scripts/python -m pip install -r simulator/requirements.txt   # POSIX: .venv/bin/python
+
+python -m simulator.run --drivers 5 --customers 2
 ```
 
-If your IP is different (DHCP can change it), either update the default in
-`app_config.dart`, or override per-run:
+`run.py` preflights that dispatch is actually available and **exits 2 with
+instructions** if it isn't — so bring up the stack in [§1](#1-bring-up-a-dispatch-capable-stack)
+first. Rider phones are derived from the agent index (`+2332410000NN`), so reruns
+reuse the same rider accounts instead of filling the DB with strangers.
+
+See `simulator/README.md` for the full design notes (presence TTL, OSRM routing,
+the invariants it checks).
+
+### Option B — one rider by hand (API)
+
+Useful when you want a single controllable rider. Every account starts as a
+sender; promoting to `rider` and going online is four calls (run in Git Bash;
+`jq` optional):
 
 ```bash
-flutter run \
-  --dart-define=API_BASE_URL=http://<PC-IP>:8000/api/v1 \
-  --dart-define=WS_BASE_URL=ws://<PC-IP>:8000/api/v1
+BASE=http://localhost:8000/api/v1
+PHONE=+233241000099
+
+# 1. Log in — any Ghana number, dev OTP 000000. First login auto-creates a sender.
+curl -s -X POST $BASE/auth/otp/request  -H 'Content-Type: application/json' -d "{\"phone\":\"$PHONE\"}"
+TOKEN=$(curl -s -X POST $BASE/auth/otp/verify -H 'Content-Type: application/json' \
+  -d "{\"phone\":\"$PHONE\",\"code\":\"000000\"}" | jq -r .access_token)
+
+# 2. Become a rider.
+curl -s -X PATCH $BASE/users/me -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"role":"rider"}'
+
+# 3. Go online inside Accra so nearby bookings can reach you.
+curl -s -X POST $BASE/riders/online -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"is_online":true,"current_lat":5.5560,"current_lng":-0.1820}'
+
+# 4. Heartbeat every <15s to stay in the dispatch index (presence TTL is 15s).
+curl -s -X POST $BASE/riders/location -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"lat":5.5560,"lng":-0.1820}'
 ```
 
-**Sanity check from the phone:** open `http://<PC-IP>:8000/health` in the phone's
-browser. `{"status":"ok"}` = networking is good; a timeout = firewall or Wi-Fi
-isolation, not the app.
+Offers then arrive over `WS /ws/rider?token=$TOKEN` (receive-only). Accept with
+`POST /riders/offers/{delivery_id}/accept`, then advance the job with
+`POST /riders/deliveries/{delivery_id}/status` (`picked_up` → `in_transit` →
+`delivered`). If you stop heartbeating for 15s the rider ages out of the GEO
+index and stops getting offers — which is exactly why the simulator exists.
+
+### Option C — in the mobile app
+
+Log in as usual, then **Account → switch to Rider** (this `PATCH`es your role and
+drops you on the rider home at `/rider`, where you receive live offers). Handy for
+eyeballing the rider UI; use A or B when you need many riders or scripted control.
 
 ---
 
-## 2b. Run on Chrome / desktop (PC)
+## 3. Run test cases using riders
 
-Here `localhost` is correct, so override the LAN-IP default:
+### Simulator scenarios
+
+Each flag steers riders down a specific dispatch path. Exit code is `0` when
+every invariant held, `1` on a violation, `2` on preflight failure.
+
+| Command | What it exercises |
+|---|---|
+| `--drivers 1 --customers 1 --offline` | Smallest happy path, no OSRM. Start here. |
+| `--drivers 5 --customers 2` | Default load shape, real routes. |
+| `--accept-delay 16` | Rider accepts a **lapsed** offer → `accept` must return `409`. |
+| `--decline-prob 1.0` | Every rider declines → re-dispatch → widen → `expired`. |
+| `--bbox wide` | Pickups beyond the 8 km ceiling → nothing matches, on purpose. |
+| `--clustered` | All riders on one point → fastest way to race for one offer. |
+| `--offline` | Straight lines instead of OSRM. Deterministic; isolates sim bugs. |
+
+The hard invariant: **no delivery is ever accepted by two riders**. A non-empty
+`INVARIANT VIOLATIONS` block in the summary fails the run.
+
+### Backend tests (no stack needed)
+
+Unit + integration tests run with an in-memory setup — no DB, Redis or keys:
+
+```bash
+cd backend && pytest
+```
+
+### End-to-end smoke test (stack up)
+
+Drives the full sender journey + live WebSocket tracking against a running API:
+
+```bash
+cd backend && python scripts/smoke_test.py
+```
+
+---
+
+## 4. Drive it by hand in the app
+
+For manual sender/rider testing in the Flutter UI (Chrome or a physical phone).
+
+### Chrome / desktop
+
+`localhost` is correct here, so override the LAN-IP default:
 
 ```bash
 cd mobile
@@ -105,8 +168,28 @@ flutter run -d chrome \
   --dart-define=WS_BASE_URL=ws://localhost:8000/api/v1
 ```
 
-CORS for the random Chrome dev-server port is handled in `backend/app/main.py`
-(any localhost port is reflected in non-production environments).
+### Physical Android phone
+
+The phone reaches the backend over Wi-Fi by the **PC's LAN IP** (`localhost` on
+the phone is the phone itself). Both devices must share Wi-Fi with no client/AP
+isolation, and the backend must be reachable on the LAN.
+
+1. **Open the firewall port** (PowerShell **as Administrator**, one time):
+   ```powershell
+   New-NetFirewallRule -DisplayName "Soma dev API 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
+   ```
+2. **Find your PC's Wi-Fi IP** (`192.168.x.x`): `ipconfig`.
+3. The app's default base URL is baked to **`192.168.0.166`** (see
+   `mobile/lib/core/config/app_config.dart`). If your IP matches, just
+   `flutter run`; otherwise override per run:
+   ```bash
+   flutter run \
+     --dart-define=API_BASE_URL=http://<PC-IP>:8000/api/v1 \
+     --dart-define=WS_BASE_URL=ws://<PC-IP>:8000/api/v1
+   ```
+
+**Sanity check from the phone:** open `http://<PC-IP>:8000/health`.
+`{"status":"ok"}` = networking is good; a timeout = firewall or Wi-Fi isolation.
 
 ---
 
@@ -114,54 +197,11 @@ CORS for the random Chrome dev-server port is handled in `backend/app/main.py`
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
+| Deliveries book but **no rider is ever offered** the job | Dispatch is off (`NullDispatcher`) — no Redis / worker / beat | Use the Docker stack ([§1](#1-bring-up-a-dispatch-capable-stack)); confirm `worker` and `beat` are up |
+| `python -m simulator.run` exits with code **2** | Preflight: dispatch not available | Bring up Redis + Celery worker + beat, then rerun |
+| A rider stops receiving offers after ~15s | Heartbeat lapsed → aged out of the GEO index (presence TTL 15s) | Keep `POST /riders/location` firing under 15s apart (the simulator does this automatically) |
+| `405 Method Not Allowed` on a route that exists | Stale Docker image (code baked in at build time) | `docker compose up -d --build` ([§1](#1-bring-up-a-dispatch-capable-stack)) |
 | "Something went wrong. Please try again." on the phone number screen | App can't reach the backend | Confirm `/health` works from the same device; check IP, firewall, Wi-Fi |
 | Works on Chrome, fails on phone | `localhost` / wrong IP, or firewall | Use the PC's LAN IP; open port 8000; same Wi-Fi |
-| Phone `/health` times out | Firewall or router client-isolation | Add the firewall rule; disable AP isolation |
 | Was working, now broken | PC's DHCP IP changed | Re-run `ipconfig`, update the IP |
 | OTP code rejected | Not in dev mode | Ensure `PROVIDERS_LIVE=false` in `backend/.env`; code is `000000` |
-| `405 Method Not Allowed` on a route you know exists (e.g. `POST /deliveries/order`) | Running a **stale Docker image** — the API code is baked in at build time (no live reload), so merged/pulled changes aren't in the container | Rebuild: `docker compose up -d --build` (see [Docker](#full-stack-in-docker-optional)) |
-
----
-
-## Full stack in Docker (optional)
-
-To run postgres + redis + api + celery worker/beat + flower together:
-
-```bash
-cd backend && docker compose up   # needs backend/.env present
-```
-
-This serves the API on :8000 itself (migrations run on boot), so skip steps
-1b–1c above. Note: in `backend/docker-compose.yml` the Postgres service is named
-`postgres` (not `db`).
-
-> **Rebuild after code changes.** The `api`, `worker`, `beat` and `flower`
-> services use `build: .` with **no source bind-mount and no `--reload`** — the
-> code is copied into the image when it's built. So pulling/merging new backend
-> code does **not** update a running stack; you must rebuild the image:
->
-> ```bash
-> cd backend && docker compose up -d --build
-> ```
->
-> On boot the `api` service runs `alembic upgrade head` automatically, so any new
-> migrations apply against the persisted `pgdata` volume (no data loss, and
-> idempotent). If a rebuild seems to be skipped from layer cache, force it:
->
-> ```bash
-> docker compose build --no-cache api worker beat && docker compose up -d
-> ```
->
-> Symptom of a stale image: a `405 Method Not Allowed` on a route you know
-> exists (the request falls through to a different route that doesn't allow that
-> method).
-
----
-
-## Tests & smoke test
-
-```bash
-cd backend && pytest                # unit + integration, no DB/keys needed
-
-python scripts/smoke_test.py        # live end-to-end (start the server first)
-```

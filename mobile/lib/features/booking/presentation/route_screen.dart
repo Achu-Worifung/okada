@@ -49,9 +49,10 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
     _pickupFocus.addListener(_handleFocusChange);
     _destFocus.addListener(_handleFocusChange);
 
-    // Start on the destination — pickup is often "current location".
+    // Start on the pickup — choose where the package leaves from first, then
+    // selecting it auto-advances focus to the destination.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _destFocus.requestFocus();
+      if (mounted) _pickupFocus.requestFocus();
     });
   }
 
