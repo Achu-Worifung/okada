@@ -9,6 +9,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import event as sa_event
+
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
@@ -230,7 +232,7 @@ class DeliveryService:
 
         # Hand off to the dispatch pipeline. Scheduled deliveries are dispatched at
         # their scheduled time; immediate ones right away.
-        self._dispatcher.enqueue_dispatch(delivery.id, eta=delivery.scheduled_at)
+        self._enqueue_dispatch_after_commit(delivery.id, eta=delivery.scheduled_at)
 
         return await self._reload(delivery.id)
 
@@ -369,6 +371,24 @@ class DeliveryService:
         return await self._reload(delivery.id)
 
     # ----- internal helpers -------------------------------------------------
+
+    def _enqueue_dispatch_after_commit(
+        self, delivery_id: uuid.UUID, *, eta: datetime | None
+    ) -> None:
+        """Announce the delivery to the dispatch pipeline once it is visible.
+
+        The Celery worker opens its own DB session, so enqueueing inside the
+        booking transaction races the commit: an idle worker can pick the task
+        up, read the delivery as absent, and drop it — stranding the booking in
+        PENDING. Deferring to ``after_commit`` closes that window.
+        """
+        dispatcher = self._dispatcher
+
+        @sa_event.listens_for(
+            self._repository.session.sync_session, "after_commit", once=True
+        )
+        def _enqueue(_session: object) -> None:
+            dispatcher.enqueue_dispatch(delivery_id, eta=eta)
 
     async def _route_distance_km(self, points: list[GeoPoint]) -> float:
         """Total road distance along an ordered list of points (sum of legs)."""
