@@ -59,7 +59,10 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
           ),
         );
       }
-      context.go('/track/${order.deliveries.first.id}');
+      // Land tracking on top of Activity: back (or the close button) returns
+      // to the order list instead of leaving the sender stuck on tracking.
+      context.go('/activity');
+      context.push('/track/${order.deliveries.first.id}');
     } catch (error) {
       // A payment/booking failure is high-stakes — surface it persistently with
       // a retry, not a snackbar the user can miss.

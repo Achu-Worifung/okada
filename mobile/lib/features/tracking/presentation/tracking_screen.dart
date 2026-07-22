@@ -33,6 +33,7 @@ class TrackingScreen extends ConsumerWidget {
       error: (e, _) => _ErrorView(
         message: asApiException(e).message,
         onRetry: () => ref.invalidate(deliveryDetailProvider(deliveryId)),
+        onClose: () => _exit(context),
       ),
       data: (delivery) {
         // Fall back to the fetched status until the first live message lands.
@@ -73,11 +74,25 @@ class TrackingScreen extends ConsumerWidget {
                   onDone: () => context.go('/home'),
                 ),
               ),
+              // The delivery carries on without the sender watching — they can
+              // leave any time and return from Activity.
+              _CloseOverlay(onTap: () => _exit(context)),
             ],
           ),
         );
       },
     );
+  }
+
+  /// Leave tracking. Pops back to wherever the screen was opened from
+  /// (Activity, a push-notification tap); with nothing to pop, lands on the
+  /// Activity list where this order can be reopened.
+  static void _exit(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/activity');
+    }
   }
 
   /// Rider position along the route as a fraction, derived from lifecycle status
@@ -95,6 +110,47 @@ class TrackingScreen extends ConsumerWidget {
     if (next == null) return;
     await ref.read(deliveryRepositoryProvider).advanceStatus(deliveryId, next);
     // The WS pushes the new status, which re-renders the screen.
+  }
+}
+
+/// A floating close button pinned to the top-left of the screen — the way out
+/// of tracking while the delivery is still in flight (before "Done" exists).
+/// Solid surface + shadow so it stays legible over the map.
+class _CloseOverlay extends StatelessWidget {
+  const _CloseOverlay({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 0, 0),
+          child: Semantics(
+            button: true,
+            label: 'Close tracking',
+            child: Material(
+              color: SomaColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              elevation: 2,
+              shadowColor: Colors.black26,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: onTap,
+                child: const SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Icon(Icons.arrow_back, color: SomaColors.ink, size: 22),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -935,8 +991,15 @@ class _Loading extends StatelessWidget {
   const _Loading();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: CircularProgressIndicator(color: SomaColors.primary)),
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        const Center(
+          child: CircularProgressIndicator(color: SomaColors.primary),
+        ),
+        _CloseOverlay(onTap: () => TrackingScreen._exit(context)),
+      ],
+    ),
   );
 }
 
@@ -944,14 +1007,27 @@ class _Loading extends StatelessWidget {
 /// slow connection). Names the problem plainly and offers a way back, rather
 /// than dumping a raw exception on the user.
 class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.message, required this.onRetry});
+  const _ErrorView({
+    required this.message,
+    required this.onRetry,
+    required this.onClose,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
+    body: Stack(
+      children: [
+        _errorBody(),
+        _CloseOverlay(onTap: onClose),
+      ],
+    ),
+  );
+
+  Widget _errorBody() => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -989,6 +1065,5 @@ class _ErrorView extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
 }
