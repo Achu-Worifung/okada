@@ -17,6 +17,7 @@ from app.modules.riders.deps import (
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
+from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
@@ -203,11 +204,17 @@ async def rider_delivery_history(
 
 @router.get("/earnings", response_model=RiderEarningsRead)
 async def rider_earnings(
-    user_id: CurrentUserId, service: DeliveryServiceDep
+    user_id: CurrentUserId, service: DeliveryServiceDep, session: DbSession
 ) -> RiderEarningsRead:
-    """Lifetime completed-delivery count and total fare earned."""
+    """Lifetime completed-delivery count, fare earned, and withdrawable balance."""
     completed, total = await service.earnings_for_rider(user_id)
-    return RiderEarningsRead(completed_deliveries=completed, total_earned=total)
+    withdrawn = await PayoutRepository(session).withdrawn_total(user_id)
+    return RiderEarningsRead(
+        completed_deliveries=completed,
+        total_earned=total,
+        total_withdrawn=withdrawn,
+        available_balance=round(total - withdrawn, 2),
+    )
 
 
 @router.post(

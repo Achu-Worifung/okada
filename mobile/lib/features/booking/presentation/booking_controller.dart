@@ -78,6 +78,11 @@ class BookingController extends Notifier<BookingDraft> {
   void setPaymentMethod(PaymentMethod method) =>
       state = state.copyWith(paymentMethod: method);
 
+  /// Pick a saved MoMo account to debit, or null for the Paystack checkout.
+  void setPaymentMethodId(String? id) => state = id == null
+      ? state.copyWith(clearPaymentMethodId: true)
+      : state.copyWith(paymentMethodId: id);
+
   /// Fetches and caches the fare quote for the chosen route, by coordinates so
   /// it works for "current location" pickups that have no place_id.
   Future<Fare> refreshQuote() async {

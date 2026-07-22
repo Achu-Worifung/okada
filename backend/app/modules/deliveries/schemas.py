@@ -74,6 +74,9 @@ class DeliveryCreate(BaseModel):
     scheduled_at: datetime | None = None
 
     payment_method: PaymentMethod
+    # A saved Mobile Money account to debit directly (must belong to the
+    # sender). None = the plain Paystack checkout flow.
+    payment_method_id: uuid.UUID | None = None
 
     # Optional earlier drop-offs, visited in order before the final destination
     # above. Empty = an ordinary single-drop delivery (unchanged behaviour).

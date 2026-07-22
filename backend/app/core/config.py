@@ -62,6 +62,8 @@ class Settings(BaseSettings):
 
     # Dispatch tuning (seconds / kilometres)
     dispatch_offer_timeout_s: int = 15      # how long a rider has to accept an offer
+    dispatch_offer_grace_s: int = 30        # offer key outlives the countdown by this much
+                                            # so the timeout task always observes it
     dispatch_radius_km: float = 2.0         # initial search radius
     dispatch_radius_max_km: float = 8.0     # widen up to this before giving up
     dispatch_radius_step_km: float = 2.0    # radius increment per re-attempt

@@ -9,6 +9,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import event as sa_event
+
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
@@ -26,6 +28,8 @@ from app.modules.enums import (
     StopStatus,
 )
 from app.modules.notifications.base import Notifier, NullNotifier
+from app.modules.payment_methods.models import SavedPaymentMethod
+from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, rider_channel
@@ -48,6 +52,7 @@ class DeliveryService:
         geo: GeoProvider,
         payments: PaymentService,
         broadcaster: DeliveryBroadcaster,
+        payment_methods: SavedPaymentMethodRepository | None = None,
         dispatcher: Dispatcher | None = None,
         notifier: Notifier | None = None,
     ) -> None:
@@ -56,6 +61,9 @@ class DeliveryService:
         self._geo = geo
         self._payments = payments
         self._broadcaster = broadcaster
+        self._payment_methods = payment_methods or SavedPaymentMethodRepository(
+            repository.session
+        )
         self._dispatcher = dispatcher or NullDispatcher()
         self._notifier = notifier or NullNotifier()
 
@@ -91,9 +99,15 @@ class DeliveryService:
         (waypoints as supplied, then the final destination). For direction-aware
         splitting across riders, use :meth:`create_order`.
         """
+        momo = await self._resolve_momo(sender, payload)
         drops = self._drops(payload)
         return await self._create_one(
-            sender, payload, final=drops[-1], waypoints=drops[:-1], order_group_id=None
+            sender,
+            payload,
+            final=drops[-1],
+            waypoints=drops[:-1],
+            order_group_id=None,
+            momo=momo,
         )
 
     async def create_order(
@@ -105,6 +119,9 @@ class DeliveryService:
         diverge in direction become separate deliveries (each dispatched to its
         own rider), linked by a shared ``order_group_id``.
         """
+        # Resolve the saved payment method up front so a bad id fails the
+        # whole order before any delivery row exists.
+        momo = await self._resolve_momo(sender, payload)
         clusters = cluster_drops(
             payload.pickup_lat, payload.pickup_lng, self._drops(payload)
         )
@@ -126,9 +143,23 @@ class DeliveryService:
                     final=ordered[-1],
                     waypoints=ordered[:-1],
                     order_group_id=group_id,
+                    momo=momo,
                 )
             )
         return deliveries
+
+    async def _resolve_momo(
+        self, sender: User, payload: DeliveryCreate
+    ) -> SavedPaymentMethod | None:
+        """The sender's saved MoMo account for this booking, if one was chosen."""
+        if payload.payment_method_id is None:
+            return None
+        method = await self._payment_methods.get_for_user(
+            payload.payment_method_id, sender.id
+        )
+        if method is None:
+            raise NotFoundError("Payment method not found.")
+        return method
 
     async def _create_one(
         self,
@@ -138,6 +169,7 @@ class DeliveryService:
         final: Drop,
         waypoints: list[Drop],
         order_group_id: uuid.UUID | None,
+        momo: SavedPaymentMethod | None = None,
     ) -> Delivery:
         """Persist one delivery for one rider — ``final`` as the destination,
         ``waypoints`` as ordered earlier stops."""
@@ -192,6 +224,7 @@ class DeliveryService:
             method=payload.payment_method,
             amount=fare.total_fare,
             payer_email=_email_for(sender),
+            momo=momo,
         )
         delivery.payment_status = payment.status
 
@@ -199,7 +232,7 @@ class DeliveryService:
 
         # Hand off to the dispatch pipeline. Scheduled deliveries are dispatched at
         # their scheduled time; immediate ones right away.
-        self._dispatcher.enqueue_dispatch(delivery.id, eta=delivery.scheduled_at)
+        self._enqueue_dispatch_after_commit(delivery.id, eta=delivery.scheduled_at)
 
         return await self._reload(delivery.id)
 
@@ -338,6 +371,24 @@ class DeliveryService:
         return await self._reload(delivery.id)
 
     # ----- internal helpers -------------------------------------------------
+
+    def _enqueue_dispatch_after_commit(
+        self, delivery_id: uuid.UUID, *, eta: datetime | None
+    ) -> None:
+        """Announce the delivery to the dispatch pipeline once it is visible.
+
+        The Celery worker opens its own DB session, so enqueueing inside the
+        booking transaction races the commit: an idle worker can pick the task
+        up, read the delivery as absent, and drop it — stranding the booking in
+        PENDING. Deferring to ``after_commit`` closes that window.
+        """
+        dispatcher = self._dispatcher
+
+        @sa_event.listens_for(
+            self._repository.session.sync_session, "after_commit", once=True
+        )
+        def _enqueue(_session: object) -> None:
+            dispatcher.enqueue_dispatch(delivery_id, eta=eta)
 
     async def _route_distance_km(self, points: list[GeoPoint]) -> float:
         """Total road distance along an ordered list of points (sum of legs)."""

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
 import 'core/location/maps_loader.dart';
+import 'core/notifications/local_notifications.dart';
 import 'core/providers/providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
+    await LocalNotifications.instance.init();
   } catch (_) {}
   runApp(const ProviderScope(child: SomaApp()));
 }
@@ -36,10 +38,22 @@ class SomaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    // Register this device for push the moment the user becomes authenticated.
+    // Register this device for push the moment the user becomes authenticated,
+    // and route notification taps: offers land on the rider screen, status
+    // updates on the delivery's live tracking.
     ref.listen(authControllerProvider, (prev, next) {
       if (next.user != null && prev?.user == null) {
-        ref.read(pushServiceProvider).syncToken();
+        ref.read(pushServiceProvider)
+          ..syncToken()
+          ..wireMessageHandlers(onOpened: (data) {
+            final type = data['type'];
+            final deliveryId = data['delivery_id'];
+            if (type == 'offer') {
+              router.go('/rider');
+            } else if (type == 'status' && deliveryId is String) {
+              router.go('/track/$deliveryId');
+            }
+          });
       }
     });
     return MaterialApp.router(

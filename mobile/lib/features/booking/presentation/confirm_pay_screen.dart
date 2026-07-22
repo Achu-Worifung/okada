@@ -8,6 +8,9 @@ import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
+import '../../payment_methods/domain/payment_method.dart';
+import '../../payment_methods/presentation/payment_methods_controller.dart';
+import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 
@@ -24,6 +27,7 @@ class ConfirmPayScreen extends ConsumerStatefulWidget {
 class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
   late final Future<Fare> _quote;
   bool _submitting = false;
+  bool _preselectedMethod = false;
   String? _error;
 
   @override
@@ -55,7 +59,10 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
           ),
         );
       }
-      context.go('/track/${order.deliveries.first.id}');
+      // Land tracking on top of Activity: back (or the close button) returns
+      // to the order list instead of leaving the sender stuck on tracking.
+      context.go('/activity');
+      context.push('/track/${order.deliveries.first.id}');
     } catch (error) {
       // A payment/booking failure is high-stakes — surface it persistently with
       // a retry, not a snackbar the user can miss.
@@ -63,6 +70,56 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// Saved MoMo accounts as pay options, then the hosted checkout, then a
+  /// link to add an account. The user's default account is preselected once.
+  Widget _paymentSection(BookingDraft draft) {
+    final methods = ref.watch(paymentMethodsProvider);
+    final saved = methods.maybeWhen(
+      data: (list) => list,
+      orElse: () => const <SavedPaymentMethod>[],
+    );
+
+    if (!_preselectedMethod && methods.hasValue) {
+      _preselectedMethod = true;
+      if (saved.isNotEmpty && draft.paymentMethodId == null) {
+        final defaultId = saved.first.id; // default sorts first
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref
+                .read(bookingControllerProvider.notifier)
+                .setPaymentMethodId(defaultId);
+          }
+        });
+      }
+    }
+
+    final notifier = ref.read(bookingControllerProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final m in saved)
+          _MomoOption(
+            method: m,
+            selected: draft.paymentMethodId == m.id,
+            onTap: () => notifier.setPaymentMethodId(m.id),
+          ),
+        _PaymentOption(
+          method: PaymentMethod.paystack,
+          selected: draft.paymentMethodId == null,
+          onTap: () => notifier.setPaymentMethodId(null),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+          onPressed: () => context.push('/account/payment-methods/add'),
+          child: Text(
+            'Add Mobile Money account',
+            style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -128,19 +185,11 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                   const SizedBox(height: 22),
                   Text('Payment', style: SomaText.labelBold),
                   const SizedBox(height: 12),
-                  // Cash was retired — Paystack is the only way to pay. The enum
-                  // keeps `cash` so historical cash deliveries still render, but
-                  // it's no longer offered at booking.
-                  for (final method in PaymentMethod.values.where(
-                    (m) => m != PaymentMethod.cash,
-                  ))
-                    _PaymentOption(
-                      method: method,
-                      selected: draft.paymentMethod == method,
-                      onTap: () => ref
-                          .read(bookingControllerProvider.notifier)
-                          .setPaymentMethod(method),
-                    ),
+                  // Cash was retired — everything settles through Paystack:
+                  // either a saved MoMo account debited directly, or the
+                  // hosted checkout. A failure loading saved methods must
+                  // never block payment, so it degrades to checkout-only.
+                  _paymentSection(draft),
                 ],
               ),
             ),
@@ -299,6 +348,65 @@ class _FareBreakdown extends StatelessWidget {
         const Divider(height: 18, color: SomaColors.border),
         line('Total', money(fare.totalFare), bold: true),
       ],
+    );
+  }
+}
+
+/// A saved Mobile Money account as a selectable pay option.
+class _MomoOption extends StatelessWidget {
+  const _MomoOption({
+    required this.method,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SavedPaymentMethod method;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(
+            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+            border: Border.all(
+              color: selected ? SomaColors.primary : SomaColors.border,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.phone_android,
+                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '${method.provider.label} · ${method.phone}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.label,
+                ),
+              ),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: selected ? SomaColors.primary : SomaColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

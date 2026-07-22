@@ -15,12 +15,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError
+from app.modules.deliveries.repository import DeliveryRepository
+from app.modules.deliveries.schemas import DeliveryCreate
+from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.factory import build_dispatch_service
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
 from app.modules.enums import DeliveryStatus
+from app.modules.payments.repository import PaymentRepository
+from app.modules.payments.service import PaymentService
+from app.modules.pricing.service import PricingService
 from app.modules.riders.location_store import RiderLocationStore
 from app.modules.tracking.broadcaster import get_broadcaster, rider_channel
+from app.modules.users.repository import UserRepository
+from app.providers.maps.factory import build_geo_provider
+from app.providers.payments_paystack.factory import build_paystack_provider
+from tests.conftest import TEST_PHONE
 
 # Pickup coordinates match the booking below (Osu, Accra).
 PICKUP_LAT, PICKUP_LNG = 5.5560, -0.1820
@@ -287,6 +297,110 @@ async def test_offer_replay_cleared_on_timeout(
         await session.commit()
 
     assert await offers.get_rider_offer(rider) is None
+
+
+async def test_booking_enqueues_dispatch_only_after_commit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The dispatch task must not be announced before the booking commits — the
+    Celery worker opens its own session, so an early enqueue lets it read the
+    delivery as absent and silently drop it (stranded in PENDING forever)."""
+    settings = get_settings()
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        sender = await UserRepository(session).get_by_phone(TEST_PHONE)
+        assert sender is not None
+        service = DeliveryService(
+            repository=DeliveryRepository(session),
+            pricing=PricingService(settings),
+            geo=build_geo_provider(settings),
+            payments=PaymentService(
+                repository=PaymentRepository(session),
+                paystack=build_paystack_provider(settings),
+            ),
+            broadcaster=get_broadcaster(),
+            dispatcher=disp,
+        )
+        delivery = await service.create(sender, DeliveryCreate(**_BOOKING))
+        # Still inside the transaction: nothing may be enqueued yet.
+        assert disp.dispatches == []
+        await session.commit()
+
+    assert disp.dispatches == [(delivery.id, 0)]
+
+
+async def test_timeout_recovers_when_offer_key_expired_early(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """If the offer key's TTL lapses before the timeout task runs (early expiry,
+    worker backlog), the delivery is still PENDING with no further task
+    scheduled — the timeout handler must re-dispatch, not early-return."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    offers = OfferStore(fake_redis, state_ttl_s=999)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        # Simulate the key expiring before the timeout task observed it.
+        await fake_redis.delete(f"offer:{did}")
+        await svc.handle_timeout(did, rider)
+        await session.commit()
+
+    assert rider in await offers.get_tried(did)
+    assert disp.dispatches, "delivery must be re-dispatched, not stranded"
+
+
+async def test_timeout_after_accept_does_not_redispatch(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A timeout landing after the rider already won must stay a no-op."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, disp, settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)  # clears the offer key via cleanup
+        await svc.handle_timeout(did, rider)
+        await session.commit()
+
+    assert disp.dispatches == []
+
+
+async def test_offer_key_outlives_timeout_countdown(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The offer key needs slack beyond the countdown so the timeout task always
+    observes it — equal TTLs let the key expire ~ms before the task fires."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    await _put_rider_online(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, disp, settings).dispatch(did)
+        await session.commit()
+
+    assert await fake_redis.ttl(f"offer:{did}") > settings.dispatch_offer_timeout_s
+    # The rider-facing countdown itself is unchanged.
+    assert disp.timeouts[0][2] == settings.dispatch_offer_timeout_s
 
 
 async def test_cancel_notifies_assigned_rider(

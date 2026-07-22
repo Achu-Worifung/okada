@@ -64,21 +64,71 @@ class RiderApi {
         .toList();
   }
 
-  /// Lifetime completed-delivery count and total fare earned.
+  /// Lifetime completed-delivery count, fare earned, and withdrawable balance.
   Future<RiderEarnings> earnings() async {
     final response = await _dio.get<Map<String, dynamic>>('/riders/earnings');
     return RiderEarnings.fromJson(response.data!);
   }
+
+  /// Withdraw earnings to a saved Mobile Money account.
+  Future<Payout> requestPayout(double amount, String paymentMethodId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/riders/payouts',
+      data: {'amount': amount, 'payment_method_id': paymentMethodId},
+    );
+    return Payout.fromJson(response.data!);
+  }
+
+  /// Past withdrawals, newest first.
+  Future<List<Payout>> payouts() async {
+    final response = await _dio.get<List<dynamic>>('/riders/payouts');
+    return (response.data ?? [])
+        .map((e) => Payout.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
 }
 
 class RiderEarnings {
-  const RiderEarnings({required this.completedDeliveries, required this.totalEarned});
+  const RiderEarnings({
+    required this.completedDeliveries,
+    required this.totalEarned,
+    required this.totalWithdrawn,
+    required this.availableBalance,
+  });
 
   final int completedDeliveries;
   final double totalEarned;
+  final double totalWithdrawn;
+  final double availableBalance;
 
   factory RiderEarnings.fromJson(Map<String, dynamic> json) => RiderEarnings(
         completedDeliveries: (json['completed_deliveries'] as num).toInt(),
         totalEarned: (json['total_earned'] as num).toDouble(),
+        totalWithdrawn: (json['total_withdrawn'] as num?)?.toDouble() ?? 0,
+        availableBalance: (json['available_balance'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+/// One withdrawal: pending while the transfer is in flight, then settled.
+class Payout {
+  const Payout({
+    required this.id,
+    required this.amount,
+    required this.status,
+    this.createdAt,
+  });
+
+  final String id;
+  final double amount;
+  final String status; // pending | success | failed
+  final DateTime? createdAt;
+
+  factory Payout.fromJson(Map<String, dynamic> json) => Payout(
+        id: json['id'] as String,
+        amount: (json['amount'] as num).toDouble(),
+        status: json['status'] as String? ?? 'pending',
+        createdAt: json['created_at'] != null
+            ? DateTime.tryParse(json['created_at'] as String)
+            : null,
       );
 }

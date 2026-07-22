@@ -1,0 +1,254 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
+import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../domain/payment_method.dart';
+import 'payment_methods_controller.dart';
+
+/// The user's saved Mobile Money accounts: list, set default, remove, add.
+class PaymentMethodsScreen extends ConsumerWidget {
+  const PaymentMethodsScreen({super.key});
+
+  void _showSnack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _delete(
+    BuildContext context, WidgetRef ref, SavedPaymentMethod method,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: SomaColors.surface,
+        title: Text('Remove this account?', style: SomaText.h3),
+        content: Text(
+          '${method.provider.label} — ${method.phone}. You can add it back '
+          'any time.',
+          style: SomaText.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('Cancel',
+                style: SomaText.labelBold.copyWith(color: SomaColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('Remove',
+                style: SomaText.labelBold.copyWith(color: SomaColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(paymentMethodsApiProvider).delete(method.id);
+      ref.invalidate(paymentMethodsProvider);
+    } catch (error) {
+      if (context.mounted) _showSnack(context, asApiException(error).message);
+    }
+  }
+
+  Future<void> _makeDefault(
+    BuildContext context, WidgetRef ref, SavedPaymentMethod method,
+  ) async {
+    try {
+      await ref.read(paymentMethodsApiProvider).setDefault(method.id);
+      ref.invalidate(paymentMethodsProvider);
+    } catch (error) {
+      if (context.mounted) _showSnack(context, asApiException(error).message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final methods = ref.watch(paymentMethodsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: SomaColors.surface,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: SomaColors.ink),
+          onPressed: () => context.pop(),
+        ),
+        title: Text('Payment methods', style: SomaText.h3),
+      ),
+      backgroundColor: SomaColors.surface,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
+          child: Column(
+            children: [
+              Expanded(
+                child: methods.when(
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(color: SomaColors.primary),
+                  ),
+                  error: (e, _) => Center(
+                    child: Text(
+                      asApiException(e).message,
+                      style: SomaText.small.copyWith(color: SomaColors.danger),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  data: (list) => list.isEmpty
+                      ? const _EmptyState()
+                      : ListView(
+                          children: [
+                            for (final m in list)
+                              _MethodTile(
+                                method: m,
+                                onDelete: () => _delete(context, ref, m),
+                                onMakeDefault: m.isDefault
+                                    ? null
+                                    : () => _makeDefault(context, ref, m),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              PrimaryButton(
+                label: 'Add Mobile Money account',
+                onPressed: () => context.push('/account/payment-methods/add'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MethodTile extends StatelessWidget {
+  const _MethodTile({
+    required this.method,
+    required this.onDelete,
+    this.onMakeDefault,
+  });
+
+  final SavedPaymentMethod method;
+  final VoidCallback onDelete;
+  final VoidCallback? onMakeDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: SomaColors.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: SomaColors.primaryTint,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: const Icon(Icons.phone_android,
+                  color: SomaColors.primary, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          method.provider.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SomaText.label,
+                        ),
+                      ),
+                      if (method.isDefault) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: SomaColors.primaryTint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'Default',
+                            style: SomaText.caption
+                                .copyWith(color: SomaColors.primaryTextOnTint),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('${method.phone} · ${method.accountName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SomaText.caption),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: SomaColors.textSecondary),
+              color: SomaColors.surface,
+              onSelected: (value) {
+                if (value == 'default') onMakeDefault?.call();
+                if (value == 'delete') onDelete();
+              },
+              itemBuilder: (context) => [
+                if (onMakeDefault != null)
+                  PopupMenuItem(
+                    value: 'default',
+                    child: Text('Make default', style: SomaText.label),
+                  ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Remove',
+                      style: SomaText.label.copyWith(color: SomaColors.danger)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.account_balance_wallet_outlined,
+              size: 44, color: SomaColors.textMuted),
+          const SizedBox(height: 12),
+          Text('No payment methods yet', style: SomaText.titleM),
+          const SizedBox(height: 6),
+          Text(
+            'Add a Mobile Money account to pay for deliveries\n'
+            'and receive rider earnings.',
+            style: SomaText.caption,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}

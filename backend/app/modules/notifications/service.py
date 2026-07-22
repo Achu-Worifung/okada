@@ -41,7 +41,9 @@ class NotificationService:
                 "type": "offer",
                 "delivery_id": str(delivery.id),
                 "total_fare": str(delivery.total_fare),
+                "channel": "delivery_offers",
             },
+            android_channel_id="delivery_offers",
         )
 
     async def notify_status(self, delivery: Delivery) -> None:
@@ -58,5 +60,7 @@ class NotificationService:
                 "type": "status",
                 "delivery_id": str(delivery.id),
                 "status": delivery.status.value,
+                "channel": "delivery_updates",
             },
+            android_channel_id="delivery_updates",
         )

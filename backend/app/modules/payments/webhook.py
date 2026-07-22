@@ -24,8 +24,9 @@ from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.core.security import DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.enums import PaymentStatus
+from app.modules.enums import PaymentStatus, PayoutStatus
 from app.modules.payments.repository import PaymentRepository
+from app.modules.payouts.repository import PayoutRepository
 
 logger = get_logger(__name__)
 
@@ -38,6 +39,13 @@ _STATUS_TO_PAYMENT: dict[str, PaymentStatus] = {
     "failed": PaymentStatus.FAILED,
     "abandoned": PaymentStatus.FAILED,
     "reversed": PaymentStatus.FAILED,
+}
+
+# Paystack ``data.status`` for transfer.* events → our settled PayoutStatus.
+_STATUS_TO_PAYOUT: dict[str, PayoutStatus] = {
+    "success": PayoutStatus.SUCCESS,
+    "failed": PayoutStatus.FAILED,
+    "reversed": PayoutStatus.FAILED,
 }
 
 
@@ -69,6 +77,25 @@ async def paystack_webhook(
 
     data = payload.get("data") or {}
     reference = data.get("reference")
+
+    # Charge and transfer references are both UUIDs (delivery id vs payout id),
+    # so the event name is the only safe way to tell the two flows apart.
+    event = str(payload.get("event") or "")
+    if event.startswith("transfer."):
+        payout_status = _STATUS_TO_PAYOUT.get(str(data.get("status")))
+        if not reference or payout_status is None:
+            return {"status": "ignored"}
+        payout = await PayoutRepository(session).get_by_reference(str(reference))
+        if payout is None:
+            return {"status": "ignored"}
+        payout.status = payout_status
+        logger.info(
+            "paystack_webhook_payout_reconciled",
+            reference=reference,
+            status=payout_status.value,
+        )
+        return {"status": "ok"}
+
     new_status = _STATUS_TO_PAYMENT.get(str(data.get("status")))
     # Only act on a reference we can resolve and a status we recognise as terminal.
     if not reference or new_status is None:

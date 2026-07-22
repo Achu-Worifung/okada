@@ -28,6 +28,11 @@ final riderEarningsProvider = FutureProvider.autoDispose<RiderEarnings>((ref) {
   return ref.read(riderApiProvider).earnings();
 });
 
+/// The rider's withdrawal history, newest first.
+final riderPayoutsProvider = FutureProvider.autoDispose<List<Payout>>((ref) {
+  return ref.read(riderApiProvider).payouts();
+});
+
 /// Rider availability: online flag, last known position, and toggle state.
 class RiderState {
   const RiderState({

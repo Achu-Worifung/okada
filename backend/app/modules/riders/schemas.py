@@ -41,3 +41,5 @@ class NearbyRiderRead(BaseModel):
 class RiderEarningsRead(BaseModel):
     completed_deliveries: int
     total_earned: float
+    total_withdrawn: float = 0.0
+    available_balance: float = 0.0

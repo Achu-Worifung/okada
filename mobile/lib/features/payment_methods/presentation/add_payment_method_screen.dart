@@ -1,0 +1,209 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/colors.dart';
+import '../../../core/theme/spacing.dart';
+import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
+import '../domain/payment_method.dart';
+import 'payment_methods_controller.dart';
+
+/// Add a Mobile Money account: network, phone number and registered name.
+class AddPaymentMethodScreen extends ConsumerStatefulWidget {
+  const AddPaymentMethodScreen({super.key});
+
+  @override
+  ConsumerState<AddPaymentMethodScreen> createState() =>
+      _AddPaymentMethodScreenState();
+}
+
+class _AddPaymentMethodScreenState
+    extends ConsumerState<AddPaymentMethodScreen> {
+  MomoProvider _provider = MomoProvider.mtn;
+  final _phone = TextEditingController();
+  final _name = TextEditingController();
+  bool _makeDefault = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _phone.text.trim().replaceAll(RegExp(r'\D'), '').length >= 9 &&
+      _name.text.trim().isNotEmpty;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(paymentMethodsApiProvider).create(
+            provider: _provider,
+            phone: _phone.text.trim(),
+            accountName: _name.text.trim(),
+            isDefault: _makeDefault,
+          );
+      ref.invalidate(paymentMethodsProvider);
+      if (mounted) context.pop();
+    } catch (error) {
+      if (mounted) setState(() => _error = asApiException(error).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: SomaColors.surface,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: SomaColors.ink),
+          onPressed: () => context.pop(),
+        ),
+        title: Text('Add Mobile Money', style: SomaText.h3),
+      ),
+      backgroundColor: SomaColors.surface,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ListView(
+                  children: [
+                    Text('Network', style: SomaText.labelBold),
+                    const SizedBox(height: 10),
+                    for (final provider in MomoProvider.values)
+                      _ProviderOption(
+                        provider: provider,
+                        selected: _provider == provider,
+                        onTap: () => setState(() => _provider = provider),
+                      ),
+                    const SizedBox(height: 14),
+                    Text('Phone number', style: SomaText.labelBold),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      onChanged: (_) => setState(() {}),
+                      style: SomaText.label,
+                      decoration: _fieldDecoration('e.g. 024 123 4567'),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Account name', style: SomaText.labelBold),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setState(() {}),
+                      style: SomaText.label,
+                      decoration:
+                          _fieldDecoration('Name registered with the network'),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: SomaColors.primary,
+                      title: Text('Use as default', style: SomaText.label),
+                      value: _makeDefault,
+                      onChanged: (v) => setState(() => _makeDefault = v),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                Text(_error!,
+                    style: SomaText.small.copyWith(color: SomaColors.danger)),
+                const SizedBox(height: 10),
+              ],
+              PrimaryButton(
+                label: 'Save account',
+                busy: _busy,
+                onPressed: _valid ? _save : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
+        filled: true,
+        fillColor: SomaColors.bgSofter,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+          borderSide: const BorderSide(color: SomaColors.primary, width: 1.5),
+        ),
+      );
+}
+
+class _ProviderOption extends StatelessWidget {
+  const _ProviderOption({
+    required this.provider,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final MomoProvider provider;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+            border: Border.all(
+              color: selected ? SomaColors.primary : SomaColors.border,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.phone_android,
+                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(provider.label, style: SomaText.label)),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: selected ? SomaColors.primary : SomaColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 
 from app.modules.enums import PaymentMethod, PaymentStatus
+from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
 from app.modules.payments.repository import PaymentRepository
 from app.providers.payments_paystack.base import PaystackProvider, PaystackStatus
@@ -34,15 +35,30 @@ class PaymentService:
         method: PaymentMethod,
         amount: float,
         payer_email: str,
+        momo: SavedPaymentMethod | None = None,
     ) -> Payment:
-        """Create a payment record, initiating a Paystack transaction when applicable."""
+        """Create a payment record, initiating a Paystack transaction when applicable.
+
+        With a saved MoMo account the wallet is debited directly; otherwise the
+        hosted-checkout transaction is initialized. Either way the reference is
+        the delivery id, so the webhook reconciles both the same way.
+        """
         status = PaymentStatus.PENDING
         provider_ref: str | None = None
 
         if method is PaymentMethod.PAYSTACK:
-            charge = await self._paystack.initialize_payment(
-                email=payer_email, amount=amount, reference=str(delivery_id)
-            )
+            if momo is not None:
+                charge = await self._paystack.charge_momo(
+                    email=payer_email,
+                    amount=amount,
+                    reference=str(delivery_id),
+                    phone=momo.phone,
+                    provider=momo.provider.value,
+                )
+            else:
+                charge = await self._paystack.initialize_payment(
+                    email=payer_email, amount=amount, reference=str(delivery_id)
+                )
             provider_ref = charge.reference
             status = _PAYSTACK_TO_PAYMENT.get(charge.status, PaymentStatus.PENDING)
 

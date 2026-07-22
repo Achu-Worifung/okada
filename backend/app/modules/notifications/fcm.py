@@ -51,6 +51,7 @@ class FirebaseSender:
         title: str,
         body: str,
         data: dict[str, str] | None = None,
+        android_channel_id: str | None = None,
     ) -> None:
         if not tokens:
             return
@@ -60,10 +61,21 @@ class FirebaseSender:
         try:
             from firebase_admin import messaging
 
+            android = (
+                messaging.AndroidConfig(
+                    priority="high",
+                    notification=messaging.AndroidNotification(
+                        channel_id=android_channel_id
+                    ),
+                )
+                if android_channel_id
+                else None
+            )
             message = messaging.MulticastMessage(
                 tokens=tokens,
                 notification=messaging.Notification(title=title, body=body),
                 data={k: str(v) for k, v in (data or {}).items()},
+                android=android,
             )
             await asyncio.to_thread(
                 messaging.send_each_for_multicast, message, app=app
