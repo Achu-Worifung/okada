@@ -16,3 +16,10 @@ class FakeSmsVerifier:
 
     async def check_code(self, phone: str, code: str) -> bool:
         return code == DEV_CODE
+
+
+class FakeSmsSender:
+    """No-network sender. Logs the message so dev can read delivery codes."""
+
+    async def send(self, phone: str, message: str) -> None:
+        logger.info("fake_sms_message", phone=phone, message=message)

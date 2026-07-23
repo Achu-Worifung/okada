@@ -6,12 +6,20 @@ lifecycle. It composes the pricing, geo, payment and tracking collaborators
 """
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import event as sa_event
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
+from app.core.logging import get_logger
+from app.core.storage import FileStorage
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.routing import Drop, cluster_drops, haversine_km
@@ -26,6 +34,7 @@ from app.modules.enums import (
     DeliveryStatus,
     PaymentStatus,
     StopStatus,
+    VerificationMethod,
 )
 from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.payment_methods.models import SavedPaymentMethod
@@ -35,6 +44,16 @@ from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, rider_channel
 from app.modules.users.models import User
 from app.providers.maps.base import GeoPoint, GeoProvider
+from app.providers.sms.base import SmsSender
+
+logger = get_logger(__name__)
+
+# Proof-of-delivery photos are images only.
+_PROOF_EXTENSIONS: dict[str, str] = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
 
 
 def _email_for(sender: User) -> str:
@@ -55,6 +74,8 @@ class DeliveryService:
         payment_methods: SavedPaymentMethodRepository | None = None,
         dispatcher: Dispatcher | None = None,
         notifier: Notifier | None = None,
+        sms_sender: SmsSender | None = None,
+        storage: FileStorage | None = None,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
@@ -66,6 +87,8 @@ class DeliveryService:
         )
         self._dispatcher = dispatcher or NullDispatcher()
         self._notifier = notifier or NullNotifier()
+        self._sms = sms_sender
+        self._storage = storage
 
     def _drops(self, payload: DeliveryCreate) -> list[Drop]:
         """Every drop in the booking (waypoints + final destination), unordered."""
@@ -192,6 +215,12 @@ class DeliveryService:
             recipient_name=final.recipient_name,
             recipient_phone=final.recipient_phone,
             scheduled_at=payload.scheduled_at,
+            verification_method=payload.verification_method,
+            verification_code=(
+                f"{secrets.randbelow(10_000):04d}"
+                if payload.verification_method is VerificationMethod.OTP
+                else None
+            ),
             status=DeliveryStatus.PENDING,
             base_fare=fare.base_fare,
             distance_km=fare.distance_km,
@@ -370,6 +399,48 @@ class DeliveryService:
         )
         return await self._reload(delivery.id)
 
+    async def set_proof_photo(
+        self,
+        delivery_id: uuid.UUID,
+        rider_id: uuid.UUID,
+        *,
+        data: bytes,
+        content_type: str | None,
+    ) -> Delivery:
+        """The assigned rider uploads the proof-of-delivery photo (before they
+        can complete a PHOTO-verified delivery)."""
+        if self._storage is None:
+            raise ConflictError("File storage is not configured.")
+        ext = _PROOF_EXTENSIONS.get((content_type or "").split(";")[0].strip())
+        if ext is None:
+            raise ValidationError("Proof must be a JPG, PNG or WebP photo.")
+        if not data:
+            raise ValidationError("The uploaded photo is empty.")
+
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.rider_id != rider_id:
+            raise ForbiddenError("You are not the rider for this delivery.")
+        if delivery.status not in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):
+            raise ConflictError("The delivery isn't out for delivery yet.")
+
+        key = f"delivery_proofs/{delivery_id}{ext}"
+        delivery.proof_photo_path = await self._storage.save(key=key, data=data)
+        await self._repository.session.flush()
+        return await self._reload(delivery_id)
+
+    async def load_proof_photo(
+        self, delivery_id: uuid.UUID, sender_id: uuid.UUID
+    ) -> bytes:
+        """Serve the proof photo back to the delivery's sender."""
+        if self._storage is None:
+            raise NotFoundError("No proof photo.")
+        delivery = await self.get_for_sender(delivery_id, sender_id)  # owner check
+        if delivery.proof_photo_path is None:
+            raise NotFoundError("No proof photo for this delivery.")
+        return await self._storage.load(delivery.proof_photo_path)
+
     # ----- internal helpers -------------------------------------------------
 
     def _enqueue_dispatch_after_commit(
@@ -411,6 +482,10 @@ class DeliveryService:
             raise ConflictError(
                 "Deliver all earlier stops before completing this delivery."
             )
+        # Enforce the sender's chosen proof of delivery at completion.
+        if payload.status is DeliveryStatus.DELIVERED:
+            self._check_proof_of_delivery(delivery, payload)
+
         delivery.status = payload.status
         if payload.status is DeliveryStatus.DELIVERED:
             delivery.payment_status = PaymentStatus.PAID
@@ -418,8 +493,48 @@ class DeliveryService:
         await self._append_event(
             delivery, payload.status, lat=payload.lat, lng=payload.lng, note=payload.note
         )
+        # Text the recipient their handover code the moment a rider is assigned.
+        if payload.status is DeliveryStatus.ACCEPTED:
+            await self._maybe_send_otp(delivery)
         await self._notifier.notify_status(delivery)  # best-effort sender push
         return await self._reload(delivery.id)
+
+    def _check_proof_of_delivery(
+        self, delivery: Delivery, payload: DeliveryStatusUpdate
+    ) -> None:
+        """Block completion unless the sender's chosen proof is satisfied."""
+        method = delivery.verification_method
+        if method is VerificationMethod.OTP:
+            if not payload.code or payload.code != delivery.verification_code:
+                raise ValidationError(
+                    "Incorrect delivery code. Ask the recipient for the code "
+                    "we texted them.",
+                    details={"reason": "otp_mismatch"},
+                )
+        elif method is VerificationMethod.PHOTO:
+            if delivery.proof_photo_path is None:
+                raise ConflictError(
+                    "Add a proof-of-delivery photo before completing.",
+                    details={"reason": "proof_required"},
+                )
+
+    async def _maybe_send_otp(self, delivery: Delivery) -> None:
+        """Best-effort SMS of the handover code to the recipient. A failure here
+        must never block the rider being assigned the job."""
+        if (
+            delivery.verification_method is not VerificationMethod.OTP
+            or not delivery.verification_code
+            or self._sms is None
+        ):
+            return
+        try:
+            await self._sms.send(
+                delivery.recipient_phone,
+                f"Your Soma delivery code is {delivery.verification_code}. "
+                f"Give it to the rider on drop-off.",
+            )
+        except Exception as exc:  # noqa: BLE001 - best-effort, never fatal
+            logger.warning("delivery_otp_sms_failed", error=str(exc))
 
     async def _append_event(
         self,

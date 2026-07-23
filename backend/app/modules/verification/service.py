@@ -102,7 +102,7 @@ class VerificationService:
             raise ValidationError(f"File too large. Keep documents under {mb} MB.")
 
         key = f"rider_documents/{user_id}/{doc_type.value}{ext}"
-        path = self._storage.save(key=key, data=data)
+        path = await self._storage.save(key=key, data=data)
 
         # Auto-approve in dev (no reviewers, no Firebase, no keys) so the whole
         # rider flow can be exercised end to end. Production reviews for real.
@@ -149,4 +149,4 @@ class VerificationService:
             document = await self._repo.get(document_id)
         if document is None:
             raise NotFoundError("Document not found.")
-        return self._storage.load(document.file_path)
+        return await self._storage.load(document.file_path)

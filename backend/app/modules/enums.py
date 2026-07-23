@@ -81,6 +81,14 @@ class PayoutStatus(StrEnum):
     FAILED = "failed"
 
 
+class VerificationMethod(StrEnum):
+    """How a delivery's handover is confirmed, chosen by the sender at booking."""
+
+    NONE = "none"      # rider marks delivered, no proof (default)
+    OTP = "otp"        # recipient is texted a code; rider enters it to complete
+    PHOTO = "photo"    # rider uploads a proof-of-delivery photo to complete
+
+
 class DocumentType(StrEnum):
     """The documents a rider must submit to get verified."""
 

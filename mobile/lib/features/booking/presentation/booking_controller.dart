@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -73,6 +75,9 @@ class BookingController extends Notifier<BookingDraft> {
     state = state.copyWith(additionalDrops: next);
   }
 
+  void setVerificationMethod(DeliveryVerification method) =>
+      state = state.copyWith(verificationMethod: method);
+
   void setSchedule(DateTime? scheduledAt) =>
       state = state.copyWith(scheduledAt: scheduledAt);
 
@@ -134,6 +139,13 @@ class BookingController extends Notifier<BookingDraft> {
 
 final bookingControllerProvider =
     NotifierProvider<BookingController, BookingDraft>(BookingController.new);
+
+/// The rider's proof-of-delivery photo bytes, for photo-verified deliveries.
+/// autoDispose so the image is dropped when the tracking screen goes away.
+final deliveryProofProvider =
+    FutureProvider.autoDispose.family<Uint8List, String>(
+  (ref, id) => ref.read(deliveriesApiProvider).proofPhoto(id),
+);
 
 /// Coordinates for a route lookup. A record so the family key compares by value
 /// and the same origin/destination pair reuses the cached fetch.

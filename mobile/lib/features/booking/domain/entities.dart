@@ -55,6 +55,32 @@ enum PaymentMethod {
   String get label => this == PaymentMethod.cash ? 'Cash' : 'Paystack';
 }
 
+/// How the sender wants the handover confirmed. Wire values (the enum names)
+/// match the backend: none / otp / photo.
+enum DeliveryVerification {
+  none,
+  otp,
+  photo;
+
+  static DeliveryVerification fromWire(String? value) => switch (value) {
+        'otp' => DeliveryVerification.otp,
+        'photo' => DeliveryVerification.photo,
+        _ => DeliveryVerification.none,
+      };
+
+  String get label => switch (this) {
+        DeliveryVerification.none => 'No confirmation',
+        DeliveryVerification.otp => 'Code (OTP)',
+        DeliveryVerification.photo => 'Photo proof',
+      };
+
+  String get hint => switch (this) {
+        DeliveryVerification.none => 'Rider just marks it delivered',
+        DeliveryVerification.otp => 'We text the recipient a code the rider must enter',
+        DeliveryVerification.photo => 'Rider takes a photo at drop-off',
+      };
+}
+
 class Fare {
   const Fare({
     required this.baseFare,
@@ -201,6 +227,8 @@ class Delivery {
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
+    this.verificationMethod = DeliveryVerification.none,
+    this.proofUploaded = false,
     this.riderId,
     this.scheduledAt,
     this.rating,
@@ -224,6 +252,11 @@ class Delivery {
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
+
+  /// How this delivery's handover is confirmed, and whether the rider has
+  /// uploaded a proof photo (only meaningful when [verificationMethod] is photo).
+  final DeliveryVerification verificationMethod;
+  final bool proofUploaded;
   final String? riderId;
 
   /// When set and still in the future, this delivery hasn't been dispatched
@@ -262,6 +295,9 @@ class Delivery {
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,
         paymentStatus: json['payment_status'] as String,
+        verificationMethod:
+            DeliveryVerification.fromWire(json['verification_method'] as String?),
+        proofUploaded: json['proof_uploaded'] as bool? ?? false,
         riderId: json['rider_id'] as String?,
         scheduledAt: json['scheduled_at'] != null
             ? DateTime.tryParse(json['scheduled_at'] as String)

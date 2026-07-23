@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/dio_client.dart';
@@ -29,6 +30,14 @@ class RiderJobScreen extends ConsumerStatefulWidget {
 class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   late Delivery _delivery = widget.delivery;
   bool _busy = false;
+  final _picker = ImagePicker();
+
+  /// A photo-verified delivery at its final leg needs a proof photo before it
+  /// can be completed — the action becomes "Add proof photo" until one exists.
+  bool get _needsProofFirst =>
+      _delivery.status == DeliveryStatus.inTransit &&
+      _delivery.verificationMethod == DeliveryVerification.photo &&
+      !_delivery.proofUploaded;
 
   DeliveryStatus? get _next => switch (_delivery.status) {
         DeliveryStatus.accepted => DeliveryStatus.pickedUp,
@@ -63,9 +72,95 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   Future<void> _advance() async {
     final next = _next;
     if (next == null || _busy) return;
+
+    // Completing an OTP delivery: collect the recipient's code first.
+    String? code;
+    if (next == DeliveryStatus.delivered &&
+        _delivery.verificationMethod == DeliveryVerification.otp) {
+      code = await _promptForCode();
+      if (code == null) return; // cancelled
+    }
+
     setState(() => _busy = true);
     try {
-      final updated = await ref.read(riderApiProvider).advance(_delivery.id, next);
+      final updated =
+          await ref.read(riderApiProvider).advance(_delivery.id, next, code: code);
+      if (mounted) setState(() => _delivery = updated);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(asApiException(error).message)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _promptForCode() {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: SomaColors.surface,
+        title: Text('Delivery code', style: SomaText.h3),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Ask ${_delivery.recipientName} for the 4-digit code we texted them.',
+              style: SomaText.caption,
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              style: SomaText.h3,
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(
+                counterText: '',
+                hintText: '••••',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel',
+                style: SomaText.labelBold.copyWith(color: SomaColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: Text('Confirm',
+                style: SomaText.labelBold.copyWith(color: SomaColors.primary)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _captureProof() async {
+    if (_busy) return;
+    XFile? shot;
+    try {
+      shot = await _picker.pickImage(source: ImageSource.camera, imageQuality: 80);
+    } catch (_) {
+      shot = null;
+    }
+    // Fall back to the gallery if the camera is unavailable (e.g. emulator).
+    shot ??= await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (shot == null) return;
+
+    setState(() => _busy = true);
+    try {
+      final bytes = await shot.readAsBytes();
+      final updated = await ref
+          .read(riderApiProvider)
+          .uploadProof(_delivery.id, bytes: bytes, filename: shot.name);
       if (mounted) setState(() => _delivery = updated);
     } catch (error) {
       if (mounted) {
@@ -144,11 +239,25 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                       ),
                       const SizedBox(height: 16),
                       _JobFacts(delivery: _delivery),
+                      if (_delivery.verificationMethod != DeliveryVerification.none &&
+                          !delivered) ...[
+                        const SizedBox(height: 12),
+                        _VerificationHint(
+                          method: _delivery.verificationMethod,
+                          proofUploaded: _delivery.proofUploaded,
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       if (delivered)
                         PrimaryButton(
                           label: 'Finish',
                           onPressed: () => context.go('/rider'),
+                        )
+                      else if (_needsProofFirst)
+                        PrimaryButton(
+                          label: 'Add proof photo',
+                          busy: _busy,
+                          onPressed: _captureProof,
                         )
                       else
                         PrimaryButton(
@@ -214,6 +323,44 @@ class _JobFacts extends StatelessWidget {
               Text(money(delivery.fare.totalFare), style: SomaText.titleM),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tells the rider what this delivery needs to be completed (OTP code / photo).
+class _VerificationHint extends StatelessWidget {
+  const _VerificationHint({required this.method, required this.proofUploaded});
+
+  final DeliveryVerification method;
+  final bool proofUploaded;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, text, done) = switch (method) {
+      DeliveryVerification.otp => (
+          Icons.pin_outlined,
+          'Ask the recipient for the code we texted them to complete.',
+          false,
+        ),
+      DeliveryVerification.photo => proofUploaded
+          ? (Icons.check_circle, 'Proof photo added.', true)
+          : (Icons.photo_camera_outlined, 'Take a proof photo at drop-off.', false),
+      DeliveryVerification.none => (Icons.info_outline, '', false),
+    };
+    final color = done ? SomaColors.primary : SomaColors.textSecondary;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: done ? SomaColors.primaryTint : SomaColors.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: SomaText.caption)),
         ],
       ),
     );

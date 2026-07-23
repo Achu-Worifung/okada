@@ -12,6 +12,7 @@ from app.modules.enums import (
     PaymentMethod,
     PaymentStatus,
     StopStatus,
+    VerificationMethod,
 )
 
 
@@ -73,6 +74,9 @@ class DeliveryCreate(BaseModel):
     recipient_phone: str = Field(max_length=20)
     scheduled_at: datetime | None = None
 
+    # How the handover is confirmed. Defaults to no verification.
+    verification_method: VerificationMethod = VerificationMethod.NONE
+
     payment_method: PaymentMethod
     # A saved Mobile Money account to debit directly (must belong to the
     # sender). None = the plain Paystack checkout flow.
@@ -90,6 +94,9 @@ class DeliveryStatusUpdate(BaseModel):
     lat: float | None = None
     lng: float | None = None
     note: str | None = Field(default=None, max_length=255)
+    # The handover code the rider collected from the recipient, required to
+    # complete an OTP-verified delivery.
+    code: str | None = Field(default=None, max_length=8)
 
 
 class DeliveryRatingCreate(BaseModel):
@@ -121,6 +128,11 @@ class DeliveryRead(BaseModel):
     recipient_name: str
     recipient_phone: str
     scheduled_at: datetime | None
+
+    # Proof-of-delivery method + whether a proof photo has been uploaded. The
+    # OTP code itself is never exposed (only the recipient is told it).
+    verification_method: VerificationMethod
+    proof_uploaded: bool
 
     status: DeliveryStatus
     base_fare: float

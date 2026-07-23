@@ -335,6 +335,11 @@ class _StatusSheet extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               if (delivered) ...[
+                if (delivery.verificationMethod == DeliveryVerification.photo &&
+                    delivery.proofUploaded) ...[
+                  _ProofPhoto(deliveryId: delivery.id),
+                  const SizedBox(height: 16),
+                ],
                 _RiderRating(deliveryId: delivery.id, initialRating: delivery.rating),
                 const SizedBox(height: 16),
               ],
@@ -461,6 +466,60 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
             'sending with Soma.',
             textAlign: TextAlign.center,
             style: SomaText.body,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The rider's proof-of-delivery photo, shown to the sender once delivered.
+/// Tapping opens it full-screen. Fails quietly — a missing photo shouldn't
+/// clutter the arrival moment.
+class _ProofPhoto extends ConsumerWidget {
+  const _ProofPhoto({required this.deliveryId});
+
+  final String deliveryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final proof = ref.watch(deliveryProofProvider(deliveryId));
+    return proof.when(
+      loading: () => const SizedBox(
+        height: 64,
+        child: Center(
+          child: CircularProgressIndicator(color: SomaColors.primary),
+        ),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (bytes) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Proof of delivery', style: SomaText.labelBold),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(16),
+                child: InteractiveViewer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+                    child: Image.memory(bytes),
+                  ),
+                ),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+              child: Image.memory(
+                bytes,
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.cover,
+              ),
+            ),
           ),
         ],
       ),

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.redis import redis_enabled
+from app.core.storage import build_file_storage
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, Dispatcher, NullDispatcher
@@ -20,6 +21,7 @@ from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import get_broadcaster
 from app.providers.maps.factory import build_geo_provider
 from app.providers.payments_paystack.factory import build_paystack_provider
+from app.providers.sms.factory import build_sms_sender
 
 
 def build_delivery_service(
@@ -41,4 +43,6 @@ def build_delivery_service(
         broadcaster=get_broadcaster(),
         dispatcher=dispatcher,
         notifier=build_notifier(session, settings),
+        sms_sender=build_sms_sender(settings),
+        storage=build_file_storage(settings),
     )

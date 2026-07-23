@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from app.core.deps import GeoProviderDep, PaginationDep
 from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
@@ -178,6 +178,22 @@ async def advance_delivery(
 ) -> DeliveryRead:
     """The assigned rider advances their job (picked_up → in_transit → delivered)."""
     delivery = await service.advance_by_rider(delivery_id, user_id, payload)
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post("/deliveries/{delivery_id}/proof", response_model=DeliveryRead)
+async def upload_proof_photo(
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> DeliveryRead:
+    """The assigned rider uploads the proof-of-delivery photo. Required before
+    completing a PHOTO-verified delivery."""
+    data = await file.read()
+    delivery = await service.set_proof_photo(
+        delivery_id, user_id, data=data, content_type=file.content_type
+    )
     return DeliveryRead.model_validate(delivery)
 
 

@@ -15,6 +15,7 @@ from app.modules.enums import (
     PaymentMethod,
     PaymentStatus,
     StopStatus,
+    VerificationMethod,
 )
 
 
@@ -76,6 +77,18 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
+    # Proof of delivery, chosen by the sender at booking. For OTP,
+    # ``verification_code`` is texted to the recipient and the rider must enter
+    # it to complete; for PHOTO, ``proof_photo_path`` (a storage key) must be
+    # set before completion. NONE leaves completion unguarded (the default).
+    verification_method: Mapped[VerificationMethod] = mapped_column(
+        str_enum(VerificationMethod, "verification_method"),
+        default=VerificationMethod.NONE,
+        nullable=False,
+    )
+    verification_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    proof_photo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Sender's post-delivery rating of the rider (1-5), set at most once.
     rating: Mapped[int | None] = mapped_column(nullable=True)
     rating_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -85,6 +98,11 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         order_by="DeliveryEvent.created_at",
     )
+
+    @property
+    def proof_uploaded(self) -> bool:
+        """Whether a proof-of-delivery photo has been stored (for DeliveryRead)."""
+        return self.proof_photo_path is not None
 
     # Earlier drop-offs (waypoints) for a multi-stop delivery, in visiting order.
     # Empty for an ordinary single-drop delivery, whose only drop is the

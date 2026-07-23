@@ -75,10 +75,14 @@ class Settings(BaseSettings):
     # leave unset to disable push (offers/updates still flow over WebSockets).
     fcm_credentials_file: str | None = None
 
-    # Uploaded files (rider verification documents). Local-disk root today; in
-    # Docker this is a mounted volume so uploads survive rebuilds.
+    # Uploaded files (rider verification documents + delivery proof photos).
+    # Stored in Azure Blob Storage when a connection string is configured;
+    # otherwise on local disk (dev/tests, and the single-node fallback). In
+    # Docker the local root is a mounted volume so uploads survive rebuilds.
     upload_dir: str = "uploads"
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per document
+    azure_storage_connection_string: str | None = None
+    azure_storage_container: str = "soma-uploads"
 
     # Shared secret for the admin verification endpoints (approve/reject). When
     # unset, those endpoints are unavailable — no accidental open admin in dev.
@@ -90,6 +94,9 @@ class Settings(BaseSettings):
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
     twilio_verify_service_sid: str | None = None
+    # Sender number for plain SMS (delivery OTP to recipients), via Twilio
+    # Programmable SMS. Distinct from Verify above, which owns its own codes.
+    twilio_from_number: str | None = None
 
     google_maps_api_key: str | None = None
 
