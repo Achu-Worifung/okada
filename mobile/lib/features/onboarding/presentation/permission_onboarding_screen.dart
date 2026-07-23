@@ -50,6 +50,10 @@ class _PermissionOnboardingScreenState
     setState(() => _busy = true);
     try {
       await _steps[_step].permission.request();
+    } catch (_) {
+      // Some platforms (notably web) don't implement every permission and throw
+      // on request. Treat that like a skip so onboarding never dead-ends —
+      // consistent with the fail-soft handling in LocationService/PushService.
     } finally {
       if (mounted) setState(() => _busy = false);
     }
