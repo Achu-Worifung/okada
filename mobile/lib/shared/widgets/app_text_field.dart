@@ -12,6 +12,8 @@ class AppTextField extends StatelessWidget {
     this.focusNode,
     this.hintText,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
+    this.autofocus = false,
     this.prefix,
     this.maxLines = 1,
     this.onChanged,
@@ -22,6 +24,8 @@ class AppTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final String? hintText;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
+  final bool autofocus;
   final Widget? prefix;
   final int maxLines;
   final ValueChanged<String>? onChanged;
@@ -34,6 +38,8 @@ class AppTextField extends StatelessWidget {
       controller: controller,
       focusNode: focusNode,
       keyboardType: keyboardType,
+      textCapitalization: textCapitalization,
+      autofocus: autofocus,
       maxLines: maxLines,
       onChanged: onChanged,
       onTap: onTap,

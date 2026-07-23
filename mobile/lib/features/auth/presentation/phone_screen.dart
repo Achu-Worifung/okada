@@ -72,10 +72,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Enter your phone\nnumber', style: SomaText.h1),
+                      Text('Welcome to Soma', style: SomaText.h1),
                       const SizedBox(height: 10),
                       Text(
-                        "We'll text you a code to verify it's really you.",
+                        'Enter your number to sign up or log in — '
+                        "we'll text you a code.",
                         style: SomaText.body,
                       ),
                       const SizedBox(height: 30),

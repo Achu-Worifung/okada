@@ -16,6 +16,7 @@ import '../../features/booking/presentation/route_screen.dart';
 import '../../features/booking/presentation/schedule_screen.dart';
 import '../../features/booking/presentation/stops_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/onboarding/presentation/name_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
 import '../../features/payment_methods/presentation/add_payment_method_screen.dart';
@@ -37,6 +38,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(authControllerProvider, (prev, next) {
     if (prev?.isAuthenticated != next.isAuthenticated ||
         prev?.initializing != next.initializing ||
+        prev?.needsProfile != next.needsProfile ||
         prev?.needsOnboarding != next.needsOnboarding) {
       refresh.value++;
     }
@@ -53,16 +55,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.initializing) return loc == '/' ? null : '/';
 
       final loggedIn = auth.isAuthenticated;
-      // Freshly signed-up users are detoured through the one-time permission
-      // onboarding before they can reach any authenticated screen.
-      final home = auth.needsOnboarding ? '/onboarding' : '/home';
+      // Freshly signed-up users are detoured through the one-time onboarding —
+      // first their name, then the permission primers — before they can reach
+      // any authenticated screen.
+      final home = auth.needsProfile
+          ? '/onboarding/name'
+          : auth.needsOnboarding
+              ? '/onboarding'
+              : '/home';
       if (loc == '/') return loggedIn ? home : '/welcome';
 
       final goingToAuth = _authRoutes.contains(loc);
       if (!loggedIn && !goingToAuth) return '/welcome';
       if (loggedIn && goingToAuth) return home;
-      if (loc == '/onboarding') return loggedIn && auth.needsOnboarding ? null : home;
-      if (loggedIn && auth.needsOnboarding) return '/onboarding';
+      if (loc == '/onboarding/name' || loc == '/onboarding') {
+        return loc == home ? null : home;
+      }
+      if (loggedIn && (auth.needsProfile || auth.needsOnboarding)) return home;
       return null;
     },
     routes: [
@@ -72,6 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/otp',
         builder: (_, state) => OtpScreen(phone: state.uri.queryParameters['phone'] ?? ''),
+      ),
+      GoRoute(
+        path: '/onboarding/name',
+        builder: (_, __) => const NameScreen(),
       ),
       GoRoute(
         path: '/onboarding',

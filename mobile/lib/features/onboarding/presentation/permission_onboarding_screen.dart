@@ -65,6 +65,17 @@ class _PermissionOnboardingScreenState
     if (mounted) context.go('/home');
   }
 
+  /// The Lyft-style personal beat: the first step greets the user by the name
+  /// they just gave us, so onboarding reads as one continuous conversation.
+  String _titleFor(int index) {
+    final step = _steps[index];
+    if (index != 0) return step.title;
+    final name = ref.read(authControllerProvider).user?.name?.trim();
+    if (name == null || name.isEmpty) return step.title;
+    final first = name.split(RegExp(r'\s+')).first;
+    return 'Great to meet you, $first.\n${step.title}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final step = _steps[_step];
@@ -103,7 +114,7 @@ class _PermissionOnboardingScreenState
                         ),
                       ),
                       const SizedBox(height: 32),
-                      Text(step.title, style: SomaText.h1),
+                      Text(_titleFor(_step), style: SomaText.h1),
                       const SizedBox(height: 12),
                       Text(step.body, style: SomaText.body),
                       const Spacer(),

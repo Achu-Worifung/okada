@@ -110,11 +110,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Verify your number', style: SomaText.h1),
+                      Text('Code sent — check\nyour texts', style: SomaText.h1),
                       const SizedBox(height: 10),
                       Text.rich(
                         TextSpan(
-                          text: 'Enter the 6-digit code sent to\n',
+                          text: 'Enter the 6-digit code we sent to\n',
                           style: SomaText.body,
                           children: [
                             TextSpan(
@@ -151,14 +151,15 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                       const SizedBox(height: 14),
                       if (_resendSeconds > 0)
                         Text(
-                          'Resend code in 0:${_resendSeconds.toString().padLeft(2, '0')}',
+                          'Problems receiving the code? Resend in '
+                          '0:${_resendSeconds.toString().padLeft(2, '0')}',
                           style: SomaText.caption,
                         )
                       else
                         GestureDetector(
                           onTap: _resend,
                           child: Text(
-                            'Resend code',
+                            'Problems receiving the code? Resend it',
                             style: SomaText.caption.copyWith(
                               color: SomaColors.primary,
                               fontWeight: FontWeight.w700,

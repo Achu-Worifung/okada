@@ -33,6 +33,11 @@ class AuthState {
 
   bool get isAuthenticated => user != null;
 
+  /// True while the signed-in user hasn't told us their name yet. The router
+  /// detours these sessions through `/onboarding/name` before anything else.
+  bool get needsProfile =>
+      user != null && (user!.name == null || user!.name!.trim().isEmpty);
+
   AuthState copyWith({
     AppUser? user,
     bool? initializing,

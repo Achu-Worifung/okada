@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/colors.dart';
-import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/primary_button.dart';
 
-/// Screen 01 — brand, value proposition and role selection.
+/// Screen 01 — brand and value proposition. One primary path ("Get started"
+/// → phone sign-in, which handles both sign-up and log-in) plus a quiet
+/// secondary link for would-be riders.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -43,22 +45,7 @@ class WelcomeScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 26),
-                      AspectRatio(
-                        aspectRatio: 1.6,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(22),
-                            color: SomaColors.bgSofter,
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.delivery_dining,
-                              size: 72,
-                              color: SomaColors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ),
+                      const _RouteHero(),
                       const SizedBox(height: 26),
                       Text(
                         'Send anything,\nacross the city.',
@@ -66,41 +53,42 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Book a rider to pick up and deliver your package in minutes — no middleman.',
+                        'Book an okada rider in seconds, then watch your '
+                        'package move in real time.',
                         style: SomaText.body,
                       ),
                       const Spacer(),
-                      _RoleCard(
-                        title: 'Send a package',
-                        subtitle: 'Request a pickup now',
-                        icon: Icons.inventory_2_outlined,
-                        highlighted: true,
-                        onTap: () => context.push('/phone'),
+                      PrimaryButton(
+                        label: 'Get started',
+                        trailingArrow: true,
+                        onPressed: () => context.push('/phone'),
                       ),
-                      const SizedBox(height: 12),
-                      _RoleCard(
-                        title: 'Become a rider',
-                        subtitle: 'Earn delivering packages',
-                        icon: Icons.two_wheeler_outlined,
-                        onTap: () => context.push('/phone'),
-                      ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
                       Center(
-                        child: GestureDetector(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
                           onTap: () => context.push('/phone'),
-                          child: Text.rich(
-                            TextSpan(
-                              text: 'Already have an account? ',
-                              style: SomaText.label.copyWith(
-                                color: SomaColors.textSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                TextSpan(
-                                  text: 'Log in',
+                                Text(
+                                  'Ready to earn? ',
                                   style: SomaText.label.copyWith(
-                                    color: SomaColors.primary,
+                                    color: SomaColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
                                   ),
+                                ),
+                                Text('Become a rider', style: SomaText.label),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.arrow_forward,
+                                  size: 16,
+                                  color: SomaColors.ink,
                                 ),
                               ],
                             ),
@@ -119,78 +107,144 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-    this.highlighted = false,
-  });
+/// The welcome hero: a stylised map in the tertiary map tones with a Signal
+/// Green route that draws itself from pickup dot to destination pin — the
+/// product's promise ("your package, moving, live") told in one image.
+class _RouteHero extends StatefulWidget {
+  const _RouteHero();
 
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool highlighted;
+  @override
+  State<_RouteHero> createState() => _RouteHeroState();
+}
+
+class _RouteHeroState extends State<_RouteHero>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Honor the system "remove animations" setting: land on the finished
+    // illustration instead of drawing the route in.
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: highlighted ? SomaColors.primaryTint : SomaColors.surface,
-          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(
-            color: highlighted
-                ? SomaColors.primaryTintBorder
-                : SomaColors.border,
-            width: 1.5,
+    return AspectRatio(
+      aspectRatio: 1.6,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => CustomPaint(
+            painter: _RouteHeroPainter(
+              progress: Curves.easeOutQuart.transform(_controller.value),
+            ),
+            child: const SizedBox.expand(),
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: highlighted ? SomaColors.primary : SomaColors.bgSofter,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: highlighted ? Colors.white : SomaColors.ink,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: SomaText.titleM),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: SomaText.caption.copyWith(
-                      color: highlighted
-                          ? SomaColors.primaryTextOnTint
-                          : SomaColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: highlighted ? SomaColors.primary : SomaColors.textMuted,
-            ),
-          ],
         ),
       ),
     );
   }
+}
+
+class _RouteHeroPainter extends CustomPainter {
+  _RouteHeroPainter({required this.progress});
+
+  /// 0 → 1: how much of the route has been drawn. The destination pin scales
+  /// in over the last quarter of the drive.
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint()..color = SomaColors.mapBase;
+    canvas.drawRect(Offset.zero & size, paint);
+
+    // City blocks — sparse rounded rects in the two darker map tones.
+    void block(double x, double y, double bw, double bh, Color color) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x * w, y * h, bw * w, bh * h),
+          const Radius.circular(10),
+        ),
+        Paint()..color = color,
+      );
+    }
+
+    block(-0.06, -0.10, 0.30, 0.34, SomaColors.mapBlock);
+    block(0.30, -0.10, 0.22, 0.20, SomaColors.mapPark);
+    block(0.64, 0.08, 0.26, 0.26, SomaColors.mapBlock);
+    block(-0.06, 0.42, 0.20, 0.30, SomaColors.mapPark);
+    block(0.22, 0.52, 0.26, 0.34, SomaColors.mapBlock);
+    block(0.58, 0.62, 0.20, 0.28, SomaColors.mapBlock);
+    block(0.86, 0.48, 0.20, 0.30, SomaColors.mapPark);
+
+    // The route: pickup (bottom-left) to destination (upper-right).
+    final start = Offset(0.14 * w, 0.80 * h);
+    final end = Offset(0.80 * w, 0.30 * h);
+    final route = Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(
+        0.38 * w, 0.86 * h, //
+        0.52 * w, 0.16 * h,
+        end.dx, end.dy,
+      );
+
+    final metric = route.computeMetrics().first;
+    final drawn = metric.extractPath(0, metric.length * progress);
+    canvas.drawPath(
+      drawn,
+      Paint()
+        ..color = SomaColors.primary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Pickup dot: green core in a white ring, present from the first frame.
+    canvas.drawCircle(start, 9, Paint()..color = SomaColors.surface);
+    canvas.drawCircle(start, 5.5, Paint()..color = SomaColors.primary);
+
+    // Destination pin: ring on a stem, scaling in as the route arrives.
+    final pinScale = ((progress - 0.75) / 0.25).clamp(0.0, 1.0);
+    if (pinScale > 0) {
+      final head = Offset(end.dx, end.dy - 26 * pinScale);
+      canvas.drawLine(
+        end,
+        head,
+        Paint()
+          ..color = SomaColors.primary
+          ..strokeWidth = 5
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(head, 13 * pinScale, Paint()..color = SomaColors.primary);
+      canvas.drawCircle(head, 5.5 * pinScale, Paint()..color = SomaColors.mapBase);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RouteHeroPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
