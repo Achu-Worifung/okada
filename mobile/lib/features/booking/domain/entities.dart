@@ -169,30 +169,41 @@ class DropDraft {
 /// A single drop-off within a multi-stop delivery (read model).
 class DeliveryStop {
   const DeliveryStop({
+    required this.id,
     required this.sequence,
     required this.dropoffAddress,
     required this.dropoffLat,
     required this.dropoffLng,
     required this.recipientName,
     required this.status,
+    this.recipientPhone = '',
+    this.proofUploaded = false,
   });
 
+  final String id;
   final int sequence;
   final String dropoffAddress;
   final double dropoffLat;
   final double dropoffLng;
   final String recipientName;
+  final String recipientPhone;
   final String status; // 'pending' | 'delivered'
+
+  /// Whether this stop's proof photo is uploaded (photo verification).
+  final bool proofUploaded;
 
   bool get isDelivered => status == 'delivered';
 
   factory DeliveryStop.fromJson(Map<String, dynamic> json) => DeliveryStop(
+        id: json['id'] as String,
         sequence: json['sequence'] as int,
         dropoffAddress: json['dropoff_address'] as String,
         dropoffLat: (json['dropoff_lat'] as num).toDouble(),
         dropoffLng: (json['dropoff_lng'] as num).toDouble(),
         recipientName: json['recipient_name'] as String,
+        recipientPhone: json['recipient_phone'] as String? ?? '',
         status: json['status'] as String,
+        proofUploaded: json['proof_uploaded'] as bool? ?? false,
       );
 }
 

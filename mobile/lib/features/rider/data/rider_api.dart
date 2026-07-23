@@ -63,6 +63,37 @@ class RiderApi {
     return Delivery.fromJson(response.data!);
   }
 
+  /// Mark one waypoint delivered (multi-drop). [code] is the recipient's
+  /// handover code, required when the delivery uses OTP verification.
+  Future<Delivery> completeStop(
+    String deliveryId,
+    String stopId, {
+    String? code,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/riders/deliveries/$deliveryId/stops/$stopId/delivered',
+      data: {if (code != null) 'code': code},
+    );
+    return Delivery.fromJson(response.data!);
+  }
+
+  /// Upload a waypoint's proof-of-delivery photo (photo-verified multi-drop).
+  Future<Delivery> uploadStopProof(
+    String deliveryId,
+    String stopId, {
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/riders/deliveries/$deliveryId/stops/$stopId/proof',
+      data: form,
+    );
+    return Delivery.fromJson(response.data!);
+  }
+
   /// The rider's current in-progress job, if any — lets the active-job screen
   /// re-hydrate after a cold restart instead of relying solely on the router
   /// `extra` handed off at accept time. Null when there's nothing in progress.

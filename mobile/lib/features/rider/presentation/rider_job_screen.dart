@@ -32,52 +32,91 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   bool _busy = false;
   final _picker = ImagePicker();
 
-  /// A photo-verified delivery at its final leg needs a proof photo before it
-  /// can be completed — the action becomes "Add proof photo" until one exists.
+  /// The next waypoint still to deliver, once the rider is out for delivery.
+  /// Null when there are none left (or the rider isn't in transit yet) — then
+  /// the active leg is the final drop.
+  DeliveryStop? get _currentStop {
+    if (_delivery.status != DeliveryStatus.inTransit) return null;
+    for (final stop in _delivery.stops) {
+      if (!stop.isDelivered) return stop;
+    }
+    return null;
+  }
+
+  // The active leg's target — a waypoint while any remain, else the final drop.
+  String get _targetName => _currentStop?.recipientName ?? _delivery.recipientName;
+  String get _targetPhone => _currentStop?.recipientPhone ?? _delivery.recipientPhone;
+  bool get _targetProofUploaded =>
+      _currentStop?.proofUploaded ?? _delivery.proofUploaded;
+
+  /// A photo-verified leg needs its proof photo before it can be completed —
+  /// the action becomes "Add proof photo" until one exists.
   bool get _needsProofFirst =>
       _delivery.status == DeliveryStatus.inTransit &&
       _delivery.verificationMethod == DeliveryVerification.photo &&
-      !_delivery.proofUploaded;
+      !_targetProofUploaded;
 
-  DeliveryStatus? get _next => switch (_delivery.status) {
-        DeliveryStatus.accepted => DeliveryStatus.pickedUp,
-        DeliveryStatus.pickedUp => DeliveryStatus.inTransit,
-        DeliveryStatus.inTransit => DeliveryStatus.delivered,
-        _ => null,
-      };
+  String get _actionLabel {
+    if (_needsProofFirst) return 'Add proof photo';
+    return switch (_delivery.status) {
+      DeliveryStatus.accepted => 'Confirm pickup',
+      DeliveryStatus.pickedUp => 'Start delivery',
+      DeliveryStatus.inTransit =>
+        _currentStop != null ? 'Complete stop' : 'Complete delivery',
+      _ => 'Done',
+    };
+  }
 
-  String get _actionLabel => switch (_delivery.status) {
-        DeliveryStatus.accepted => 'Confirm pickup',
-        DeliveryStatus.pickedUp => 'Start delivery',
-        DeliveryStatus.inTransit => 'Complete delivery',
-        _ => 'Done',
-      };
-
-  ({String title, String subtitle}) get _copy => switch (_delivery.status) {
-        DeliveryStatus.accepted => (
+  ({String title, String subtitle}) get _copy {
+    final stop = _currentStop;
+    if (_delivery.status == DeliveryStatus.inTransit && stop != null) {
+      final total = _delivery.stops.length + 1; // waypoints + final drop
+      return (
+        title: 'Stop ${stop.sequence + 1} of $total',
+        subtitle: 'To ${stop.recipientName} · ${stop.dropoffAddress}',
+      );
+    }
+    return switch (_delivery.status) {
+      DeliveryStatus.accepted => (
           title: 'Head to pickup',
           subtitle: _delivery.pickupAddress,
         ),
-        DeliveryStatus.pickedUp => (
+      DeliveryStatus.pickedUp => (
           title: 'Deliver the package',
           subtitle: _delivery.dropoffAddress,
         ),
-        DeliveryStatus.inTransit => (
-          title: 'On the way',
+      DeliveryStatus.inTransit => (
+          title: _delivery.isMultiDrop ? 'Final drop' : 'On the way',
           subtitle: 'To ${_delivery.recipientName}',
         ),
-        _ => (title: 'Delivered', subtitle: 'Nice work — job complete.'),
-      };
+      _ => (title: 'Delivered', subtitle: 'Nice work — job complete.'),
+    };
+  }
+
+  /// The single tap handler for the primary button. Routes to proof capture,
+  /// waypoint completion, or the plain lifecycle advance as appropriate.
+  Future<void> _onPrimary() async {
+    if (_busy) return;
+    if (_needsProofFirst) return _captureProof();
+    final stop = _currentStop;
+    if (stop != null) return _completeStop(stop);
+    return _advance();
+  }
 
   Future<void> _advance() async {
-    final next = _next;
-    if (next == null || _busy) return;
+    final next = switch (_delivery.status) {
+      DeliveryStatus.accepted => DeliveryStatus.pickedUp,
+      DeliveryStatus.pickedUp => DeliveryStatus.inTransit,
+      DeliveryStatus.inTransit => DeliveryStatus.delivered,
+      _ => null,
+    };
+    if (next == null) return;
 
-    // Completing an OTP delivery: collect the recipient's code first.
+    // Completing an OTP delivery: collect the final recipient's code first.
     String? code;
     if (next == DeliveryStatus.delivered &&
         _delivery.verificationMethod == DeliveryVerification.otp) {
-      code = await _promptForCode();
+      code = await _promptForCode(_delivery.recipientName);
       if (code == null) return; // cancelled
     }
 
@@ -87,17 +126,32 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           await ref.read(riderApiProvider).advance(_delivery.id, next, code: code);
       if (mounted) setState(() => _delivery = updated);
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
-      }
+      _showError(error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<String?> _promptForCode() {
+  Future<void> _completeStop(DeliveryStop stop) async {
+    String? code;
+    if (_delivery.verificationMethod == DeliveryVerification.otp) {
+      code = await _promptForCode(stop.recipientName);
+      if (code == null) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final updated = await ref
+          .read(riderApiProvider)
+          .completeStop(_delivery.id, stop.id, code: code);
+      if (mounted) setState(() => _delivery = updated);
+    } catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _promptForCode(String recipientName) {
     final controller = TextEditingController();
     return showDialog<String>(
       context: context,
@@ -109,7 +163,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Ask ${_delivery.recipientName} for the 4-digit code we texted them.',
+              'Ask $recipientName for the 4-digit code we texted them.',
               style: SomaText.caption,
             ),
             const SizedBox(height: 14),
@@ -144,7 +198,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   }
 
   Future<void> _captureProof() async {
-    if (_busy) return;
+    final stop = _currentStop;
     XFile? shot;
     try {
       shot = await _picker.pickImage(source: ImageSource.camera, imageQuality: 80);
@@ -158,18 +212,24 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
     setState(() => _busy = true);
     try {
       final bytes = await shot.readAsBytes();
-      final updated = await ref
-          .read(riderApiProvider)
-          .uploadProof(_delivery.id, bytes: bytes, filename: shot.name);
+      final api = ref.read(riderApiProvider);
+      final updated = stop != null
+          ? await api.uploadStopProof(_delivery.id, stop.id,
+              bytes: bytes, filename: shot.name)
+          : await api.uploadProof(_delivery.id, bytes: bytes, filename: shot.name);
       if (mounted) setState(() => _delivery = updated);
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
-      }
+      _showError(error);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showError(Object error) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(asApiException(error).message)),
+      );
     }
   }
 
@@ -177,6 +237,9 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   Widget build(BuildContext context) {
     final delivered = _delivery.status == DeliveryStatus.delivered;
     final copy = _copy;
+    // Navigate to the active leg's destination — the current waypoint while any
+    // remain, otherwise the final drop.
+    final stop = _currentStop;
 
     return Scaffold(
       body: Stack(
@@ -184,7 +247,10 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           Positioned.fill(
             child: SomaMap(
               pickup: LatLng(_delivery.pickupLat, _delivery.pickupLng),
-              dropoff: LatLng(_delivery.dropoffLat, _delivery.dropoffLng),
+              dropoff: LatLng(
+                stop?.dropoffLat ?? _delivery.dropoffLat,
+                stop?.dropoffLng ?? _delivery.dropoffLng,
+              ),
             ),
           ),
           Align(
@@ -238,13 +304,17 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      _JobFacts(delivery: _delivery),
+                      _JobFacts(
+                        recipientName: _targetName,
+                        recipientPhone: _targetPhone,
+                        earning: _delivery.fare.totalFare,
+                      ),
                       if (_delivery.verificationMethod != DeliveryVerification.none &&
-                          !delivered) ...[
+                          _delivery.status == DeliveryStatus.inTransit) ...[
                         const SizedBox(height: 12),
                         _VerificationHint(
                           method: _delivery.verificationMethod,
-                          proofUploaded: _delivery.proofUploaded,
+                          proofUploaded: _targetProofUploaded,
                         ),
                       ],
                       const SizedBox(height: 16),
@@ -253,17 +323,11 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                           label: 'Finish',
                           onPressed: () => context.go('/rider'),
                         )
-                      else if (_needsProofFirst)
-                        PrimaryButton(
-                          label: 'Add proof photo',
-                          busy: _busy,
-                          onPressed: _captureProof,
-                        )
                       else
                         PrimaryButton(
                           label: _actionLabel,
                           busy: _busy,
-                          onPressed: _advance,
+                          onPressed: _onPrimary,
                         ),
                     ],
                   ),
@@ -278,9 +342,15 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
 }
 
 class _JobFacts extends StatelessWidget {
-  const _JobFacts({required this.delivery});
+  const _JobFacts({
+    required this.recipientName,
+    required this.recipientPhone,
+    required this.earning,
+  });
 
-  final Delivery delivery;
+  final String recipientName;
+  final String recipientPhone;
+  final double earning;
 
   @override
   Widget build(BuildContext context) {
@@ -298,7 +368,7 @@ class _JobFacts extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  delivery.recipientName,
+                  recipientName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: SomaText.label,
@@ -309,9 +379,9 @@ class _JobFacts extends StatelessWidget {
                 'Paid',
                 style: SomaText.small,
               ),
-              if (delivery.recipientPhone.isNotEmpty) ...[
+              if (recipientPhone.isNotEmpty) ...[
                 const SizedBox(width: 12),
-                _CallRecipientButton(phone: delivery.recipientPhone),
+                _CallRecipientButton(phone: recipientPhone),
               ],
             ],
           ),
@@ -320,7 +390,7 @@ class _JobFacts extends StatelessWidget {
             children: [
               Text('You earn', style: SomaText.label),
               const Spacer(),
-              Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+              Text(money(earning), style: SomaText.titleM),
             ],
           ),
         ],
