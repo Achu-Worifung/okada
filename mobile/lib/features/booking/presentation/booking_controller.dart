@@ -147,6 +147,15 @@ final deliveryProofProvider =
   (ref, id) => ref.read(deliveriesApiProvider).proofPhoto(id),
 );
 
+/// A waypoint's proof photo bytes, keyed by (deliveryId, stopId).
+typedef StopRef = ({String deliveryId, String stopId});
+
+final deliveryStopProofProvider =
+    FutureProvider.autoDispose.family<Uint8List, StopRef>(
+  (ref, ref_) =>
+      ref.read(deliveriesApiProvider).stopProofPhoto(ref_.deliveryId, ref_.stopId),
+);
+
 /// Coordinates for a route lookup. A record so the family key compares by value
 /// and the same origin/destination pair reuses the cached fetch.
 typedef RouteQuery = ({

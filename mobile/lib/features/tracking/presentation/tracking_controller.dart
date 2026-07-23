@@ -28,21 +28,29 @@ class TrackingState {
     this.status,
     this.riderPosition,
     required this.connection,
+    this.deliveredStopIds = const {},
   });
 
   final DeliveryStatus? status;
   final LatLng? riderPosition;
   final TrackingConnection connection;
 
+  /// Ids of waypoints reported delivered live over the channel (multi-drop).
+  /// Merged with each stop's fetched status so progress shows without a refetch.
+  final Set<String> deliveredStopIds;
+
   @override
   bool operator ==(Object other) =>
       other is TrackingState &&
       other.status == status &&
       other.riderPosition == riderPosition &&
-      other.connection == connection;
+      other.connection == connection &&
+      other.deliveredStopIds.length == deliveredStopIds.length &&
+      other.deliveredStopIds.containsAll(deliveredStopIds);
 
   @override
-  int get hashCode => Object.hash(status, riderPosition, connection);
+  int get hashCode =>
+      Object.hash(status, riderPosition, connection, deliveredStopIds.length);
 }
 
 /// Live status stream over the tracking WebSocket, hardened for spotty mobile
@@ -61,6 +69,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
   var attempt = 0;
   DeliveryStatus? lastStatus;
   LatLng? lastPosition;
+  final deliveredStops = <String>{};
 
   while (true) {
     yield TrackingState(
@@ -69,6 +78,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
       connection: attempt == 0
           ? TrackingConnection.connecting
           : TrackingConnection.reconnecting,
+      deliveredStopIds: {...deliveredStops},
     );
 
     try {
@@ -89,8 +99,23 @@ final trackingStatusProvider = StreamProvider.autoDispose
               status: lastStatus,
               riderPosition: lastPosition,
               connection: TrackingConnection.live,
+              deliveredStopIds: {...deliveredStops},
             );
           }
+          continue;
+        }
+
+        // A waypoint was delivered (multi-drop) — advance the progress list
+        // without touching the overall lifecycle status.
+        if (map['type'] == 'stop_delivered') {
+          final stopId = map['stop_id'] as String?;
+          if (stopId != null) deliveredStops.add(stopId);
+          yield TrackingState(
+            status: lastStatus,
+            riderPosition: lastPosition,
+            connection: TrackingConnection.live,
+            deliveredStopIds: {...deliveredStops},
+          );
           continue;
         }
 
@@ -100,6 +125,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
           status: status,
           riderPosition: lastPosition,
           connection: TrackingConnection.live,
+          deliveredStopIds: {...deliveredStops},
         );
         // Delivered/cancelled are terminal — no further updates will arrive, so
         // stop here rather than churning through reconnect attempts.
@@ -119,6 +145,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
       status: lastStatus,
       riderPosition: lastPosition,
       connection: TrackingConnection.offline,
+      deliveredStopIds: {...deliveredStops},
     );
     await Future<void>.delayed(_reconnectDelay(attempt));
   }
