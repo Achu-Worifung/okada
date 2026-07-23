@@ -123,6 +123,18 @@ async def get_proof_photo(
     return Response(content=data, media_type=_sniff_image_type(data))
 
 
+@router.get("/{delivery_id}/stops/{stop_id}/proof")
+async def get_stop_proof_photo(
+    delivery_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> Response:
+    """The sender views a waypoint's proof-of-delivery photo."""
+    data = await service.load_stop_proof_photo(delivery_id, user_id, stop_id)
+    return Response(content=data, media_type=_sniff_image_type(data))
+
+
 def _sniff_image_type(data: bytes) -> str:
     if data.startswith(b"\x89PNG"):
         return "image/png"

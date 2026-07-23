@@ -11,7 +11,11 @@ from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.deliveries.schemas import (
+    DeliveryRead,
+    DeliveryStatusUpdate,
+    StopComplete,
+)
 from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.deps import (
     DeliveryServiceDep,
@@ -251,7 +255,32 @@ async def complete_stop(
     stop_id: uuid.UUID,
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
+    payload: StopComplete | None = None,
 ) -> DeliveryRead:
-    """The assigned rider marks one waypoint drop-off delivered, mid-route."""
-    delivery = await service.complete_stop(delivery_id, user_id, stop_id)
+    """The assigned rider marks one waypoint drop-off delivered, mid-route.
+
+    For an OTP delivery, ``code`` (the recipient's handover code) is required.
+    """
+    delivery = await service.complete_stop(
+        delivery_id, user_id, stop_id, code=payload.code if payload else None
+    )
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post(
+    "/deliveries/{delivery_id}/stops/{stop_id}/proof",
+    response_model=DeliveryRead,
+)
+async def upload_stop_proof_photo(
+    delivery_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> DeliveryRead:
+    """Upload a waypoint's proof-of-delivery photo (before completing it)."""
+    data = await file.read()
+    delivery = await service.set_stop_proof_photo(
+        delivery_id, user_id, stop_id, data=data, content_type=file.content_type
+    )
     return DeliveryRead.model_validate(delivery)

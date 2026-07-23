@@ -53,6 +53,16 @@ class DeliveryStopRead(BaseModel):
     package_description: str | None
     status: StopStatus
     delivered_at: datetime | None
+    # Whether this waypoint's proof photo is uploaded (photo verification). The
+    # per-stop OTP code is never exposed — only its recipient is told it.
+    proof_uploaded: bool
+
+
+class StopComplete(BaseModel):
+    """Body for completing a waypoint — the recipient's handover code, when the
+    delivery uses OTP verification."""
+
+    code: str | None = Field(default=None, max_length=8)
 
 
 class DeliveryCreate(BaseModel):

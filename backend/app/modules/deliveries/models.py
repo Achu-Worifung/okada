@@ -167,4 +167,14 @@ class DeliveryStop(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Per-stop proof of delivery, mirroring the parent delivery's chosen method
+    # (which applies to every drop). For OTP the code is texted to this stop's
+    # recipient; for PHOTO a photo must be uploaded before the stop completes.
+    verification_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    proof_photo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    @property
+    def proof_uploaded(self) -> bool:
+        return self.proof_photo_path is not None
+
     delivery: Mapped[Delivery] = relationship(back_populates="stops")
