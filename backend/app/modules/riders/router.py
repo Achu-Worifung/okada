@@ -7,17 +7,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import GeoProviderDep, PaginationDep
-from app.core.exceptions import NotFoundError, ProviderError
+from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
-from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
@@ -29,6 +29,7 @@ from app.modules.riders.schemas import (
 )
 from app.modules.riders.service import RiderService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.modules.verification.deps import VerificationServiceDep
 from app.providers.maps.base import GeoPoint
 
 logger = get_logger(__name__)
@@ -59,7 +60,15 @@ async def set_online(
     user_id: CurrentUserId,
     service: RiderServiceDep,
     locations: RiderLocationStoreDep,
+    verification: VerificationServiceDep,
 ) -> RiderRead:
+    # Only verified riders may go online (and thus receive offers). Going
+    # offline is always allowed — never strand an unverified rider online.
+    if payload.is_online and not await verification.is_verified(user_id):
+        raise ForbiddenError(
+            "Complete rider verification before going online.",
+            details={"reason": "verification_required"},
+        )
     rider = await service.set_online(user_id, payload)
     # Mirror availability into the live geo-index/presence.
     if payload.is_online and payload.current_lat is not None and payload.current_lng is not None:

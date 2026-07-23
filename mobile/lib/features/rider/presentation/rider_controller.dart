@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../booking/domain/entities.dart';
 import '../data/rider_api.dart';
@@ -99,7 +100,11 @@ class RiderController extends Notifier<RiderState> {
       }
     } catch (error) {
       _heartbeat?.cancel();
-      state = state.copyWith(busy: false, online: false, error: '$error');
+      state = state.copyWith(
+        busy: false,
+        online: false,
+        error: asApiException(error).message,
+      );
     }
   }
 

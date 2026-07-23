@@ -8,12 +8,14 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/utils/gh_phone.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import 'recipient_quick_fill.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
 /// recipient and package. Pops back to the drop-offs list on save.
@@ -105,8 +107,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
           DropDraft(
             place: _place!,
             recipientName: _recipientName.text.trim(),
-            recipientPhone:
-                '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
+            recipientPhone: ghPhoneToE164(_recipientPhone.text),
             packageSize: _size,
           ),
         );
@@ -207,6 +208,15 @@ class _RecipientForm extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
       children: [
         Text("Who's receiving it?", style: SomaText.labelBold),
+        const SizedBox(height: 10),
+        RecipientQuickFill(
+          includeMe: false,
+          onFill: (name, phoneDigits) {
+            nameController.text = name;
+            phoneController.text = phoneDigits;
+            onChanged();
+          },
+        ),
         const SizedBox(height: 10),
         AppTextField(
           controller: nameController,

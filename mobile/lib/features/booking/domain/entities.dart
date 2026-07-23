@@ -197,6 +197,7 @@ class Delivery {
     required this.dropoffLat,
     required this.dropoffLng,
     required this.recipientName,
+    required this.recipientPhone,
     required this.fare,
     required this.paymentMethod,
     required this.paymentStatus,
@@ -219,6 +220,7 @@ class Delivery {
   final double dropoffLat;
   final double dropoffLng;
   final String recipientName;
+  final String recipientPhone;
   final Fare fare;
   final PaymentMethod paymentMethod;
   final String paymentStatus;
@@ -255,6 +257,7 @@ class Delivery {
         dropoffLat: (json['dropoff_lat'] as num).toDouble(),
         dropoffLng: (json['dropoff_lng'] as num).toDouble(),
         recipientName: json['recipient_name'] as String,
+        recipientPhone: json['recipient_phone'] as String? ?? '',
         fare: Fare.fromJson(json),
         paymentMethod:
             json['payment_method'] == 'cash' ? PaymentMethod.cash : PaymentMethod.paystack,

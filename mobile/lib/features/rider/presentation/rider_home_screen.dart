@@ -8,6 +8,7 @@ import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
+import '../../verification/presentation/verification_controller.dart';
 import '../domain/rider_offer.dart';
 import 'rider_controller.dart';
 import 'rider_offer_sheet.dart';
@@ -32,6 +33,11 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
     // A cold restart (or just navigating back here) loses whatever job the
     // rider was on mid-delivery — resume it instead of stranding them offline.
     _resumeActiveJob();
+    // Re-check verification each time this screen appears (e.g. returning from
+    // the upload flow), so the availability card reflects the latest state.
+    Future.microtask(() {
+      if (mounted) ref.invalidate(verificationProvider);
+    });
   }
 
   Future<void> _resumeActiveJob() async {
@@ -156,8 +162,15 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
               online: rider.online,
               busy: rider.busy,
               error: rider.error,
+              // null while the check is loading/failed; the backend still
+              // enforces verification, so an unknown state just shows the toggle.
+              verified: ref.watch(verificationProvider).maybeWhen(
+                    data: (v) => v.status.isApproved,
+                    orElse: () => null,
+                  ),
               onToggle: () =>
                   ref.read(riderControllerProvider.notifier).setOnline(!rider.online),
+              onGetVerified: () => context.push('/rider/verification'),
             ),
           ),
         ],
@@ -171,13 +184,23 @@ class _AvailabilityCard extends StatelessWidget {
     required this.online,
     required this.busy,
     required this.error,
+    required this.verified,
     required this.onToggle,
+    required this.onGetVerified,
   });
 
   final bool online;
   final bool busy;
   final String? error;
+
+  /// null while the verification check is loading or failed; the backend
+  /// enforces the real gate regardless.
+  final bool? verified;
   final VoidCallback onToggle;
+  final VoidCallback onGetVerified;
+
+  /// An offline, known-unverified rider must verify before they can go online.
+  bool get _mustVerify => !online && verified == false;
 
   @override
   Widget build(BuildContext context) {
@@ -204,14 +227,20 @@ class _AvailabilityCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          online ? "You're online" : "You're offline",
+                          _mustVerify
+                              ? 'Verify to start'
+                              : online
+                                  ? "You're online"
+                                  : "You're offline",
                           style: SomaText.h3,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          online
-                              ? 'Waiting for delivery requests…'
-                              : 'Go online to start receiving requests.',
+                          _mustVerify
+                              ? 'Upload your documents to start accepting deliveries.'
+                              : online
+                                  ? 'Waiting for delivery requests…'
+                                  : 'Go online to start receiving requests.',
                           style: SomaText.caption,
                         ),
                       ],
@@ -227,7 +256,13 @@ class _AvailabilityCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              if (online)
+              if (_mustVerify)
+                PrimaryButton(
+                  label: 'Get verified',
+                  trailingArrow: true,
+                  onPressed: onGetVerified,
+                )
+              else if (online)
                 OutlinedButton(
                   onPressed: busy ? null : onToggle,
                   style: OutlinedButton.styleFrom(

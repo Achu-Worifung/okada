@@ -92,8 +92,8 @@ the invariants it checks).
 ### Option B — one rider by hand (API)
 
 Useful when you want a single controllable rider. Every account starts as a
-sender; promoting to `rider` and going online is four calls (run in Git Bash;
-`jq` optional):
+sender; promoting to `rider`, getting **verified**, and going online (run in
+Git Bash; `jq` optional):
 
 ```bash
 BASE=http://localhost:8000/api/v1
@@ -108,6 +108,16 @@ TOKEN=$(curl -s -X POST $BASE/auth/otp/verify -H 'Content-Type: application/json
 curl -s -X PATCH $BASE/users/me -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"role":"rider"}'
 
+# 2b. Submit the required documents. A rider can't go online until verified.
+# In dev (PROVIDERS_LIVE=false) each upload AUTO-APPROVES, so this is all it
+# takes. Point -F at any small image; the four types are fixed.
+for doc in ghana_card license insurance selfie; do
+  curl -s -X PUT $BASE/riders/verification/documents/$doc \
+    -H "Authorization: Bearer $TOKEN" \
+    -F "file=@./doc.jpg;type=image/jpeg" >/dev/null
+done
+# Check: GET $BASE/riders/verification → {"status":"approved", ...}
+
 # 3. Go online inside Accra so nearby bookings can reach you.
 curl -s -X POST $BASE/riders/online -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
@@ -118,6 +128,14 @@ curl -s -X POST $BASE/riders/location -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"lat":5.5560,"lng":-0.1820}'
 ```
 
+> **Verification gate.** `POST /riders/online` returns `403` with
+> `details.reason = "verification_required"` until the rider's four documents
+> (`ghana_card`, `license`, `insurance`, `selfie`) are all approved. Dev mode
+> auto-approves on upload; in production an admin approves via
+> `POST /admin/verification/documents/{id}/review` (guarded by the `X-Admin-Key`
+> header — set `ADMIN_API_KEY` to enable it). The simulator uploads these for
+> every rider automatically, so scripted runs need no extra steps.
+
 Offers then arrive over `WS /ws/rider?token=$TOKEN` (receive-only). Accept with
 `POST /riders/offers/{delivery_id}/accept`, then advance the job with
 `POST /riders/deliveries/{delivery_id}/status` (`picked_up` → `in_transit` →
@@ -127,7 +145,10 @@ index and stops getting offers — which is exactly why the simulator exists.
 ### Option C — in the mobile app
 
 Log in as usual, then **Account → switch to Rider** (this `PATCH`es your role and
-drops you on the rider home at `/rider`, where you receive live offers). Handy for
+drops you on the rider home at `/rider`). The first time, the availability card
+shows **Get verified** instead of **Go online** — tap it to upload the four
+documents (camera or gallery). In dev these auto-approve, so you can go online
+right after; the backend enforces the same gate for real in production. Handy for
 eyeballing the rider UI; use A or B when you need many riders or scripted control.
 
 ---
@@ -220,6 +241,7 @@ isolation, and the backend must be reachable on the LAN.
 | `python -m simulator.run` exits with code **2** | Preflight: dispatch not available | Bring up Redis + Celery worker + beat, then rerun |
 | `ApiError: HTTP 429 Too many requests` during login | OTP rate limiter (5 req / 10 min / IP) vs many agents | Set `OTP_REQUEST_LIMIT=0` and `OTP_VERIFY_LIMIT=0` in `backend/.env`, restart the API |
 | A rider stops receiving offers after ~15s | Heartbeat lapsed → aged out of the GEO index (presence TTL 15s) | Keep `POST /riders/location` firing under 15s apart (the simulator does this automatically) |
+| `403 verification_required` on `POST /riders/online` | Rider isn't verified (documents not all approved) | Upload the four docs ([§2 Option B](#option-b--one-rider-by-hand-api)); dev auto-approves. Confirm with `GET /riders/verification` |
 | `405 Method Not Allowed` on a route that exists | Stale Docker image (code baked in at build time) | `docker compose up -d --build` ([§1](#1-bring-up-a-dispatch-capable-stack)) |
 | "Something went wrong. Please try again." on the phone number screen | App can't reach the backend | Confirm `/health` works from the same device; check IP, firewall, Wi-Fi |
 | Works on Chrome, fails on phone | `localhost` / wrong IP, or firewall | Use the PC's LAN IP; open port 8000; same Wi-Fi |

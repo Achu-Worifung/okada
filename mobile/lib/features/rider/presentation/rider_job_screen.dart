@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/colors.dart';
@@ -199,6 +200,10 @@ class _JobFacts extends StatelessWidget {
                 'Paid',
                 style: SomaText.small,
               ),
+              if (delivery.recipientPhone.isNotEmpty) ...[
+                const SizedBox(width: 12),
+                _CallRecipientButton(phone: delivery.recipientPhone),
+              ],
             ],
           ),
           const Divider(height: 20, color: SomaColors.border),
@@ -210,6 +215,35 @@ class _JobFacts extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens the dialer with the recipient's number — for when the rider is at the
+/// drop-off and needs to reach whoever is receiving the package.
+class _CallRecipientButton extends StatelessWidget {
+  const _CallRecipientButton({required this.phone});
+
+  final String phone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Call recipient',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => launchUrl(Uri(scheme: 'tel', path: phone)),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: const BoxDecoration(
+            color: SomaColors.primaryTint,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.call, size: 18, color: SomaColors.primary),
+        ),
       ),
     );
   }

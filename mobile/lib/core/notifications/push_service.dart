@@ -44,11 +44,13 @@ class PushService {
   /// Wire message display and tap routing. Called once from the app shell.
   ///
   /// - Foreground messages are shown as local notifications (Android shows
-  ///   nothing for them by default).
+  ///   nothing for them by default), and reported to [onForeground] so the
+  ///   in-app inbox badge can refresh.
   /// - Tapping a notification — foreground, background, or cold start — hands
   ///   the message's data payload to [onOpened] for navigation.
   void wireMessageHandlers({
     required void Function(Map<String, dynamic> data) onOpened,
+    void Function(Map<String, dynamic> data)? onForeground,
   }) {
     if (_handlersWired) return;
     _handlersWired = true;
@@ -56,6 +58,7 @@ class PushService {
       LocalNotifications.instance.onTap = onOpened;
       FirebaseMessaging.onMessage.listen((message) {
         LocalNotifications.instance.show(message);
+        onForeground?.call(message.data);
       });
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
         onOpened(message.data);

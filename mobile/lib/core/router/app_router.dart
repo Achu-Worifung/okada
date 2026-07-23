@@ -16,6 +16,7 @@ import '../../features/booking/presentation/route_screen.dart';
 import '../../features/booking/presentation/schedule_screen.dart';
 import '../../features/booking/presentation/stops_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/name_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
@@ -25,10 +26,18 @@ import '../../features/rider/presentation/rider_earnings_screen.dart';
 import '../../features/rider/presentation/rider_home_screen.dart';
 import '../../features/rider/presentation/rider_job_loader.dart';
 import '../../features/rider/presentation/rider_job_screen.dart';
+import '../../features/support/domain/legal_content.dart';
+import '../../features/support/presentation/help_support_screen.dart';
+import '../../features/support/presentation/legal_screen.dart';
 import '../../features/tracking/presentation/tracking_screen.dart';
+import '../../features/verification/presentation/verification_screen.dart';
 import 'splash_screen.dart';
 
 const _authRoutes = {'/welcome', '/phone', '/otp'};
+
+/// Reachable both logged in (Account → Support) and logged out (the links on
+/// the phone screen) — the redirect leaves these alone in either state.
+const _publicRoutes = {'/legal/terms', '/legal/privacy'};
 
 /// The app router. Redirects react to auth state changes via [refreshListenable].
 final routerProvider = Provider<GoRouter>((ref) {
@@ -64,6 +73,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ? '/onboarding'
               : '/home';
       if (loc == '/') return loggedIn ? home : '/welcome';
+      if (_publicRoutes.contains(loc)) return null;
 
       final goingToAuth = _authRoutes.contains(loc);
       if (!loggedIn && !goingToAuth) return '/welcome';
@@ -102,6 +112,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/account/payment-methods/add',
         builder: (_, __) => const AddPaymentMethodScreen(),
       ),
+      GoRoute(path: '/account/help', builder: (_, __) => const HelpSupportScreen()),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, __) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/legal/terms',
+        builder: (_, __) => const LegalScreen(doc: termsOfService),
+      ),
+      GoRoute(
+        path: '/legal/privacy',
+        builder: (_, __) => const LegalScreen(doc: privacyPolicy),
+      ),
       GoRoute(path: '/book/route', builder: (_, __) => const RouteScreen()),
       GoRoute(path: '/book/package', builder: (_, __) => const PackageScreen()),
       GoRoute(path: '/book/stops', builder: (_, __) => const StopsScreen()),
@@ -116,6 +139,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rider/earnings',
         builder: (_, __) => const RiderEarningsScreen(),
+      ),
+      GoRoute(
+        path: '/rider/verification',
+        builder: (_, __) => const VerificationScreen(),
       ),
       GoRoute(
         path: '/rider/job/:id',

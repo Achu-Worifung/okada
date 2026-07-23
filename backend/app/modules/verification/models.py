@@ -1,0 +1,35 @@
+"""Rider verification documents — one row per (user, document type)."""
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base, str_enum
+from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.modules.enums import DocumentStatus, DocumentType
+
+
+class RiderDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "rider_documents"
+    __table_args__ = (
+        UniqueConstraint("user_id", "type", name="uq_rider_documents_user_type"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    type: Mapped[DocumentType] = mapped_column(
+        str_enum(DocumentType, "document_type"), nullable=False
+    )
+    # Path relative to the storage root — never a URL, so the storage backend
+    # can change without touching rows.
+    file_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[DocumentStatus] = mapped_column(
+        str_enum(DocumentStatus, "document_status"),
+        default=DocumentStatus.PENDING,
+        nullable=False,
+    )
+    # Reviewer feedback shown to the rider when a document is rejected.
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)

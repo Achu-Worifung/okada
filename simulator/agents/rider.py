@@ -34,6 +34,17 @@ except ImportError:  # pragma: no cover - older websockets
 
 log = logging.getLogger("sim.rider")
 
+# The documents a rider must submit to get verified (backend DocumentType). In
+# dev mode (PROVIDERS_LIVE=false) uploads auto-approve, so submitting these is
+# all a simulated rider needs before it may go online.
+_REQUIRED_DOCS = ("ghana_card", "license", "insurance", "selfie")
+
+# Smallest valid 1x1 PNG — enough to satisfy the upload's content-type check.
+_TINY_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
+    "890000000a49444154789c6360000002000154a24f200000000049454e44ae426082"
+)
+
 
 class RiderAgent(Agent):
     role = "rider"
@@ -65,6 +76,7 @@ class RiderAgent(Agent):
     async def run(self) -> None:
         await self.login()
         await self.api.patch("/users/me", json={"role": "rider"})
+        await self._get_verified()
         await self.api.post(
             "/riders/online",
             json={
@@ -82,6 +94,23 @@ class RiderAgent(Agent):
                 tg.create_task(self._offer_loop())
         finally:
             await self._go_offline()
+
+    async def _get_verified(self) -> None:
+        """Submit the required documents so the rider clears the online gate.
+
+        Idempotent across reruns (uploads replace by type). Relies on dev-mode
+        auto-approval; against a live backend these would stay pending and the
+        rider could not go online — but the simulator is a dev-only tool.
+        """
+        for doc in _REQUIRED_DOCS:
+            await self.api.put_file(
+                f"/riders/verification/documents/{doc}",
+                field="file",
+                filename=f"{doc}.png",
+                data=_TINY_PNG,
+                content_type="image/png",
+            )
+        log.info("%s verified (%d docs)", self.name, len(_REQUIRED_DOCS))
 
     async def _go_offline(self) -> None:
         # Leave the GEO index clean, or the next run inherits phantom riders that

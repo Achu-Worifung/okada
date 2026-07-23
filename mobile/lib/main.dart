@@ -10,6 +10,7 @@ import 'core/providers/providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/auth_controller.dart';
+import 'features/notifications/presentation/notifications_controller.dart';
 
 /// Handles data pushes that arrive while the app is backgrounded/terminated.
 /// Notification-payload pushes are shown by the OS automatically; this exists so
@@ -45,15 +46,20 @@ class SomaApp extends ConsumerWidget {
       if (next.user != null && prev?.user == null) {
         ref.read(pushServiceProvider)
           ..syncToken()
-          ..wireMessageHandlers(onOpened: (data) {
-            final type = data['type'];
-            final deliveryId = data['delivery_id'];
-            if (type == 'offer') {
-              router.go('/rider');
-            } else if (type == 'status' && deliveryId is String) {
-              router.go('/track/$deliveryId');
-            }
-          });
+          ..wireMessageHandlers(
+            onOpened: (data) {
+              final type = data['type'];
+              final deliveryId = data['delivery_id'];
+              if (type == 'offer') {
+                router.go('/rider');
+              } else if (type == 'status' && deliveryId is String) {
+                router.go('/track/$deliveryId');
+              }
+            },
+            // A push landing while the app is open means a fresh inbox row —
+            // refetch so the bell badge updates without a Home remount.
+            onForeground: (_) => ref.invalidate(inboxProvider),
+          );
       }
     });
     return MaterialApp.router(

@@ -75,6 +75,15 @@ class Settings(BaseSettings):
     # leave unset to disable push (offers/updates still flow over WebSockets).
     fcm_credentials_file: str | None = None
 
+    # Uploaded files (rider verification documents). Local-disk root today; in
+    # Docker this is a mounted volume so uploads survive rebuilds.
+    upload_dir: str = "uploads"
+    max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per document
+
+    # Shared secret for the admin verification endpoints (approve/reject). When
+    # unset, those endpoints are unavailable — no accidental open admin in dev.
+    admin_api_key: str | None = None
+
     # Providers
     providers_live: bool = False
 

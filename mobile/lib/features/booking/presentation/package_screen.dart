@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/utils/gh_phone.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import 'recipient_quick_fill.dart';
 
 /// Screen 06 — package size, contents and recipient.
 class PackageScreen extends ConsumerStatefulWidget {
@@ -56,8 +58,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
               ? null
               : _contents.text.trim(),
           recipientName: _recipientName.text.trim(),
-          recipientPhone:
-              '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
+          recipientPhone: ghPhoneToE164(_recipientPhone.text),
         );
     context.push('/book/stops');
   }
@@ -109,6 +110,13 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                   ),
                   const SizedBox(height: 22),
                   Text("Who's receiving it?", style: SomaText.labelBold),
+                  const SizedBox(height: 10),
+                  RecipientQuickFill(
+                    onFill: (name, phoneDigits) => setState(() {
+                      _recipientName.text = name;
+                      _recipientPhone.text = phoneDigits;
+                    }),
+                  ),
                   const SizedBox(height: 10),
                   AppTextField(
                     controller: _recipientName,

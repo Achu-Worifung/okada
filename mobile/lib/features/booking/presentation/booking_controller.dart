@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../../core/storage/recent_recipients_storage.dart';
 import '../data/deliveries_api.dart';
 import '../data/delivery_repository_impl.dart';
 import '../data/places_api.dart';
@@ -97,10 +98,36 @@ class BookingController extends Notifier<BookingDraft> {
   }
 
   /// Submits the booking and returns the created delivery.
-  Future<Delivery> submit() => _repo.createDelivery(state);
+  Future<Delivery> submit() async {
+    final delivery = await _repo.createDelivery(state);
+    _rememberRecipients();
+    return delivery;
+  }
 
   /// Submits a multi-drop order, which the backend may split across riders.
-  Future<Order> submitOrder() => _repo.createOrder(state);
+  Future<Order> submitOrder() async {
+    final order = await _repo.createOrder(state);
+    _rememberRecipients();
+    return order;
+  }
+
+  /// Feeds this booking's recipients into the quick-fill suggestions for the
+  /// next one. Best-effort — a storage hiccup must not fail the booking.
+  void _rememberRecipients() {
+    final draft = state;
+    ref
+        .read(recentRecipientsStorageProvider)
+        .remember([
+          if (draft.recipientName != null && draft.recipientPhone != null)
+            RecentRecipient(
+              name: draft.recipientName!,
+              phone: draft.recipientPhone!,
+            ),
+          for (final d in draft.additionalDrops)
+            RecentRecipient(name: d.recipientName, phone: d.recipientPhone),
+        ])
+        .catchError((_) {});
+  }
 
   Future<List<PlaceSuggestion>> search(String query) => _repo.autocomplete(query);
 }

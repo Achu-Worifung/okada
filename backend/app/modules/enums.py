@@ -79,3 +79,29 @@ class PayoutStatus(StrEnum):
     PENDING = "pending"
     SUCCESS = "success"
     FAILED = "failed"
+
+
+class DocumentType(StrEnum):
+    """The documents a rider must submit to get verified."""
+
+    GHANA_CARD = "ghana_card"
+    LICENSE = "license"
+    INSURANCE = "insurance"
+    SELFIE = "selfie"
+
+
+class DocumentStatus(StrEnum):
+    """Review state of one submitted rider document."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class VerificationStatus(StrEnum):
+    """Overall rider verification state, derived from the documents."""
+
+    INCOMPLETE = "incomplete"       # not all documents uploaded yet
+    PENDING = "pending"             # everything in, awaiting review
+    ACTION_NEEDED = "action_needed"  # at least one document rejected
+    APPROVED = "approved"
