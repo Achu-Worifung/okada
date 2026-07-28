@@ -36,12 +36,24 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
 
+  /// Whether the search list is up, as explicit state rather than
+  /// `_searchFocus.hasFocus`: on the web, clicking a suggestion blurs the field
+  /// on mouse-DOWN, which would unmount the list before the tap lands. Cleared
+  /// only by actually picking a place.
+  bool _searching = true;
+
   GeoPlace? _place;
   PackageSize _size = PackageSize.small;
 
   @override
   void initState() {
     super.initState();
+    _searchFocus.addListener(() {
+      // Focus only ever turns searching back on (tapping the field again).
+      if (mounted && _searchFocus.hasFocus && !_searching) {
+        setState(() => _searching = true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
@@ -89,6 +101,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
         _place = place;
         _searchCtrl.text = place.address;
         _results = const [];
+        _searching = false; // location chosen — move on to the recipient form
       });
       FocusScope.of(context).unfocus();
     } catch (error) {
@@ -116,7 +129,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final searching = _searchFocus.hasFocus && _place == null;
+    final searching = _searching && _place == null;
 
     return Scaffold(
       body: SafeArea(

@@ -18,8 +18,11 @@ import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 
+/// Which search row the suggestion list belongs to.
+enum _Field { pickup, destination }
+
 /// Screen 05 — set pickup and destination. Each row is its own search field;
-/// the focused one drives the suggestions below. Pickup can be set to the
+/// the active one drives the suggestions below. Pickup can be set to the
 /// device's current location in one tap.
 class RouteScreen extends ConsumerStatefulWidget {
   const RouteScreen({super.key});
@@ -37,6 +40,14 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
   Timer? _debounce;
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
+
+  /// The row the suggestions belong to, and whether to show them at all.
+  ///
+  /// Deliberately NOT derived from [FocusNode.hasFocus]: on the web, clicking a
+  /// suggestion blurs the text field on mouse-DOWN, so a focus-driven list
+  /// unmounts before the tap completes and the row can never be picked. Focus
+  /// only ever sets this; it takes an explicit selection to clear it.
+  _Field? _active;
 
   @override
   void initState() {
@@ -66,12 +77,20 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
     super.dispose();
   }
 
-  bool get _pickupActive => _pickupFocus.hasFocus;
-  bool get _anyFieldFocused => _pickupFocus.hasFocus || _destFocus.hasFocus;
+  bool get _pickupActive => _active == _Field.pickup;
 
   void _handleFocusChange() {
     if (!mounted) return;
-    setState(() {});
+    // Gaining focus switches rows; losing it is ignored, so that clicking a
+    // suggestion (which blurs the field first on web) doesn't tear the list
+    // down mid-tap.
+    setState(() {
+      if (_pickupFocus.hasFocus) {
+        _active = _Field.pickup;
+      } else if (_destFocus.hasFocus) {
+        _active = _Field.destination;
+      }
+    });
     if (_pickupFocus.hasFocus) {
       _search(_pickupCtrl.text);
     } else if (_destFocus.hasFocus) {
@@ -106,13 +125,24 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
         _pickupCtrl.text =
             ref.read(bookingControllerProvider).pickup?.address ??
                 suggestion.title;
-        if (mounted) _destFocus.requestFocus();
+        // Move on to the destination — the next thing they have to fill in.
+        // requestFocus fires _handleFocusChange, which sets _active and
+        // searches; setting _active here too keeps the list up on web, where
+        // focus may not survive the click.
+        if (mounted) {
+          setState(() => _active = _Field.destination);
+          _destFocus.requestFocus();
+        }
       } else {
         await notifier.setDropoff(suggestion);
         _destCtrl.text =
             ref.read(bookingControllerProvider).dropoff?.address ??
                 suggestion.title;
-        if (mounted) FocusScope.of(context).unfocus();
+        // Both ends are set: drop the list and show the route on the map.
+        if (mounted) {
+          setState(() => _active = null);
+          FocusScope.of(context).unfocus();
+        }
       }
       if (mounted) setState(() => _results = const []);
     } catch (error) {
@@ -150,7 +180,10 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
             ),
           );
       _pickupCtrl.text = 'Current location';
-      if (mounted) _destFocus.requestFocus();
+      if (mounted) {
+        setState(() => _active = _Field.destination);
+        _destFocus.requestFocus();
+      }
     } finally {
       if (mounted) setState(() => _resolving = false);
     }
@@ -180,6 +213,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 destController: _destCtrl,
                 pickupFocus: _pickupFocus,
                 destFocus: _destFocus,
+                active: _active,
                 onChanged: _onQueryChanged,
                 onClear: (isPickup) {
                   (isPickup ? _pickupCtrl : _destCtrl).clear();
@@ -209,9 +243,9 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
       );
     }
 
-    // A focused field means the user is choosing a place — show suggestions
+    // An active field means the user is choosing a place — show suggestions
     // (and the current-location shortcut when setting pickup).
-    if (_anyFieldFocused) {
+    if (_active != null) {
       return ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
@@ -254,6 +288,7 @@ class _RouteInputs extends StatelessWidget {
     required this.destController,
     required this.pickupFocus,
     required this.destFocus,
+    required this.active,
     required this.onChanged,
     required this.onClear,
   });
@@ -262,6 +297,7 @@ class _RouteInputs extends StatelessWidget {
   final TextEditingController destController;
   final FocusNode pickupFocus;
   final FocusNode destFocus;
+  final _Field? active;
   final ValueChanged<String> onChanged;
   final void Function(bool isPickup) onClear;
 
@@ -281,6 +317,7 @@ class _RouteInputs extends StatelessWidget {
             hint: 'Pickup location',
             controller: pickupController,
             focusNode: pickupFocus,
+            isActive: active == _Field.pickup,
             onChanged: onChanged,
             onClear: () => onClear(true),
           ),
@@ -291,6 +328,7 @@ class _RouteInputs extends StatelessWidget {
             hint: 'Where to?',
             controller: destController,
             focusNode: destFocus,
+            isActive: active == _Field.destination,
             onChanged: onChanged,
             onClear: () => onClear(false),
           ),
@@ -307,6 +345,7 @@ class _InputRow extends StatelessWidget {
     required this.hint,
     required this.controller,
     required this.focusNode,
+    required this.isActive,
     required this.onChanged,
     required this.onClear,
   });
@@ -316,6 +355,10 @@ class _InputRow extends StatelessWidget {
   final String hint;
   final TextEditingController controller;
   final FocusNode focusNode;
+
+  /// Whether this is the row being searched. Not `focusNode.hasFocus`: the
+  /// clear button would otherwise unmount on mouse-down and swallow its click.
+  final bool isActive;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
@@ -350,7 +393,7 @@ class _InputRow extends StatelessWidget {
               ),
             ),
           ),
-          if (focusNode.hasFocus && controller.text.isNotEmpty)
+          if (isActive && controller.text.isNotEmpty)
             GestureDetector(
               onTap: onClear,
               behavior: HitTestBehavior.opaque,

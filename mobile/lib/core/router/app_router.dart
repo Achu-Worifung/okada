@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/account/presentation/account_screen.dart';
 import '../../features/account/presentation/edit_profile_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
+import '../../features/auth/domain/auth_entities.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/phone_screen.dart';
@@ -48,7 +49,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     if (prev?.isAuthenticated != next.isAuthenticated ||
         prev?.initializing != next.initializing ||
         prev?.needsProfile != next.needsProfile ||
-        prev?.needsOnboarding != next.needsOnboarding) {
+        prev?.needsOnboarding != next.needsOnboarding ||
+        prev?.user?.role != next.user?.role) {
       refresh.value++;
     }
   });
@@ -67,11 +69,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Freshly signed-up users are detoured through the one-time onboarding —
       // first their name, then the permission primers — before they can reach
       // any authenticated screen.
+      // Role is the app's mode, so it has to survive a restart: a rider who
+      // relaunches belongs on the rider home, not the sender's booking screen.
+      // Without this they land on /home with no way to go online except
+      // toggling the role twice from Account.
       final home = auth.needsProfile
           ? '/onboarding/name'
           : auth.needsOnboarding
               ? '/onboarding'
-              : '/home';
+              : auth.user?.role == UserRole.rider
+                  ? '/rider'
+                  : '/home';
       if (loc == '/') return loggedIn ? home : '/welcome';
       if (_publicRoutes.contains(loc)) return null;
 
