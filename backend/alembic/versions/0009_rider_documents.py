@@ -24,10 +24,9 @@ _DOCUMENT_STATUS = sa.Enum(
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    _DOCUMENT_TYPE.create(bind, checkfirst=True)
-    _DOCUMENT_STATUS.create(bind, checkfirst=True)
-
+    # Both enums are created implicitly by create_table below: alembic invokes
+    # the table's before_create hook with checkfirst=False, so creating them
+    # here first would make that hook fail with DuplicateObject.
     op.create_table(
         "rider_documents",
         sa.Column("id", sa.Uuid(), primary_key=True),
