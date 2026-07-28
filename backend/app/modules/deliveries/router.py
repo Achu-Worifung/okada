@@ -13,6 +13,7 @@ from app.core.exceptions import ForbiddenError
 from app.core.redis import redis_enabled
 from app.core.security import CurrentUserId, DbSession
 from app.core.storage import build_file_storage
+from app.modules.calls.factory import build_call_teardown
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
@@ -52,6 +53,7 @@ def get_delivery_service(
         notifier=build_notifier(session, settings),
         sms_sender=build_sms_sender(settings),
         storage=build_file_storage(settings),
+        call_teardown=build_call_teardown(session, settings),
     )
 
 

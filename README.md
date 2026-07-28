@@ -69,9 +69,17 @@ To go live, set in `backend/.env`:
 ```env
 PROVIDERS_LIVE=true
 TWILIO_ACCOUNT_SID=...      TWILIO_AUTH_TOKEN=...    TWILIO_VERIFY_SERVICE_SID=...
+TWILIO_FROM_NUMBER=...      # Programmable SMS sender (delivery OTP to recipients)
+TWILIO_PROXY_SERVICE_SID=...  # Twilio Proxy service — in-trip masked calling
 GOOGLE_MAPS_API_KEY=...     # Places + Distance Matrix (+ Maps SDK for the app)
 PAYSTACK_SECRET_KEY=...     # Paystack Transactions (test or live secret key)
 ```
+
+> **In-trip calling** is masked: rider ↔ sender and rider ↔ recipient reach each
+> other through a temporary Twilio Proxy number for the life of the trip, so no
+> real number is ever exposed; the session is torn down when the trip completes.
+> Without `TWILIO_PROXY_SERVICE_SID` the app falls back to a fake provider (no
+> real calls), like every other provider under `PROVIDERS_LIVE=false`.
 
 > The Flutter map view is a styled backdrop (matching the design's illustrated
 > map); real geocoding/distance come from Google via the backend. Drop

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/location/location_service.dart';
 import '../../../core/network/dio_client.dart';
@@ -17,6 +16,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../calls/presentation/masked_call.dart';
 import 'rider_controller.dart';
 
 /// The rider's active job: map + the single next action that advances the
@@ -424,6 +424,8 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                         recipientName: _targetName,
                         recipientPhone: _targetPhone,
                         earning: _delivery.fare.totalFare,
+                        deliveryId: _delivery.id,
+                        stopId: _currentStop?.id,
                       ),
                       // What the rider needs at the drop is only useful once
                       // they're there; until then the distance is the news.
@@ -472,11 +474,18 @@ class _JobFacts extends StatelessWidget {
     required this.recipientName,
     required this.recipientPhone,
     required this.earning,
+    required this.deliveryId,
+    this.stopId,
   });
 
   final String recipientName;
   final String recipientPhone;
   final double earning;
+
+  /// The delivery being worked, and (for a multi-drop delivery) which drop's
+  /// recipient the contact button reaches. Both feed the masked-call flow.
+  final String deliveryId;
+  final String? stopId;
 
   @override
   Widget build(BuildContext context) {
@@ -505,10 +514,28 @@ class _JobFacts extends StatelessWidget {
                 'Paid',
                 style: SomaText.small,
               ),
-              if (recipientPhone.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                _CallRecipientButton(phone: recipientPhone),
-              ],
+              const SizedBox(width: 12),
+              // Masked calling: reach the recipient or the sender without ever
+              // seeing (or dialing) their real number. Available for the whole
+              // active job, not just at the drop.
+              ContactButton(
+                deliveryId: deliveryId,
+                semanticLabel: 'Contact recipient or sender',
+                targets: [
+                  if (recipientPhone.isNotEmpty)
+                    ContactTarget(
+                      label: recipientName,
+                      target: 'recipient',
+                      subtitle: 'Recipient',
+                      stopId: stopId,
+                    ),
+                  const ContactTarget(
+                    label: 'Sender',
+                    target: 'sender',
+                    subtitle: 'Who booked this delivery',
+                  ),
+                ],
+              ),
             ],
           ),
           const Divider(height: 20, color: SomaColors.border),
@@ -601,35 +628,6 @@ class _VerificationHint extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(child: Text(text, style: SomaText.caption)),
         ],
-      ),
-    );
-  }
-}
-
-/// Opens the dialer with the recipient's number — for when the rider is at the
-/// drop-off and needs to reach whoever is receiving the package.
-class _CallRecipientButton extends StatelessWidget {
-  const _CallRecipientButton({required this.phone});
-
-  final String phone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Call recipient',
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: const BoxDecoration(
-            color: SomaColors.primaryTint,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.call, size: 18, color: SomaColors.primary),
-        ),
       ),
     );
   }

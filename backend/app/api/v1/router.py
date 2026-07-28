@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.modules.auth.router import router as auth_router
+from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
@@ -25,6 +26,7 @@ api_router.include_router(users_router)
 api_router.include_router(places_router)
 api_router.include_router(pricing_router)
 api_router.include_router(deliveries_router)
+api_router.include_router(calls_router)
 api_router.include_router(payments_router)
 api_router.include_router(payment_methods_router)
 api_router.include_router(payments_webhook_router)
