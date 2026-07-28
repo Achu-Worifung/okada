@@ -61,7 +61,7 @@ class Settings(BaseSettings):
         return base.rsplit("/", 1)[0] + "/2"
 
     # Dispatch tuning (seconds / kilometres)
-    dispatch_offer_timeout_s: int = 15      # how long a rider has to accept an offer
+    dispatch_offer_timeout_s: int = 20      # how long a rider has to accept an offer
     dispatch_offer_grace_s: int = 30        # offer key outlives the countdown by this much
                                             # so the timeout task always observes it
     dispatch_radius_km: float = 2.0         # initial search radius
