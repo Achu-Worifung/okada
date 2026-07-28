@@ -121,6 +121,17 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     if (_onDelivery) return;
     if (ref.read(riderControllerProvider).online) {
       await ref.read(riderControllerProvider.notifier).setOnline(false);
+      if (!mounted) return;
+      // If going offline failed, don't switch: dispatch would keep seeing the
+      // rider as available while they're away in Sender mode. Surface the error
+      // and let them retry rather than leaving them silently phantom-online.
+      final rider = ref.read(riderControllerProvider);
+      if (rider.online || rider.error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(rider.error ?? "Couldn't go offline. Try again.")),
+        );
+        return;
+      }
     }
     if (!mounted) return;
     context.go('/home');
