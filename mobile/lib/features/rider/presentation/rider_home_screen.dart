@@ -28,6 +28,15 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   bool _onJob = false;
   String? _activeDeliveryId;
 
+  /// True until [_resumeActiveJob] has learned whether a job is in progress.
+  /// Starts true because that check kicks off in [initState]; while it's
+  /// unresolved we treat the rider as possibly-on-a-delivery.
+  bool _resumingJob = true;
+
+  /// The rider is on (or being resumed into) a delivery — the point at which
+  /// switching to Sender mode would abandon live work, so the switch is locked.
+  bool get _onDelivery => _onJob || _resumingJob;
+
   @override
   void initState() {
     super.initState();
@@ -80,14 +89,25 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   Future<void> _resumeActiveJob() async {
     try {
       final delivery = await ref.read(riderApiProvider).getActiveJob();
-      if (delivery == null || !mounted || _onJob) return;
-      _onJob = true;
-      _activeDeliveryId = delivery.id;
+      if (!mounted) return;
+      // The question is answered now: either we're about to open a job screen,
+      // or there's nothing to resume. Stop holding the mode switch closed on the
+      // "still checking" account.
+      setState(() => _resumingJob = false);
+      if (delivery == null || _onJob) return;
+      setState(() {
+        _onJob = true;
+        _activeDeliveryId = delivery.id;
+      });
       await context.push('/rider/job/${delivery.id}', extra: delivery);
-      _onJob = false;
-      _activeDeliveryId = null;
+      if (!mounted) return;
+      setState(() {
+        _onJob = false;
+        _activeDeliveryId = null;
+      });
     } catch (_) {
       // No active job, or a transient error — nothing to resume into.
+      if (mounted) setState(() => _resumingJob = false);
     }
   }
 
@@ -96,6 +116,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   /// rider would keep heartbeating to dispatch while never seeing the offers it
   /// hands them. Going offline first keeps availability honest.
   Future<void> _switchToSenderMode() async {
+    // The button is disabled during a delivery, but guard the action too so no
+    // stray path can bounce a rider out of live work.
+    if (_onDelivery) return;
     if (ref.read(riderControllerProvider).online) {
       await ref.read(riderControllerProvider.notifier).setOnline(false);
     }
@@ -155,11 +178,16 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     try {
       final delivery = await ref.read(riderApiProvider).acceptOffer(offer.deliveryId);
       if (!mounted) return;
-      _onJob = true;
-      _activeDeliveryId = delivery.id;
+      setState(() {
+        _onJob = true;
+        _activeDeliveryId = delivery.id;
+      });
       await context.push('/rider/job/${delivery.id}', extra: delivery);
-      _onJob = false;
-      _activeDeliveryId = null;
+      if (!mounted) return;
+      setState(() {
+        _onJob = false;
+        _activeDeliveryId = null;
+      });
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -198,6 +226,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                   _PillButton(
                     icon: Icons.swap_horiz,
                     label: 'Sender mode',
+                    // Locked while a delivery is in play (or one is still being
+                    // resolved for resume) so a stray tap can't pull the rider
+                    // out of an active job.
+                    enabled: !_onDelivery,
                     onTap: _switchToSenderMode,
                   ),
                   _PillButton(
@@ -366,29 +398,40 @@ class _StatusDot extends StatelessWidget {
 }
 
 class _PillButton extends StatelessWidget {
-  const _PillButton({required this.icon, required this.label, required this.onTap});
+  const _PillButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+  });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(30),
-      child: InkWell(
+    final contentColor = enabled ? SomaColors.ink : SomaColors.textSlate;
+    return Opacity(
+      opacity: enabled ? 1 : 0.6,
+      child: Material(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(30),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: SomaColors.ink),
-              const SizedBox(width: 8),
-              Text(label, style: SomaText.labelBold),
-            ],
+        child: InkWell(
+          borderRadius: BorderRadius.circular(30),
+          // Null onTap makes the pill non-interactive (no ripple) while locked.
+          onTap: enabled ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: contentColor),
+                const SizedBox(width: 8),
+                Text(label, style: SomaText.labelBold.copyWith(color: contentColor)),
+              ],
+            ),
           ),
         ),
       ),
