@@ -17,6 +17,7 @@ from app.modules.deliveries.factory import build_delivery_service
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
+from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
 from app.modules.riders.location_store import RiderLocationStore
 
@@ -42,6 +43,17 @@ def get_rider_location_store(
 
 
 RiderLocationStoreDep = Annotated[RiderLocationStore, Depends(get_rider_location_store)]
+
+
+def get_offer_store(
+    redis: RedisDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OfferStore:
+    # Same TTL slack the dispatch service uses, so both agree on when state expires.
+    return OfferStore(redis, state_ttl_s=settings.dispatch_deadline_s + 60)
+
+
+OfferStoreDep = Annotated[OfferStore, Depends(get_offer_store)]
 
 
 def get_dispatch_service(

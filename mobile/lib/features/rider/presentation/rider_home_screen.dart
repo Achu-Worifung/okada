@@ -22,7 +22,8 @@ class RiderHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<RiderHomeScreen> createState() => _RiderHomeScreenState();
 }
 
-class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
+class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
+    with WidgetsBindingObserver {
   bool _offerShowing = false;
   bool _onJob = false;
   String? _activeDeliveryId;
@@ -30,14 +31,50 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // A cold restart (or just navigating back here) loses whatever job the
     // rider was on mid-delivery — resume it instead of stranding them offline.
     _resumeActiveJob();
+    // The accept sheet is normally driven by a live /ws/rider frame, but a
+    // notification tap can land here after that frame was published (or, on a
+    // cold start, before the socket is even up). Ask the backend directly for
+    // any outstanding offer so the sheet still appears — this is the fix for
+    // taps that navigate here without the pop-up firing.
+    _checkOutstandingOffer();
     // Re-check verification each time this screen appears (e.g. returning from
     // the upload flow), so the availability card reflects the latest state.
     Future.microtask(() {
       if (mounted) ref.invalidate(verificationProvider);
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Foregrounding via a notification tap can leave us on an already-mounted
+    // rider screen, so initState won't re-run — re-check for a waiting offer on
+    // every resume to close the tap/foreground race.
+    if (state == AppLifecycleState.resumed) _checkOutstandingOffer();
+  }
+
+  /// Pull any offer the backend is still holding for this rider and present it,
+  /// independent of the WebSocket. No-op when a sheet is already up or the rider
+  /// is on a job; guarded so it can never double-present alongside a live frame.
+  Future<void> _checkOutstandingOffer() async {
+    if (_offerShowing || _onJob) return;
+    try {
+      final offer = await ref.read(riderApiProvider).currentOffer();
+      if (offer == null || !mounted) return;
+      _presentOffer(offer);
+    } catch (_) {
+      // No offer waiting, or a transient error — the live WS path still covers
+      // the common case; nothing to surface here.
+    }
   }
 
   Future<void> _resumeActiveJob() async {
@@ -64,8 +101,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   }
 
   void _handleOffer(RiderOffer offer) {
-    // One offer at a time, and never over an active job.
-    if (_offerShowing || _onJob || !mounted) return;
+    // A live offer frame arrived — present it (the guard inside handles the
+    // "one at a time / not over a job" rules).
     _presentOffer(offer);
   }
 
@@ -79,6 +116,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   }
 
   Future<void> _presentOffer(RiderOffer offer) async {
+    // One offer at a time, and never over an active job. Set the flag before
+    // the first await so the live WS frame and the request-driven fetch can
+    // never both open a sheet for the same offer.
+    if (_offerShowing || _onJob || !mounted) return;
     _offerShowing = true;
     final result = await showModalBottomSheet<bool>(
       context: context,

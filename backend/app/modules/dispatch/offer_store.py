@@ -70,6 +70,16 @@ class OfferStore:
         value = await self._redis.get(_rider_offer_key(rider_id))
         return json.loads(value) if value else None
 
+    async def get_rider_offer_ttl_ms(self, rider_id: uuid.UUID) -> int:
+        """Milliseconds left on this rider's outstanding-offer key.
+
+        Negative when the key is missing (Redis returns -2) or has no expiry
+        (-1) — callers treat any non-positive value as "no live offer". Lets a
+        request-driven fetch report the *remaining* accept window instead of a
+        fresh one.
+        """
+        return await self._redis.pttl(_rider_offer_key(rider_id))
+
     async def clear_rider_offer(self, rider_id: uuid.UUID) -> None:
         await self._redis.delete(_rider_offer_key(rider_id))
 

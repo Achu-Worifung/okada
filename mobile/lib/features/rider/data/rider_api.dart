@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../booking/domain/entities.dart';
+import '../domain/rider_offer.dart';
 
 /// HTTP data source for the rider side: presence, heartbeat, offers and jobs.
 class RiderApi {
@@ -31,6 +32,22 @@ class RiderApi {
 
   Future<void> declineOffer(String deliveryId) async {
     await _dio.post<void>('/riders/offers/$deliveryId/decline');
+  }
+
+  /// The offer currently outstanding for this rider, if any — lets the rider
+  /// screen present the accept sheet on its own when it's opened from a
+  /// notification tap, instead of waiting for a live `/ws/rider` frame that may
+  /// have already been published (or that never arrives on a cold start).
+  /// Null when nothing is outstanding.
+  Future<RiderOffer?> currentOffer() async {
+    try {
+      final response =
+          await _dio.get<Map<String, dynamic>>('/riders/offers/current');
+      return RiderOffer.fromJson(response.data!);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   /// Advance the assigned job (picked_up → in_transit → delivered). [code] is
