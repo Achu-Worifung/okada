@@ -91,6 +91,18 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     }
   }
 
+  /// Flip back to the sender side. Crucially, drop rider presence on the way
+  /// out: this screen owns the offer socket, so once it's gone an "online"
+  /// rider would keep heartbeating to dispatch while never seeing the offers it
+  /// hands them. Going offline first keeps availability honest.
+  Future<void> _switchToSenderMode() async {
+    if (ref.read(riderControllerProvider).online) {
+      await ref.read(riderControllerProvider.notifier).setOnline(false);
+    }
+    if (!mounted) return;
+    context.go('/home');
+  }
+
   void _handleStreamEvent(RiderStreamEvent event) {
     switch (event) {
       case RiderOffer offer:
@@ -184,9 +196,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _PillButton(
-                    icon: Icons.arrow_back,
+                    icon: Icons.swap_horiz,
                     label: 'Sender mode',
-                    onTap: () => context.go('/home'),
+                    onTap: _switchToSenderMode,
                   ),
                   _PillButton(
                     icon: Icons.payments_outlined,
