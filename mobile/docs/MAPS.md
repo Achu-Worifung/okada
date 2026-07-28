@@ -81,12 +81,21 @@ supported.
 ```bash
 cd mobile
 flutter pub get
-flutter run -d chrome --dart-define=MAP_SDK_API=<your-key>
+export MAP_SDK_API=...          # the key from backend/.env
+flutter run -d chrome --dart-define=MAP_SDK_API=$MAP_SDK_API
 ```
+
+> Substitute a real key. Don't paste a `<placeholder>` — `<` and `>` are shell
+> redirection operators, so the value silently arrives empty.
 
 The `--dart-define` is required — the Maps JS SDK is injected at runtime from that
 key (nothing is hardcoded in `web/index.html`). The browser will prompt for location;
 `geolocator` uses the browser geolocation API (works on `localhost`).
+
+If the map area is blank, open the browser console. `MAP_SDK_API is empty` means the
+dart-define never arrived; `Google Maps rejected the MAP_SDK_API key` means the key
+was passed but refused (invalid, Maps JavaScript API not enabled, or a referrer
+restriction that excludes this origin).
 
 ### Android
 
