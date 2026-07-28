@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
@@ -20,34 +18,39 @@ class RiderOfferSheet extends StatefulWidget {
   State<RiderOfferSheet> createState() => _RiderOfferSheetState();
 }
 
-class _RiderOfferSheetState extends State<RiderOfferSheet> {
-  late int _remaining = widget.offer.expiresInS;
-  Timer? _ticker;
+class _RiderOfferSheetState extends State<RiderOfferSheet>
+    with SingleTickerProviderStateMixin {
+  /// Drives the countdown continuously (per-frame) instead of in one-second
+  /// jumps, so the shrinking bar animates smoothly. Remaining time is read as
+  /// `1 - value`; the integer seconds label is derived from the same source.
+  late final AnimationController _controller;
+
+  int get _total => widget.offer.expiresInS;
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_remaining <= 1) {
-        _ticker?.cancel();
-        Navigator.of(context).maybePop(); // times out → null
-      } else {
-        setState(() => _remaining--);
-      }
-    });
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(seconds: _total),
+    )..addStatusListener((status) {
+        // Window elapsed → auto-dismiss with null so dispatch moves on.
+        if (status == AnimationStatus.completed && mounted) {
+          Navigator.of(context).maybePop();
+        }
+      });
+    _controller.forward();
   }
 
   @override
   void dispose() {
-    _ticker?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final offer = widget.offer;
-    final progress = (_remaining / offer.expiresInS).clamp(0.0, 1.0);
 
     return Container(
       decoration: const BoxDecoration(
@@ -62,21 +65,39 @@ class _RiderOfferSheetState extends State<RiderOfferSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text('New delivery request', style: SomaText.h3)),
-                  Text('${_remaining}s', style: SomaText.h3.copyWith(color: SomaColors.primary)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 5,
-                  backgroundColor: SomaColors.border,
-                  valueColor: const AlwaysStoppedAnimation(SomaColors.primary),
-                ),
+              AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final remaining = (1 - _controller.value).clamp(0.0, 1.0);
+                  final secondsLeft = (remaining * _total).ceil().clamp(0, _total);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('New delivery request', style: SomaText.h3),
+                          ),
+                          Text(
+                            '${secondsLeft}s',
+                            style: SomaText.h3.copyWith(color: SomaColors.primary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: remaining,
+                          minHeight: 5,
+                          backgroundColor: SomaColors.border,
+                          valueColor: const AlwaysStoppedAnimation(SomaColors.primary),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 18),
               _Leg(
