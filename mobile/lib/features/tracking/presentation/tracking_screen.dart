@@ -16,6 +16,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
 
 /// Screens 09–12 — one screen that re-renders as the live status advances:
@@ -339,6 +340,12 @@ class _StatusSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              // Reach the rider through a masked number, any time they're
+              // assigned and the trip is live — not only at pickup/drop-off.
+              if (!terminal && !searching && delivery.riderId != null) ...[
+                const SizedBox(height: 12),
+                _ContactRider(deliveryId: delivery.id),
+              ],
               const SizedBox(height: 16),
               if (delivery.isMultiDrop) ...[
                 _StopsProgress(
@@ -389,6 +396,58 @@ class _StatusSheet extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tappable "call your rider" row shown while the trip is live. Routes the
+/// call through a masked number so the sender never sees the rider's real one.
+class _ContactRider extends ConsumerWidget {
+  const _ContactRider({required this.deliveryId});
+
+  final String deliveryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      onTap: () => placeMaskedCall(
+        context,
+        ref,
+        deliveryId: deliveryId,
+        target: 'rider',
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: SomaColors.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 18,
+              backgroundColor: SomaColors.primaryTint,
+              child: Icon(Icons.call, color: SomaColors.primary, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Call your rider', style: SomaText.label),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Connects through a private number.',
+                    style: SomaText.caption,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: SomaColors.textSecondary),
+          ],
         ),
       ),
     );

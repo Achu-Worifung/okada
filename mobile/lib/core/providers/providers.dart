@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/calls/data/calls_api.dart';
 import '../location/location_service.dart';
 import '../network/dio_client.dart';
 import '../network/ws_client.dart';
@@ -30,6 +31,9 @@ final locationServiceProvider =
 
 final notificationsApiProvider =
     Provider<NotificationsApi>((ref) => NotificationsApi(ref.read(dioProvider)));
+
+final callsApiProvider =
+    Provider<CallsApi>((ref) => CallsApi(ref.read(dioProvider)));
 
 final pushServiceProvider = Provider<PushService>(
   (ref) => PushService(ref.read(notificationsApiProvider)),

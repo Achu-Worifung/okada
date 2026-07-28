@@ -20,6 +20,7 @@ from app.core.exceptions import (
 )
 from app.core.logging import get_logger
 from app.core.storage import FileStorage
+from app.modules.calls.base import CallTeardown, NullCallTeardown
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.routing import Drop, cluster_drops, haversine_km
@@ -47,6 +48,12 @@ from app.providers.maps.base import GeoPoint, GeoProvider
 from app.providers.sms.base import SmsSender
 
 logger = get_logger(__name__)
+
+# Once a delivery reaches one of these, the trip is over — any masked call
+# numbers tied to it must be deactivated.
+_TERMINAL_STATUSES = frozenset(
+    {DeliveryStatus.DELIVERED, DeliveryStatus.CANCELLED, DeliveryStatus.EXPIRED}
+)
 
 # Proof-of-delivery photos are images only.
 _PROOF_EXTENSIONS: dict[str, str] = {
@@ -76,6 +83,7 @@ class DeliveryService:
         notifier: Notifier | None = None,
         sms_sender: SmsSender | None = None,
         storage: FileStorage | None = None,
+        call_teardown: CallTeardown | None = None,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
@@ -89,6 +97,7 @@ class DeliveryService:
         self._notifier = notifier or NullNotifier()
         self._sms = sms_sender
         self._storage = storage
+        self._call_teardown = call_teardown or NullCallTeardown()
 
     def _drops(self, payload: DeliveryCreate) -> list[Drop]:
         """Every drop in the booking (waypoints + final destination), unordered."""
@@ -573,6 +582,13 @@ class DeliveryService:
         # Text the recipient their handover code the moment a rider is assigned.
         if payload.status is DeliveryStatus.ACCEPTED:
             await self._maybe_send_otp(delivery)
+        # The trip is over — deactivate any masked call numbers so they can't be
+        # reused past the delivery. Best-effort: never block the transition.
+        if payload.status in _TERMINAL_STATUSES:
+            try:
+                await self._call_teardown.end_delivery_calls(delivery.id)
+            except Exception:  # noqa: BLE001 - teardown must not fail a transition
+                logger.warning("call_teardown_failed", delivery_id=str(delivery.id))
         await self._notifier.notify_status(delivery)  # best-effort sender push
         return await self._reload(delivery.id)
 

@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     # Sender number for plain SMS (delivery OTP to recipients), via Twilio
     # Programmable SMS. Distinct from Verify above, which owns its own codes.
     twilio_from_number: str | None = None
+    # Twilio Proxy service that backs in-trip masked calling (rider ↔ sender and
+    # rider ↔ recipient). Unset → the fake provider (dev/tests); no real calls.
+    twilio_proxy_service_sid: str | None = None
+    # How long a masked call session may live before Twilio auto-expires it. A
+    # backstop only — the trip tears sessions down explicitly on completion — so
+    # it is generous enough to cover a long delivery.
+    call_session_ttl_s: int = 4 * 60 * 60  # 4 hours
 
     google_maps_api_key: str | None = None
 
