@@ -23,6 +23,8 @@ class SomaMap extends ConsumerStatefulWidget {
     this.riderLocation,
     this.nearbyRiders = const {},
     this.interactive = true,
+    this.showOriginMarker = true,
+    this.destinationHue = BitmapDescriptor.hueRed,
   });
 
   /// Accra — default center before any point is chosen or a location is read.
@@ -31,6 +33,15 @@ class SomaMap extends ConsumerStatefulWidget {
   final LatLng? pickup;
   final LatLng? dropoff;
   final LatLng? center;
+
+  /// Whether to pin the origin ([pickup]). False on the rider's leg to the
+  /// pickup, where the origin is the rider themselves — already the blue dot.
+  final bool showOriginMarker;
+
+  /// Hue of the destination ([dropoff]) pin. Red for a drop-off; the rider's
+  /// leg to the pickup overrides it to green so the pickup keeps the same
+  /// colour it has everywhere else.
+  final double destinationHue;
 
   /// Ambient online riders to scatter on the map, keyed by a stable id so each
   /// marker glides to its next position instead of jumping. Empty hides them.
@@ -283,7 +294,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
           flat: true,
           icon: nearbyIcon,
         ),
-      if (widget.pickup != null)
+      if (widget.pickup != null && widget.showOriginMarker)
         Marker(
           markerId: const MarkerId('pickup'),
           position: widget.pickup!,
@@ -295,6 +306,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
         Marker(
           markerId: const MarkerId('dropoff'),
           position: widget.dropoff!,
+          icon: BitmapDescriptor.defaultMarkerWithHue(widget.destinationHue),
         ),
       // Prefer the rider's real GPS position; fall back to the status-derived
       // point along the route until the first location frame arrives.

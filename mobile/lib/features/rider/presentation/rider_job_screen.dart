@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/location/location_service.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/providers/providers.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
@@ -32,6 +36,74 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   bool _busy = false;
   final _picker = ImagePicker();
 
+  /// How close the rider has to be to a drop-off before it can be completed.
+  /// Generous enough to absorb ordinary urban GPS drift.
+  static const _arrivalRadiusMeters = 120.0;
+
+  /// Where the rider was when the current leg began — the origin of the drawn
+  /// route. Re-captured each time a leg ends so the next one starts from where
+  /// the rider actually is, and held fixed within a leg so the road route isn't
+  /// re-fetched (and the camera re-framed) on every position update.
+  LatLng? _legOrigin;
+
+  /// The rider's latest position, used to decide whether they have arrived.
+  /// Falls back to this local poll when the presence heartbeat isn't running
+  /// (e.g. the job was resumed after a cold restart, with the rider offline).
+  LatLng? _polledHere;
+  Timer? _poll;
+
+  /// Leg one: the rider still has to reach the pickup. Once the package is on
+  /// board every remaining leg runs to a drop.
+  bool get _headingToPickup => _delivery.status == DeliveryStatus.accepted;
+
+  /// Identifies the leg being ridden, so finishing one re-anchors the route.
+  String get _legKey =>
+      _headingToPickup ? 'pickup' : (_currentStop?.id ?? 'final');
+
+  @override
+  void initState() {
+    super.initState();
+    _captureLegOrigin();
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _pollPosition());
+    _pollPosition();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pollPosition() async {
+    // The presence heartbeat already reads GPS while the rider is online; only
+    // spend a fix of our own when it isn't feeding us one.
+    if (ref.read(riderControllerProvider).location != null) return;
+    final here = await ref.read(locationServiceProvider).currentLocation();
+    if (here != null && mounted) setState(() => _polledHere = here);
+  }
+
+  LatLng? get _here =>
+      ref.read(riderControllerProvider).location ?? _polledHere;
+
+  Future<void> _captureLegOrigin() async {
+    // Drop the old origin straight away — the previous leg's line is no longer
+    // the route being ridden.
+    if (_legOrigin != null) setState(() => _legOrigin = null);
+    final here = (await ref.read(locationServiceProvider).currentLocation()) ??
+        ref.read(riderControllerProvider).location;
+    // Null (location off/denied) leaves the leg without a drawn origin; build
+    // falls back to the recorded pickup for drop legs.
+    if (here != null && mounted) setState(() => _legOrigin = here);
+  }
+
+  /// Applies a lifecycle update, re-anchoring the route whenever it moved the
+  /// rider onto a new leg (pickup confirmed, or a waypoint delivered).
+  void _applyUpdate(Delivery updated) {
+    final previousLeg = _legKey;
+    setState(() => _delivery = updated);
+    if (_legKey != previousLeg) _captureLegOrigin();
+  }
+
   /// The next waypoint still to deliver, once the rider is out for delivery.
   /// Null when there are none left (or the rider isn't in transit yet) — then
   /// the active leg is the final drop.
@@ -48,6 +120,34 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   String get _targetPhone => _currentStop?.recipientPhone ?? _delivery.recipientPhone;
   bool get _targetProofUploaded =>
       _currentStop?.proofUploaded ?? _delivery.proofUploaded;
+
+  /// Where the active leg ends: the pickup before the package is collected,
+  /// then the current waypoint while any remain, else the final drop.
+  LatLng get _destination {
+    if (_headingToPickup) {
+      return LatLng(_delivery.pickupLat, _delivery.pickupLng);
+    }
+    final stop = _currentStop;
+    return LatLng(
+      stop?.dropoffLat ?? _delivery.dropoffLat,
+      stop?.dropoffLng ?? _delivery.dropoffLng,
+    );
+  }
+
+  double? _metersTo(LatLng? here) =>
+      here == null ? null : LocationService.metersBetween(here, _destination);
+
+  /// Whether the rider has reached the active leg's destination. Without a fix
+  /// we can't tell, so we don't hold them up.
+  bool _arrived(LatLng? here) {
+    final meters = _metersTo(here);
+    return meters == null || meters <= _arrivalRadiusMeters;
+  }
+
+  /// Out for delivery but not yet at the drop — nothing completes until the
+  /// rider is actually there, so the action is withheld.
+  bool _awaitingArrival(LatLng? here) =>
+      _delivery.status == DeliveryStatus.inTransit && !_arrived(here);
 
   /// A photo-verified leg needs its proof photo before it can be completed —
   /// the action becomes "Add proof photo" until one exists.
@@ -97,6 +197,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   /// waypoint completion, or the plain lifecycle advance as appropriate.
   Future<void> _onPrimary() async {
     if (_busy) return;
+    if (_awaitingArrival(_here)) return;
     if (_needsProofFirst) return _captureProof();
     final stop = _currentStop;
     if (stop != null) return _completeStop(stop);
@@ -124,7 +225,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
     try {
       final updated =
           await ref.read(riderApiProvider).advance(_delivery.id, next, code: code);
-      if (mounted) setState(() => _delivery = updated);
+      if (mounted) _applyUpdate(updated);
     } catch (error) {
       _showError(error);
     } finally {
@@ -143,7 +244,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
       final updated = await ref
           .read(riderApiProvider)
           .completeStop(_delivery.id, stop.id, code: code);
-      if (mounted) setState(() => _delivery = updated);
+      if (mounted) _applyUpdate(updated);
     } catch (error) {
       _showError(error);
     } finally {
@@ -217,7 +318,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           ? await api.uploadStopProof(_delivery.id, stop.id,
               bytes: bytes, filename: shot.name)
           : await api.uploadProof(_delivery.id, bytes: bytes, filename: shot.name);
-      if (mounted) setState(() => _delivery = updated);
+      if (mounted) _applyUpdate(updated);
     } catch (error) {
       _showError(error);
     } finally {
@@ -237,20 +338,35 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   Widget build(BuildContext context) {
     final delivered = _delivery.status == DeliveryStatus.delivered;
     final copy = _copy;
-    // Navigate to the active leg's destination — the current waypoint while any
-    // remain, otherwise the final drop.
-    final stop = _currentStop;
+    final pickupPoint = LatLng(_delivery.pickupLat, _delivery.pickupLng);
+    // Route the leg the rider is actually riding, drawn from where they were
+    // when it began — so confirming pickup starts a fresh line from the rider
+    // to the drop, rather than leaving the run-to-pickup line on screen. Falls
+    // back to the recorded pickup if we never got a fix for this leg.
+    final headingToPickup = _headingToPickup;
+    final destination = _destination;
+    final origin = _legOrigin ?? (headingToPickup ? null : pickupPoint);
+
+    // Watched (not read) so each position update re-evaluates arrival.
+    final here =
+        ref.watch(riderControllerProvider.select((s) => s.location)) ??
+            _polledHere;
+    final awaitingArrival = _awaitingArrival(here);
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
             child: SomaMap(
-              pickup: LatLng(_delivery.pickupLat, _delivery.pickupLng),
-              dropoff: LatLng(
-                stop?.dropoffLat ?? _delivery.dropoffLat,
-                stop?.dropoffLng ?? _delivery.dropoffLng,
-              ),
+              pickup: origin,
+              dropoff: destination,
+              center: destination,
+              // On the way to the pickup the rider is the origin (blue dot), and
+              // the pickup itself takes the green pin it has everywhere else.
+              showOriginMarker: !headingToPickup,
+              destinationHue: headingToPickup
+                  ? BitmapDescriptor.hueGreen
+                  : BitmapDescriptor.hueRed,
             ),
           ),
           Align(
@@ -309,7 +425,10 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                         recipientPhone: _targetPhone,
                         earning: _delivery.fare.totalFare,
                       ),
-                      if (_delivery.verificationMethod != DeliveryVerification.none &&
+                      // What the rider needs at the drop is only useful once
+                      // they're there; until then the distance is the news.
+                      if (!awaitingArrival &&
+                          _delivery.verificationMethod != DeliveryVerification.none &&
                           _delivery.status == DeliveryStatus.inTransit) ...[
                         const SizedBox(height: 12),
                         _VerificationHint(
@@ -322,6 +441,13 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                         PrimaryButton(
                           label: 'Finish',
                           onPressed: () => context.go('/rider'),
+                        )
+                      else if (awaitingArrival)
+                        // The completing action doesn't exist yet — the rider
+                        // still has ground to cover.
+                        _ArrivalPending(
+                          meters: _metersTo(here)!,
+                          target: _targetName,
                         )
                       else
                         PrimaryButton(
@@ -393,6 +519,49 @@ class _JobFacts extends StatelessWidget {
               Text(money(earning), style: SomaText.titleM),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Stands in for the primary button while the rider is still riding to the
+/// drop, so completing a delivery is never a thing you can do from across town.
+/// Counts down the remaining distance as the position updates.
+class _ArrivalPending extends StatelessWidget {
+  const _ArrivalPending({required this.meters, required this.target});
+
+  final double meters;
+  final String target;
+
+  String get _distance => meters >= 1000
+      ? '${(meters / 1000).toStringAsFixed(1)} km'
+      : '${meters.round()} m';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: SomaColors.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+        border: Border.all(color: SomaColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.navigation_outlined,
+              size: 20, color: SomaColors.textSecondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '$_distance to $target',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SomaText.label,
+            ),
+          ),
+          Text('Keep riding', style: SomaText.small),
         ],
       ),
     );
