@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../domain/entities.dart';
@@ -65,6 +67,24 @@ class DeliveriesApi {
     final response =
         await _dio.post<Map<String, dynamic>>('/deliveries/$id/cancel');
     return Delivery.fromJson(response.data!);
+  }
+
+  /// The rider's proof-of-delivery photo bytes (photo-verified deliveries).
+  Future<Uint8List> proofPhoto(String id) async {
+    final response = await _dio.get<List<int>>(
+      '/deliveries/$id/proof',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data!);
+  }
+
+  /// A waypoint's proof-of-delivery photo bytes (multi-drop, photo-verified).
+  Future<Uint8List> stopProofPhoto(String id, String stopId) async {
+    final response = await _dio.get<List<int>>(
+      '/deliveries/$id/stops/$stopId/proof',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data!);
   }
 
   /// Rates the rider once a delivery is delivered (once per delivery).

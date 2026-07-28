@@ -7,16 +7,21 @@ whole suite runs with no PostgreSQL, network or external API keys.
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import AsyncIterator
 
 # Force the dev fakes regardless of the local .env (real env vars take
 # precedence over the dotenv file) so the suite always runs offline and the
 # tests see the documented defaults, whatever the developer's .env says.
 os.environ["PROVIDERS_LIVE"] = "false"
+os.environ["REQUIRE_RIDER_VERIFICATION"] = "true"
 os.environ["FCM_CREDENTIALS_FILE"] = ""
 os.environ["PAYSTACK_SECRET_KEY"] = ""
 os.environ["OTP_REQUEST_LIMIT"] = "5"
 os.environ["OTP_VERIFY_LIMIT"] = "10"
+# Isolate uploaded files (rider verification docs) to a throwaway temp dir so
+# the suite never writes into the working tree.
+os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")
 
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402

@@ -11,6 +11,7 @@ import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../booking/presentation/booking_controller.dart';
+import '../../notifications/presentation/notifications_controller.dart';
 import 'home_controller.dart';
 
 /// Screen 04 — sender home: map, greeting, and the destination search sheet.
@@ -55,23 +56,7 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Semantics(
-                    button: true,
-                    label: 'Notifications',
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.notifications_none,
-                        color: SomaColors.ink,
-                        size: 20,
-                      ),
-                    ),
-                  ),
+                  const _NotificationBell(),
                 ],
               ),
             ),
@@ -164,6 +149,85 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The bell: opens the notification inbox and shows the unread-count badge.
+/// Mounting it (i.e. every time Home appears) refreshes the count.
+class _NotificationBell extends ConsumerStatefulWidget {
+  const _NotificationBell();
+
+  @override
+  ConsumerState<_NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends ConsumerState<_NotificationBell> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) ref.invalidate(inboxProvider);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = ref.watch(unreadCountProvider);
+    return Semantics(
+      button: true,
+      label: unread > 0 ? 'Notifications, $unread unread' : 'Notifications',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => context.push('/notifications'),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Stack(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.notifications_none,
+                  color: SomaColors.ink,
+                  size: 20,
+                ),
+              ),
+              if (unread > 0)
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: SomaColors.danger,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    constraints: const BoxConstraints(minWidth: 17),
+                    child: Text(
+                      unread > 9 ? '9+' : '$unread',
+                      textAlign: TextAlign.center,
+                      style: SomaText.small.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

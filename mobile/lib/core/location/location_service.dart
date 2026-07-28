@@ -28,4 +28,13 @@ class LocationService {
       return null;
     }
   }
+
+  /// Great-circle distance in metres. Keeps the geolocator plugin behind this
+  /// service so widgets deal in `LatLng` only.
+  static double metersBetween(LatLng a, LatLng b) => Geolocator.distanceBetween(
+        a.latitude,
+        a.longitude,
+        b.latitude,
+        b.longitude,
+      );
 }

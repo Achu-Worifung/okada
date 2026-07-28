@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../../core/storage/recent_recipients_storage.dart';
 import '../data/deliveries_api.dart';
 import '../data/delivery_repository_impl.dart';
 import '../data/places_api.dart';
@@ -72,6 +75,9 @@ class BookingController extends Notifier<BookingDraft> {
     state = state.copyWith(additionalDrops: next);
   }
 
+  void setVerificationMethod(DeliveryVerification method) =>
+      state = state.copyWith(verificationMethod: method);
+
   void setSchedule(DateTime? scheduledAt) =>
       state = state.copyWith(scheduledAt: scheduledAt);
 
@@ -97,16 +103,58 @@ class BookingController extends Notifier<BookingDraft> {
   }
 
   /// Submits the booking and returns the created delivery.
-  Future<Delivery> submit() => _repo.createDelivery(state);
+  Future<Delivery> submit() async {
+    final delivery = await _repo.createDelivery(state);
+    _rememberRecipients();
+    return delivery;
+  }
 
   /// Submits a multi-drop order, which the backend may split across riders.
-  Future<Order> submitOrder() => _repo.createOrder(state);
+  Future<Order> submitOrder() async {
+    final order = await _repo.createOrder(state);
+    _rememberRecipients();
+    return order;
+  }
+
+  /// Feeds this booking's recipients into the quick-fill suggestions for the
+  /// next one. Best-effort — a storage hiccup must not fail the booking.
+  void _rememberRecipients() {
+    final draft = state;
+    ref
+        .read(recentRecipientsStorageProvider)
+        .remember([
+          if (draft.recipientName != null && draft.recipientPhone != null)
+            RecentRecipient(
+              name: draft.recipientName!,
+              phone: draft.recipientPhone!,
+            ),
+          for (final d in draft.additionalDrops)
+            RecentRecipient(name: d.recipientName, phone: d.recipientPhone),
+        ])
+        .catchError((_) {});
+  }
 
   Future<List<PlaceSuggestion>> search(String query) => _repo.autocomplete(query);
 }
 
 final bookingControllerProvider =
     NotifierProvider<BookingController, BookingDraft>(BookingController.new);
+
+/// The rider's proof-of-delivery photo bytes, for photo-verified deliveries.
+/// autoDispose so the image is dropped when the tracking screen goes away.
+final deliveryProofProvider =
+    FutureProvider.autoDispose.family<Uint8List, String>(
+  (ref, id) => ref.read(deliveriesApiProvider).proofPhoto(id),
+);
+
+/// A waypoint's proof photo bytes, keyed by (deliveryId, stopId).
+typedef StopRef = ({String deliveryId, String stopId});
+
+final deliveryStopProofProvider =
+    FutureProvider.autoDispose.family<Uint8List, StopRef>(
+  (ref, ref_) =>
+      ref.read(deliveriesApiProvider).stopProofPhoto(ref_.deliveryId, ref_.stopId),
+);
 
 /// Coordinates for a route lookup. A record so the family key compares by value
 /// and the same origin/destination pair reuses the cached fetch.

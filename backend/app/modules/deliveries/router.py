@@ -5,12 +5,14 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import Response
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
 from app.core.exceptions import ForbiddenError
 from app.core.redis import redis_enabled
 from app.core.security import CurrentUserId, DbSession
+from app.core.storage import build_file_storage
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
@@ -28,6 +30,7 @@ from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.users.repository import UserRepository
 from app.modules.users.service import UserService
+from app.providers.sms.factory import build_sms_sender
 
 router = APIRouter(prefix="/deliveries", tags=["deliveries"])
 
@@ -47,6 +50,8 @@ def get_delivery_service(
         broadcaster=broadcaster,
         dispatcher=CeleryDispatcher() if redis_enabled() else NullDispatcher(),
         notifier=build_notifier(session, settings),
+        sms_sender=build_sms_sender(settings),
+        storage=build_file_storage(settings),
     )
 
 
@@ -107,6 +112,35 @@ async def get_delivery(
 ) -> DeliveryRead:
     delivery = await service.get_for_sender(delivery_id, user_id)
     return DeliveryRead.model_validate(delivery)
+
+
+@router.get("/{delivery_id}/proof")
+async def get_proof_photo(
+    delivery_id: uuid.UUID, user_id: CurrentUserId, service: DeliveryServiceDep
+) -> Response:
+    """The sender views the rider's proof-of-delivery photo."""
+    data = await service.load_proof_photo(delivery_id, user_id)
+    return Response(content=data, media_type=_sniff_image_type(data))
+
+
+@router.get("/{delivery_id}/stops/{stop_id}/proof")
+async def get_stop_proof_photo(
+    delivery_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+) -> Response:
+    """The sender views a waypoint's proof-of-delivery photo."""
+    data = await service.load_stop_proof_photo(delivery_id, user_id, stop_id)
+    return Response(content=data, media_type=_sniff_image_type(data))
+
+
+def _sniff_image_type(data: bytes) -> str:
+    if data.startswith(b"\x89PNG"):
+        return "image/png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
 
 
 @router.post("/{delivery_id}/cancel", response_model=DeliveryRead)

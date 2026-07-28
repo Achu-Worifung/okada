@@ -4,20 +4,24 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from app.core.deps import GeoProviderDep, PaginationDep
-from app.core.exceptions import NotFoundError, ProviderError
+from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
-from app.modules.deliveries.schemas import DeliveryRead, DeliveryStatusUpdate
+from app.modules.deliveries.schemas import (
+    DeliveryRead,
+    DeliveryStatusUpdate,
+    StopComplete,
+)
+from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
     RiderLocationStoreDep,
 )
-from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
@@ -29,6 +33,7 @@ from app.modules.riders.schemas import (
 )
 from app.modules.riders.service import RiderService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.modules.verification.deps import VerificationServiceDep
 from app.providers.maps.base import GeoPoint
 
 logger = get_logger(__name__)
@@ -59,7 +64,15 @@ async def set_online(
     user_id: CurrentUserId,
     service: RiderServiceDep,
     locations: RiderLocationStoreDep,
+    verification: VerificationServiceDep,
 ) -> RiderRead:
+    # Only verified riders may go online (and thus receive offers). Going
+    # offline is always allowed — never strand an unverified rider online.
+    if payload.is_online and not await verification.is_verified(user_id):
+        raise ForbiddenError(
+            "Complete rider verification before going online.",
+            details={"reason": "verification_required"},
+        )
     rider = await service.set_online(user_id, payload)
     # Mirror availability into the live geo-index/presence.
     if payload.is_online and payload.current_lat is not None and payload.current_lng is not None:
@@ -172,6 +185,22 @@ async def advance_delivery(
     return DeliveryRead.model_validate(delivery)
 
 
+@router.post("/deliveries/{delivery_id}/proof", response_model=DeliveryRead)
+async def upload_proof_photo(
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> DeliveryRead:
+    """The assigned rider uploads the proof-of-delivery photo. Required before
+    completing a PHOTO-verified delivery."""
+    data = await file.read()
+    delivery = await service.set_proof_photo(
+        delivery_id, user_id, data=data, content_type=file.content_type
+    )
+    return DeliveryRead.model_validate(delivery)
+
+
 @router.get("/deliveries/active", response_model=DeliveryRead)
 async def active_delivery(
     user_id: CurrentUserId, service: DeliveryServiceDep
@@ -226,7 +255,32 @@ async def complete_stop(
     stop_id: uuid.UUID,
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
+    payload: StopComplete | None = None,
 ) -> DeliveryRead:
-    """The assigned rider marks one waypoint drop-off delivered, mid-route."""
-    delivery = await service.complete_stop(delivery_id, user_id, stop_id)
+    """The assigned rider marks one waypoint drop-off delivered, mid-route.
+
+    For an OTP delivery, ``code`` (the recipient's handover code) is required.
+    """
+    delivery = await service.complete_stop(
+        delivery_id, user_id, stop_id, code=payload.code if payload else None
+    )
+    return DeliveryRead.model_validate(delivery)
+
+
+@router.post(
+    "/deliveries/{delivery_id}/stops/{stop_id}/proof",
+    response_model=DeliveryRead,
+)
+async def upload_stop_proof_photo(
+    delivery_id: uuid.UUID,
+    stop_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> DeliveryRead:
+    """Upload a waypoint's proof-of-delivery photo (before completing it)."""
+    data = await file.read()
+    delivery = await service.set_stop_proof_photo(
+        delivery_id, user_id, stop_id, data=data, content_type=file.content_type
+    )
     return DeliveryRead.model_validate(delivery)

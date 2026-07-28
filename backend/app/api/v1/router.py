@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from app.modules.auth.router import router as auth_router
 from app.modules.deliveries.router import router as deliveries_router
+from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payment_methods.router import router as payment_methods_router
 from app.modules.payments.router import router as payments_router
@@ -15,6 +16,8 @@ from app.modules.pricing.router import router as pricing_router
 from app.modules.riders.router import router as riders_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
+from app.modules.verification.router import admin_router as verification_admin_router
+from app.modules.verification.router import router as verification_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -29,3 +32,6 @@ api_router.include_router(riders_router)
 api_router.include_router(payouts_router)
 api_router.include_router(tracking_router)
 api_router.include_router(notifications_router)
+api_router.include_router(inbox_router)
+api_router.include_router(verification_router)
+api_router.include_router(verification_admin_router)

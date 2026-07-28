@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/utils/gh_phone.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import 'recipient_quick_fill.dart';
 
 /// Screen 06 — package size, contents and recipient.
 class PackageScreen extends ConsumerStatefulWidget {
@@ -21,6 +23,7 @@ class PackageScreen extends ConsumerStatefulWidget {
 
 class _PackageScreenState extends ConsumerState<PackageScreen> {
   PackageSize _size = PackageSize.small;
+  DeliveryVerification _verification = DeliveryVerification.none;
   final _contents = TextEditingController();
   final _recipientName = TextEditingController();
   final _recipientPhone = TextEditingController();
@@ -30,6 +33,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
     super.initState();
     final draft = ref.read(bookingControllerProvider);
     _size = draft.packageSize;
+    _verification = draft.verificationMethod;
     _contents.text = draft.packageDescription ?? '';
     _recipientName.text = draft.recipientName ?? '';
     _recipientPhone.text = draft.recipientPhone ?? '';
@@ -56,9 +60,11 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
               ? null
               : _contents.text.trim(),
           recipientName: _recipientName.text.trim(),
-          recipientPhone:
-              '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
+          recipientPhone: ghPhoneToE164(_recipientPhone.text),
         );
+    ref
+        .read(bookingControllerProvider.notifier)
+        .setVerificationMethod(_verification);
     context.push('/book/stops');
   }
 
@@ -110,6 +116,13 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                   const SizedBox(height: 22),
                   Text("Who's receiving it?", style: SomaText.labelBold),
                   const SizedBox(height: 10),
+                  RecipientQuickFill(
+                    onFill: (name, phoneDigits) => setState(() {
+                      _recipientName.text = name;
+                      _recipientPhone.text = phoneDigits;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
                   AppTextField(
                     controller: _recipientName,
                     hintText: 'Recipient name',
@@ -131,6 +144,18 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 24),
+                  Text('Confirm delivery with', style: SomaText.labelBold),
+                  const SizedBox(height: 10),
+                  for (final method in DeliveryVerification.values) ...[
+                    _VerificationOption(
+                      method: method,
+                      selected: _verification == method,
+                      onTap: () => setState(() => _verification = method),
+                    ),
+                    if (method != DeliveryVerification.values.last)
+                      const SizedBox(height: 8),
+                  ],
                 ],
               ),
             ),
@@ -156,6 +181,71 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A selectable row for one delivery-confirmation method (none / OTP / photo).
+class _VerificationOption extends StatelessWidget {
+  const _VerificationOption({
+    required this.method,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final DeliveryVerification method;
+  final bool selected;
+  final VoidCallback onTap;
+
+  static const _icons = {
+    DeliveryVerification.none: Icons.check_circle_outline,
+    DeliveryVerification.otp: Icons.pin_outlined,
+    DeliveryVerification.photo: Icons.photo_camera_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: method.label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+            border: Border.all(
+              color: selected ? SomaColors.primary : SomaColors.border,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _icons[method],
+                size: 22,
+                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(method.label, style: SomaText.label),
+                    const SizedBox(height: 2),
+                    Text(method.hint, style: SomaText.small),
+                  ],
+                ),
+              ),
+              if (selected)
+                const Icon(Icons.check_circle, size: 20, color: SomaColors.primary),
+            ],
+          ),
         ),
       ),
     );

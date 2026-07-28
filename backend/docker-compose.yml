@@ -35,7 +35,10 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://soma:soma@postgres:5432/soma
       REDIS_URL: redis://redis:6379/0
-    volumes: ["./secrets:/app/secrets:ro"]
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - "./secrets:/app/secrets:ro"
+      - "uploads:/app/uploads"  # rider verification documents, survives rebuilds
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -76,3 +79,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

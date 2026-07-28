@@ -15,6 +15,7 @@ class BookingDraft {
     this.scheduledAt,
     this.paymentMethod = PaymentMethod.paystack,
     this.paymentMethodId,
+    this.verificationMethod = DeliveryVerification.none,
     this.additionalDrops = const [],
     this.fare,
   });
@@ -32,6 +33,9 @@ class BookingDraft {
 
   /// A saved Mobile Money account to debit directly; null = Paystack checkout.
   final String? paymentMethodId;
+
+  /// How the recipient's handover is confirmed (chosen at booking).
+  final DeliveryVerification verificationMethod;
 
   /// Extra drop-offs beyond the primary one (dropoff/recipient above). Empty for
   /// an ordinary single-drop booking.
@@ -64,6 +68,7 @@ class BookingDraft {
     PaymentMethod? paymentMethod,
     String? paymentMethodId,
     bool clearPaymentMethodId = false,
+    DeliveryVerification? verificationMethod,
     List<DropDraft>? additionalDrops,
     Fare? fare,
   }) {
@@ -80,6 +85,7 @@ class BookingDraft {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       paymentMethodId:
           clearPaymentMethodId ? null : (paymentMethodId ?? this.paymentMethodId),
+      verificationMethod: verificationMethod ?? this.verificationMethod,
       additionalDrops: additionalDrops ?? this.additionalDrops,
       fare: fare ?? this.fare,
     );
@@ -97,6 +103,7 @@ class BookingDraft {
         if (packageDescription != null) 'package_description': packageDescription,
         'recipient_name': recipientName,
         'recipient_phone': recipientPhone,
+        'verification_method': verificationMethod.name,
         if (scheduledAt != null) 'scheduled_at': scheduledAt!.toUtc().toIso8601String(),
         'payment_method': paymentMethod.name,
         if (paymentMethodId != null) 'payment_method_id': paymentMethodId,

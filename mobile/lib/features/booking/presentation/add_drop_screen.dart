@@ -8,12 +8,14 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/utils/gh_phone.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import 'recipient_quick_fill.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
 /// recipient and package. Pops back to the drop-offs list on save.
@@ -34,12 +36,24 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
 
+  /// Whether the search list is up, as explicit state rather than
+  /// `_searchFocus.hasFocus`: on the web, clicking a suggestion blurs the field
+  /// on mouse-DOWN, which would unmount the list before the tap lands. Cleared
+  /// only by actually picking a place.
+  bool _searching = true;
+
   GeoPlace? _place;
   PackageSize _size = PackageSize.small;
 
   @override
   void initState() {
     super.initState();
+    _searchFocus.addListener(() {
+      // Focus only ever turns searching back on (tapping the field again).
+      if (mounted && _searchFocus.hasFocus && !_searching) {
+        setState(() => _searching = true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
@@ -87,6 +101,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
         _place = place;
         _searchCtrl.text = place.address;
         _results = const [];
+        _searching = false; // location chosen — move on to the recipient form
       });
       FocusScope.of(context).unfocus();
     } catch (error) {
@@ -105,8 +120,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
           DropDraft(
             place: _place!,
             recipientName: _recipientName.text.trim(),
-            recipientPhone:
-                '+233${_recipientPhone.text.replaceAll(RegExp(r'\D'), '')}',
+            recipientPhone: ghPhoneToE164(_recipientPhone.text),
             packageSize: _size,
           ),
         );
@@ -115,7 +129,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final searching = _searchFocus.hasFocus && _place == null;
+    final searching = _searching && _place == null;
 
     return Scaffold(
       body: SafeArea(
@@ -207,6 +221,15 @@ class _RecipientForm extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
       children: [
         Text("Who's receiving it?", style: SomaText.labelBold),
+        const SizedBox(height: 10),
+        RecipientQuickFill(
+          includeMe: false,
+          onFill: (name, phoneDigits) {
+            nameController.text = name;
+            phoneController.text = phoneDigits;
+            onChanged();
+          },
+        ),
         const SizedBox(height: 10),
         AppTextField(
           controller: nameController,

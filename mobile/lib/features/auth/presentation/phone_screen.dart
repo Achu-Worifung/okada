@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,11 +22,15 @@ class PhoneScreen extends ConsumerStatefulWidget {
 
 class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   final _controller = TextEditingController();
+  final _termsTap = TapGestureRecognizer();
+  final _privacyTap = TapGestureRecognizer();
   bool _busy = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
   }
 
@@ -156,10 +161,34 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                       ),
                       const SizedBox(height: 16),
                       Center(
-                        child: Text(
-                          'By continuing you agree to our Terms & Privacy Policy',
+                        child: Text.rich(
+                          TextSpan(
+                            text: 'By continuing you agree to our ',
+                            style: SomaText.small,
+                            children: [
+                              TextSpan(
+                                text: 'Terms',
+                                style: SomaText.small.copyWith(
+                                  color: SomaColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                recognizer: _termsTap
+                                  ..onTap = () => context.push('/legal/terms'),
+                              ),
+                              const TextSpan(text: ' & '),
+                              TextSpan(
+                                text: 'Privacy Policy',
+                                style: SomaText.small.copyWith(
+                                  color: SomaColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                recognizer: _privacyTap
+                                  ..onTap = () =>
+                                      context.push('/legal/privacy'),
+                              ),
+                            ],
+                          ),
                           textAlign: TextAlign.center,
-                          style: SomaText.small,
                         ),
                       ),
                     ],

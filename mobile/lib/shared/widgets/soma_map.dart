@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../core/location/maps_loader.dart';
 import '../../core/providers/providers.dart';
 import '../../core/theme/colors.dart';
 import '../../features/booking/presentation/booking_controller.dart';
@@ -22,6 +23,8 @@ class SomaMap extends ConsumerStatefulWidget {
     this.riderLocation,
     this.nearbyRiders = const {},
     this.interactive = true,
+    this.showOriginMarker = true,
+    this.destinationHue = BitmapDescriptor.hueRed,
   });
 
   /// Accra — default center before any point is chosen or a location is read.
@@ -30,6 +33,15 @@ class SomaMap extends ConsumerStatefulWidget {
   final LatLng? pickup;
   final LatLng? dropoff;
   final LatLng? center;
+
+  /// Whether to pin the origin ([pickup]). False on the rider's leg to the
+  /// pickup, where the origin is the rider themselves — already the blue dot.
+  final bool showOriginMarker;
+
+  /// Hue of the destination ([dropoff]) pin. Red for a drop-off; the rider's
+  /// leg to the pickup overrides it to green so the pickup keeps the same
+  /// colour it has everywhere else.
+  final double destinationHue;
 
   /// Ambient online riders to scatter on the map, keyed by a stable id so each
   /// marker glides to its next position instead of jumping. Empty hides them.
@@ -233,6 +245,10 @@ class _SomaMapState extends ConsumerState<SomaMap>
 
   @override
   Widget build(BuildContext context) {
+    // On web the SDK is injected at runtime from MAP_SDK_API; without it every
+    // GoogleMap build throws, so show the reason once instead of a crash loop.
+    if (!mapsSdkReady) return const _MapUnavailable();
+
     // Watched here (during build), not inside the AnimatedBuilder tick.
     final routePoints = _watchRoute();
 
@@ -278,7 +294,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
           flat: true,
           icon: nearbyIcon,
         ),
-      if (widget.pickup != null)
+      if (widget.pickup != null && widget.showOriginMarker)
         Marker(
           markerId: const MarkerId('pickup'),
           position: widget.pickup!,
@@ -290,6 +306,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
         Marker(
           markerId: const MarkerId('dropoff'),
           position: widget.dropoff!,
+          icon: BitmapDescriptor.defaultMarkerWithHue(widget.destinationHue),
         ),
       // Prefer the rider's real GPS position; fall back to the status-derived
       // point along the route until the first location frame arrives.
@@ -370,6 +387,49 @@ class _SomaMapState extends ConsumerState<SomaMap>
     return LatLngBounds(
       southwest: LatLng(lats.reduce(min), lngs.reduce(min)),
       northeast: LatLng(lats.reduce(max), lngs.reduce(max)),
+    );
+  }
+}
+
+/// Stands in for the map when the Google Maps JS SDK isn't on the page (web
+/// only) — almost always a missing or rejected `MAP_SDK_API` dart-define.
+class _MapUnavailable extends StatelessWidget {
+  const _MapUnavailable();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.map_outlined,
+                size: 32,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Map unavailable',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'The Google Maps SDK did not load. Run with '
+                '--dart-define=MAP_SDK_API=<key>; see the browser console for '
+                'details.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

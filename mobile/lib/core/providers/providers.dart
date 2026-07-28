@@ -7,6 +7,7 @@ import '../network/ws_client.dart';
 import '../notifications/notifications_api.dart';
 import '../notifications/push_service.dart';
 import '../storage/onboarding_storage.dart';
+import '../storage/recent_recipients_storage.dart';
 import '../storage/token_storage.dart';
 
 /// Application-wide singletons composed via Riverpod (the DI container).
@@ -14,6 +15,9 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 
 final onboardingStorageProvider =
     Provider<OnboardingStorage>((ref) => OnboardingStorage());
+
+final recentRecipientsStorageProvider =
+    Provider<RecentRecipientsStorage>((ref) => RecentRecipientsStorage());
 
 final dioProvider = Provider<Dio>(
   (ref) => DioClient.create(ref.read(tokenStorageProvider)),

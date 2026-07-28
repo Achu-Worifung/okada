@@ -74,6 +74,30 @@ class ApiClient:
             )
         return ApiError(status, "unknown", str(body), {})
 
+    async def request_file(
+        self,
+        method: str,
+        path: str,
+        *,
+        field: str,
+        filename: str,
+        data: bytes,
+        content_type: str,
+    ) -> Any:
+        """Send a single-file multipart request (rider verification uploads)."""
+        url = f"{self._base}{path}"
+        form = aiohttp.FormData()
+        form.add_field(field, data, filename=filename, content_type=content_type)
+        async with self._session.request(
+            method, url, data=form, headers=self._headers()
+        ) as resp:
+            if resp.status == 204:
+                return None
+            body = await self._body(resp)
+            if resp.status >= 400:
+                raise self._to_error(resp.status, body)
+            return body
+
     async def get(self, path: str, **kw: Any) -> Any:
         return await self.request("GET", path, **kw)
 
@@ -82,3 +106,6 @@ class ApiClient:
 
     async def patch(self, path: str, **kw: Any) -> Any:
         return await self.request("PATCH", path, **kw)
+
+    async def put_file(self, path: str, **kw: Any) -> Any:
+        return await self.request_file("PUT", path, **kw)

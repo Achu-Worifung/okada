@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +45,7 @@ class TrackingScreen extends ConsumerWidget {
         );
         final status = live?.status ?? delivery.status;
         final connection = live?.connection ?? TrackingConnection.connecting;
+        final deliveredStopIds = live?.deliveredStopIds ?? const <String>{};
         final delivered = status == DeliveryStatus.delivered;
 
         return Scaffold(
@@ -70,6 +73,7 @@ class TrackingScreen extends ConsumerWidget {
                   delivery: delivery,
                   status: status,
                   connection: connection,
+                  deliveredStopIds: deliveredStopIds,
                   onAdvance: () => _advance(ref, status),
                   onDone: () => context.go('/home'),
                 ),
@@ -159,6 +163,7 @@ class _StatusSheet extends StatelessWidget {
     required this.delivery,
     required this.status,
     required this.connection,
+    required this.deliveredStopIds,
     required this.onAdvance,
     required this.onDone,
   });
@@ -166,6 +171,7 @@ class _StatusSheet extends StatelessWidget {
   final Delivery delivery;
   final DeliveryStatus status;
   final TrackingConnection connection;
+  final Set<String> deliveredStopIds;
   final VoidCallback onAdvance;
   final VoidCallback onDone;
 
@@ -334,7 +340,20 @@ class _StatusSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
+              if (delivery.isMultiDrop) ...[
+                _StopsProgress(
+                  delivery: delivery,
+                  finalDelivered: delivered,
+                  deliveredStopIds: deliveredStopIds,
+                ),
+                const SizedBox(height: 16),
+              ],
               if (delivered) ...[
+                if (delivery.verificationMethod == DeliveryVerification.photo &&
+                    delivery.proofUploaded) ...[
+                  _ProofPhoto(deliveryId: delivery.id),
+                  const SizedBox(height: 16),
+                ],
                 _RiderRating(deliveryId: delivery.id, initialRating: delivery.rating),
                 const SizedBox(height: 16),
               ],
@@ -463,6 +482,217 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
             style: SomaText.body,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The rider's proof-of-delivery photo, shown to the sender once delivered.
+/// Tapping opens it full-screen. Fails quietly — a missing photo shouldn't
+/// clutter the arrival moment.
+class _ProofPhoto extends ConsumerWidget {
+  const _ProofPhoto({required this.deliveryId});
+
+  final String deliveryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final proof = ref.watch(deliveryProofProvider(deliveryId));
+    return proof.when(
+      loading: () => const SizedBox(
+        height: 64,
+        child: Center(
+          child: CircularProgressIndicator(color: SomaColors.primary),
+        ),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (bytes) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Proof of delivery', style: SomaText.labelBold),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () => _showProofImage(context, bytes),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+              child: Image.memory(
+                bytes,
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens an image full-screen with pinch-to-zoom.
+void _showProofImage(BuildContext context, Uint8List bytes) {
+  showDialog<void>(
+    context: context,
+    builder: (_) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: InteractiveViewer(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+          child: Image.memory(bytes),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Per-drop progress for a multi-drop delivery: every waypoint (in order) plus
+/// the final drop, each marked delivered or pending. A waypoint counts as
+/// delivered when the live channel says so or its fetched status already does.
+/// Delivered photo-verified drops offer a "View photo" link.
+class _StopsProgress extends StatelessWidget {
+  const _StopsProgress({
+    required this.delivery,
+    required this.finalDelivered,
+    required this.deliveredStopIds,
+  });
+
+  final Delivery delivery;
+  final bool finalDelivered;
+  final Set<String> deliveredStopIds;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = delivery.verificationMethod == DeliveryVerification.photo;
+    final total = delivery.stops.length + 1;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SomaColors.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Drop-offs ($total)', style: SomaText.labelBold),
+          const SizedBox(height: 10),
+          for (final stop in delivery.stops)
+            _StopRow(
+              index: stop.sequence + 1,
+              name: stop.recipientName,
+              address: stop.dropoffAddress,
+              delivered: stop.isDelivered || deliveredStopIds.contains(stop.id),
+              photoRef: photo ? (delivery.id, stop.id) : null,
+            ),
+          _StopRow(
+            index: total,
+            name: delivery.recipientName,
+            address: delivery.dropoffAddress,
+            delivered: finalDelivered,
+            isFinal: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StopRow extends StatelessWidget {
+  const _StopRow({
+    required this.index,
+    required this.name,
+    required this.address,
+    required this.delivered,
+    this.photoRef,
+    this.isFinal = false,
+  });
+
+  final int index;
+  final String name;
+  final String address;
+  final bool delivered;
+
+  /// (deliveryId, stopId) for a waypoint's proof; null for none/OTP or the
+  /// final drop (whose proof shows in the big _ProofPhoto below).
+  final (String, String)? photoRef;
+  final bool isFinal;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: delivered ? SomaColors.primary : SomaColors.border,
+              shape: BoxShape.circle,
+            ),
+            child: delivered
+                ? const Icon(Icons.check, size: 13, color: Colors.white)
+                : Text('$index', style: SomaText.small),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isFinal ? '$name · Final drop' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.label,
+                ),
+                Text(
+                  address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: SomaText.small,
+                ),
+              ],
+            ),
+          ),
+          if (delivered && photoRef != null)
+            _ViewStopPhotoButton(deliveryId: photoRef!.$1, stopId: photoRef!.$2),
+        ],
+      ),
+    );
+  }
+}
+
+/// A "View photo" link for a delivered waypoint — fetches the proof lazily on
+/// tap and shows it full-screen.
+class _ViewStopPhotoButton extends ConsumerWidget {
+  const _ViewStopPhotoButton({required this.deliveryId, required this.stopId});
+
+  final String deliveryId;
+  final String stopId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return TextButton(
+      onPressed: () async {
+        try {
+          final bytes = await ref.read(
+            deliveryStopProofProvider((deliveryId: deliveryId, stopId: stopId))
+                .future,
+          );
+          if (context.mounted) _showProofImage(context, bytes);
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text("Couldn't load the photo.")),
+            );
+          }
+        }
+      },
+      child: Text(
+        'Photo',
+        style: SomaText.small
+            .copyWith(color: SomaColors.primary, fontWeight: FontWeight.w700),
       ),
     );
   }

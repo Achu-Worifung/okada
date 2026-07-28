@@ -75,12 +75,35 @@ class Settings(BaseSettings):
     # leave unset to disable push (offers/updates still flow over WebSockets).
     fcm_credentials_file: str | None = None
 
+    # Uploaded files (rider verification documents + delivery proof photos).
+    # Stored in Azure Blob Storage when a connection string is configured;
+    # otherwise on local disk (dev/tests, and the single-node fallback). In
+    # Docker the local root is a mounted volume so uploads survive rebuilds.
+    upload_dir: str = "uploads"
+    max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per document
+    azure_storage_connection_string: str | None = None
+    azure_storage_container: str = "soma-uploads"
+
+    # Shared secret for the admin verification endpoints (approve/reject). When
+    # unset, those endpoints are unavailable — no accidental open admin in dev.
+    admin_api_key: str | None = None
+
+    # Rider verification. Set to false for dev/testing to treat every rider as
+    # approved: no documents to upload, no admin review, and no 403 on going
+    # online. Independent of PROVIDERS_LIVE so you can test against real maps
+    # and payments without also standing up a document reviewer. Ignored in
+    # production — see ``verification_enforced``.
+    require_rider_verification: bool = True
+
     # Providers
     providers_live: bool = False
 
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
     twilio_verify_service_sid: str | None = None
+    # Sender number for plain SMS (delivery OTP to recipients), via Twilio
+    # Programmable SMS. Distinct from Verify above, which owns its own codes.
+    twilio_from_number: str | None = None
 
     google_maps_api_key: str | None = None
 
@@ -109,6 +132,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def verification_enforced(self) -> bool:
+        """Whether riders must be verified before going online.
+
+        Production always enforces it, whatever ``REQUIRE_RIDER_VERIFICATION``
+        says — a testing convenience must not be able to ship unverified riders.
+        """
+        return self.require_rider_verification or self.is_production
 
 
 @lru_cache

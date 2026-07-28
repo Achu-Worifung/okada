@@ -9,6 +9,30 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 _API_ROOT = "https://verify.twilio.com/v2/Services"
+_MESSAGES_ROOT = "https://api.twilio.com/2010-04-01/Accounts"
+
+
+class TwilioSmsSender:
+    """Sends plain SMS via the Twilio Programmable Messages REST API."""
+
+    def __init__(self, account_sid: str, auth_token: str, from_number: str) -> None:
+        self._account_sid = account_sid
+        self._auth = (account_sid, auth_token)
+        self._from = from_number
+
+    async def send(self, phone: str, message: str) -> None:
+        url = f"{_MESSAGES_ROOT}/{self._account_sid}/Messages.json"
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.post(
+                    url,
+                    data={"To": phone, "From": self._from, "Body": message},
+                    auth=self._auth,
+                )
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.error("twilio_sms_error", error=str(exc))
+            raise ProviderError("SMS provider request failed.") from exc
 
 
 class TwilioSmsVerifier:
