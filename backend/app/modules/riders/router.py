@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
+from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep
 from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
 from app.core.logging import get_logger
@@ -20,6 +21,7 @@ from app.modules.payouts.repository import PayoutRepository
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
+    OfferStoreDep,
     RiderLocationStoreDep,
 )
 from app.modules.riders.location_store import eta_minutes_from_km
@@ -150,6 +152,36 @@ async def nearby_riders(
         )
         for r, d in zip(riders, road_km, strict=True)
     ]
+
+
+@router.get("/offers/current")
+async def current_offer(
+    user_id: CurrentUserId,
+    offers: OfferStoreDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict:
+    """The job offer currently outstanding for the calling rider, if any.
+
+    The accept pop-up is normally driven by a live `/ws/rider` frame, but a
+    notification tap that cold-starts or foregrounds the app can land on the
+    rider screen *after* that frame was published — the socket may not be up,
+    or the rider isn't locally "online" yet. This lets the app deterministically
+    ask "is there an offer waiting for me?" and present the sheet, closing the
+    race between the tap and the WebSocket. Returns the same shape as the WS
+    offer frame (parsed by the same client model), with ``expires_in_s`` set to
+    the *remaining* accept window. 404 when nothing is outstanding.
+    """
+    event = await offers.get_rider_offer(user_id)
+    if event is None:
+        raise NotFoundError("No offer is currently outstanding for this rider.")
+    # The offer key outlives the accept window by the grace period; subtract it
+    # so the rider sees the time they actually have left, not a fresh countdown.
+    ttl_ms = await offers.get_rider_offer_ttl_ms(user_id)
+    remaining_s = round(ttl_ms / 1000) - settings.dispatch_offer_grace_s
+    if remaining_s <= 0:
+        # Past the accept window (only grace left) — treat as gone.
+        raise NotFoundError("No offer is currently outstanding for this rider.")
+    return {**event, "expires_in_s": remaining_s}
 
 
 @router.post("/offers/{delivery_id}/accept", response_model=DeliveryRead)

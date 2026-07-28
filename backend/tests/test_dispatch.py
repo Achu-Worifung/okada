@@ -299,6 +299,70 @@ async def test_offer_replay_cleared_on_timeout(
     assert await offers.get_rider_offer(rider) is None
 
 
+async def test_current_offer_returns_outstanding_offer(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A notification tap can land on the rider screen after the live offer
+    frame was published (or before the socket is up). The rider must be able to
+    fetch the outstanding offer over HTTP so the accept sheet still appears."""
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])  # the authenticated user plays the rider
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, RecordingDispatcher(), settings).dispatch(did)
+        await session.commit()
+
+    res = await client.get("/api/v1/riders/offers/current", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["type"] == "offer"
+    assert body["delivery_id"] == str(did)
+    assert body["pickup"]["address"] == _BOOKING["pickup_address"]
+    # The window reported is the *remaining* time (offer TTL minus grace), so it
+    # never exceeds the full accept window and is still positive when live.
+    assert 0 < body["expires_in_s"] <= settings.dispatch_offer_timeout_s
+
+
+async def test_current_offer_404_when_none(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    res = await client.get("/api/v1/riders/offers/current", headers=auth_headers)
+    assert res.status_code == 404
+
+
+async def test_current_offer_gone_after_accept(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Once the rider has won the job there's no outstanding offer to re-present."""
+    settings = get_settings()
+    created = (
+        await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+    rider = uuid.UUID(created["sender_id"])
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(rider, PICKUP_LAT, PICKUP_LNG)
+    async with sessionmaker() as session:
+        svc = _service(session, fake_redis, RecordingDispatcher(), settings)
+        await svc.dispatch(did)
+        await svc.accept(did, rider)
+        await session.commit()
+
+    res = await client.get("/api/v1/riders/offers/current", headers=auth_headers)
+    assert res.status_code == 404
+
+
 async def test_booking_enqueues_dispatch_only_after_commit(
     client: AsyncClient,
     auth_headers: dict[str, str],
