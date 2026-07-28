@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 # precedence over the dotenv file) so the suite always runs offline and the
 # tests see the documented defaults, whatever the developer's .env says.
 os.environ["PROVIDERS_LIVE"] = "false"
+os.environ["REQUIRE_RIDER_VERIFICATION"] = "true"
 os.environ["FCM_CREDENTIALS_FILE"] = ""
 os.environ["PAYSTACK_SECRET_KEY"] = ""
 os.environ["OTP_REQUEST_LIMIT"] = "5"

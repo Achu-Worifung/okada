@@ -88,6 +88,13 @@ class Settings(BaseSettings):
     # unset, those endpoints are unavailable — no accidental open admin in dev.
     admin_api_key: str | None = None
 
+    # Rider verification. Set to false for dev/testing to treat every rider as
+    # approved: no documents to upload, no admin review, and no 403 on going
+    # online. Independent of PROVIDERS_LIVE so you can test against real maps
+    # and payments without also standing up a document reviewer. Ignored in
+    # production — see ``verification_enforced``.
+    require_rider_verification: bool = True
+
     # Providers
     providers_live: bool = False
 
@@ -125,6 +132,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def verification_enforced(self) -> bool:
+        """Whether riders must be verified before going online.
+
+        Production always enforces it, whatever ``REQUIRE_RIDER_VERIFICATION``
+        says — a testing convenience must not be able to ship unverified riders.
+        """
+        return self.require_rider_verification or self.is_production
 
 
 @lru_cache

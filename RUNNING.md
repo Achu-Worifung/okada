@@ -135,6 +135,13 @@ curl -s -X POST $BASE/riders/location -H "Authorization: Bearer $TOKEN" \
 > `POST /admin/verification/documents/{id}/review` (guarded by the `X-Admin-Key`
 > header — set `ADMIN_API_KEY` to enable it). The simulator uploads these for
 > every rider automatically, so scripted runs need no extra steps.
+>
+> **Skipping it while testing.** Set `REQUIRE_RIDER_VERIFICATION=false` in
+> `backend/.env` (then restart the API) and step 2b becomes unnecessary: every
+> rider reads as `approved` with no documents at all, and `/riders/online`
+> stops checking. It is separate from `PROVIDERS_LIVE`, so you can keep real
+> maps and payments while skipping document review. `ENVIRONMENT=production`
+> ignores the flag and always enforces the gate.
 
 Offers then arrive over `WS /ws/rider?token=$TOKEN` (receive-only). Accept with
 `POST /riders/offers/{delivery_id}/accept`, then advance the job with
@@ -241,7 +248,8 @@ isolation, and the backend must be reachable on the LAN.
 | `python -m simulator.run` exits with code **2** | Preflight: dispatch not available | Bring up Redis + Celery worker + beat, then rerun |
 | `ApiError: HTTP 429 Too many requests` during login | OTP rate limiter (5 req / 10 min / IP) vs many agents | Set `OTP_REQUEST_LIMIT=0` and `OTP_VERIFY_LIMIT=0` in `backend/.env`, restart the API |
 | A rider stops receiving offers after ~15s | Heartbeat lapsed → aged out of the GEO index (presence TTL 15s) | Keep `POST /riders/location` firing under 15s apart (the simulator does this automatically) |
-| `403 verification_required` on `POST /riders/online` | Rider isn't verified (documents not all approved) | Upload the four docs ([§2 Option B](#option-b--one-rider-by-hand-api)); dev auto-approves. Confirm with `GET /riders/verification` |
+| `403 verification_required` on `POST /riders/online` | Rider isn't verified (documents not all approved) | Upload the four docs ([§2 Option B](#option-b--one-rider-by-hand-api)); dev auto-approves. Or skip the gate entirely for testing with `REQUIRE_RIDER_VERIFICATION=false`. Confirm with `GET /riders/verification` |
+| Documents stay `pending` after upload | `PROVIDERS_LIVE=true` → uploads wait for a real admin review | Review them via `POST /admin/verification/documents/{id}/review` (needs `ADMIN_API_KEY`), or set `REQUIRE_RIDER_VERIFICATION=false` to bypass verification while testing |
 | Rider can't complete an OTP delivery (`422 otp_mismatch`) | The sender chose OTP verification; the rider needs the recipient's code | In dev no SMS is sent — the code is logged by the fake sender (`fake_sms_message` in the API logs) and stored on the delivery row. Enter that 4-digit code. Multi-drop: each waypoint has its own code, checked by `POST …/stops/{stop_id}/delivered` |
 | Rider can't complete a photo delivery (`409 proof_required`) | Sender chose photo proof; no photo uploaded yet | Rider uploads via `POST /riders/deliveries/{id}/proof` (the app's "Add proof photo" button) before completing. Multi-drop waypoints upload to `POST …/stops/{stop_id}/proof` |
 | `405 Method Not Allowed` on a route that exists | Stale Docker image (code baked in at build time) | `docker compose up -d --build` ([§1](#1-bring-up-a-dispatch-capable-stack)) |

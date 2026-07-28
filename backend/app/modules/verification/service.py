@@ -66,8 +66,18 @@ class VerificationService:
     async def documents(self, user_id: uuid.UUID) -> list[RiderDocument]:
         return await self._repo.list_for_user(user_id)
 
+    def derive(self, documents: list[RiderDocument]) -> VerificationStatus:
+        """Overall state, honouring the ``REQUIRE_RIDER_VERIFICATION`` switch.
+
+        With verification off (dev/testing only) every rider reads as approved
+        whether or not they have uploaded anything.
+        """
+        if not self._settings.verification_enforced:
+            return VerificationStatus.APPROVED
+        return derive_status(documents)
+
     async def status(self, user_id: uuid.UUID) -> VerificationStatus:
-        return derive_status(await self._repo.list_for_user(user_id))
+        return self.derive(await self._repo.list_for_user(user_id))
 
     async def is_verified(self, user_id: uuid.UUID) -> bool:
         return await self.status(user_id) is VerificationStatus.APPROVED
@@ -75,6 +85,8 @@ class VerificationService:
     def missing(self, documents: list[RiderDocument]) -> list[DocumentType]:
         """Required documents not yet approved/pending — i.e. still to upload
         (a rejected document is missing again)."""
+        if not self._settings.verification_enforced:
+            return []
         blocking = {
             d.type
             for d in documents
@@ -105,8 +117,12 @@ class VerificationService:
         path = await self._storage.save(key=key, data=data)
 
         # Auto-approve in dev (no reviewers, no Firebase, no keys) so the whole
-        # rider flow can be exercised end to end. Production reviews for real.
-        approved = not self._settings.providers_live
+        # rider flow can be exercised end to end, and likewise whenever the
+        # verification gate is switched off. Production reviews for real.
+        approved = (
+            not self._settings.providers_live
+            or not self._settings.verification_enforced
+        )
         new_status = DocumentStatus.APPROVED if approved else DocumentStatus.PENDING
 
         existing = await self._repo.get_for_user(user_id, doc_type)

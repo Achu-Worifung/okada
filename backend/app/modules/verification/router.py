@@ -15,7 +15,7 @@ from app.modules.verification.schemas import (
     RiderDocumentRead,
     VerificationRead,
 )
-from app.modules.verification.service import REQUIRED_DOCUMENTS, derive_status
+from app.modules.verification.service import REQUIRED_DOCUMENTS
 
 router = APIRouter(prefix="/riders/verification", tags=["verification"])
 
@@ -27,7 +27,7 @@ async def get_verification(
     """The rider's verification dashboard: overall status + document states."""
     documents = await service.documents(user_id)
     return VerificationRead(
-        status=derive_status(documents),
+        status=service.derive(documents),
         required=list(REQUIRED_DOCUMENTS),
         missing=service.missing(documents),
         documents=[RiderDocumentRead.model_validate(d) for d in documents],

@@ -190,3 +190,53 @@ async def test_admin_review_flow_when_live(
         )
     dash = (await client.get("/api/v1/riders/verification", headers=auth_headers)).json()
     assert dash["status"] == "approved"
+
+
+@pytest.fixture
+def _verification_disabled(monkeypatch: pytest.MonkeyPatch):
+    """Switches the verification gate off the way a testing deployment would —
+    with providers live, so the two flags are seen to be independent."""
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("REQUIRE_RIDER_VERIFICATION", "false")
+    monkeypatch.setenv("PROVIDERS_LIVE", "true")
+    yield
+    get_settings.cache_clear()
+
+
+async def test_gate_off_lets_rider_online_with_no_documents(
+    client: AsyncClient, auth_headers: dict[str, str], _verification_disabled: None
+) -> None:
+    dash = (await client.get("/api/v1/riders/verification", headers=auth_headers)).json()
+    assert dash["status"] == "approved"
+    assert dash["documents"] == []
+    assert dash["missing"] == []
+
+    resp = await client.post(
+        "/api/v1/riders/online",
+        json={"is_online": True, "current_lat": 5.556, "current_lng": -0.182},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["is_online"] is True
+
+
+async def test_gate_off_is_ignored_in_production(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    _verification_disabled: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("ENVIRONMENT", "production")
+
+    resp = await client.post(
+        "/api/v1/riders/online",
+        json={"is_online": True, "current_lat": 5.556, "current_lng": -0.182},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["details"]["reason"] == "verification_required"
