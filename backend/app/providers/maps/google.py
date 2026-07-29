@@ -125,24 +125,27 @@ class GoogleGeoProvider(GeoProvider):
         return points or [origin, destination]
 
     async def travel_time_minutes(self, origin: GeoPoint, destination: GeoPoint) -> float:
-        data = await self._get(
-            "https://maps.googleapis.com/maps/api/directions/json",
-            {
-                "origin": f"{origin.lat},{origin.lng}",
-                "destination": f"{destination.lat},{destination.lng}",
-                "mode": "driving",
-                # departure_time=now makes Google return live duration_in_traffic.
-                "departure_time": "now",
-                "key": self._key,
-            },
-        )
         try:
+            data = await self._get(
+                "https://maps.googleapis.com/maps/api/directions/json",
+                {
+                    "origin": f"{origin.lat},{origin.lng}",
+                    "destination": f"{destination.lat},{destination.lng}",
+                    "mode": "driving",
+                    # departure_time=now makes Google return live duration_in_traffic.
+                    "departure_time": "now",
+                    "key": self._key,
+                },
+            )
             leg = data["routes"][0]["legs"][0]
             # Prefer the traffic-adjusted duration; fall back to free-flow.
             seconds = (leg.get("duration_in_traffic") or leg["duration"])["value"]
-        except (KeyError, IndexError):
+        except (ProviderError, KeyError, IndexError, TypeError):
+            # Same contract as every other method here: never propagate a
+            # provider outage to the caller, fall back to a straight-line
+            # estimate so an ETA is always available.
             logger.warning("google_directions_no_duration")
-            return round(max(1.0, await self.distance_km(origin, destination) / 25.0 * 60), 1)
+            return round(max(1.0, haversine_km(origin, destination) / 25.0 * 60), 1)
         return round(max(1.0, seconds / 60), 1)
 
     async def _get(self, url: str, params: dict[str, str]) -> dict:

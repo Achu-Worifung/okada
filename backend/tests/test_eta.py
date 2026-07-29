@@ -27,6 +27,26 @@ async def test_eta_grows_with_distance(
     assert far["distance_km"] > near["distance_km"]
 
 
+async def test_google_eta_falls_back_when_directions_unavailable() -> None:
+    """A Google outage must not propagate — base.GeoProvider promises callers
+    always get a usable number, and /pricing/eta has no fallback of its own."""
+    from app.core.exceptions import ProviderError
+    from app.providers.maps.base import GeoPoint
+    from app.providers.maps.google import GoogleGeoProvider
+
+    provider = GoogleGeoProvider(api_key="test-key")
+
+    async def _boom(url: str, params: dict[str, str]) -> dict:
+        raise ProviderError("Maps provider request failed.")
+
+    provider._get = _boom  # type: ignore[method-assign]
+
+    a = GeoPoint(5.5560, -0.1820, "")
+    b = GeoPoint(5.6900, -0.1100, "")
+    minutes = await provider.travel_time_minutes(a, b)
+    assert minutes >= 1.0
+
+
 async def test_fake_provider_eta_is_traffic_slower_than_freeflow() -> None:
     # The dev ETA uses a congested speed, so it's slower than the ~25km/h
     # free-flow figure the nearby-rider ETA assumes for the same distance.

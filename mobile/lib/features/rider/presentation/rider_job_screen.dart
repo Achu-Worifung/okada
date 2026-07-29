@@ -41,14 +41,15 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
   /// Generous enough to absorb ordinary urban GPS drift.
   static const _arrivalRadiusMeters = 120.0;
 
-  /// Where the rider is navigating right now: the pickup while heading there,
-  /// the dropoff once the package is aboard, and nowhere once delivered. This
-  /// is the target the live route (and any wrong-turn reroute) aims at.
+  /// Where the rider is navigating right now — the target the live route (and
+  /// any wrong-turn reroute) aims at. Delegates to [_destination] so navigation
+  /// always tracks the leg the map is drawing: on a multi-drop trip that's the
+  /// current waypoint, not the final drop. Null once there's nothing to reach.
   NavTarget? get _navTarget => switch (_delivery.status) {
-        DeliveryStatus.accepted =>
-          (lat: _delivery.pickupLat, lng: _delivery.pickupLng),
-        DeliveryStatus.pickedUp || DeliveryStatus.inTransit =>
-          (lat: _delivery.dropoffLat, lng: _delivery.dropoffLng),
+        DeliveryStatus.accepted ||
+        DeliveryStatus.pickedUp ||
+        DeliveryStatus.inTransit =>
+          (lat: _destination.latitude, lng: _destination.longitude),
         _ => null,
       };
 
@@ -400,9 +401,11 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                   ? BitmapDescriptor.hueGreen
                   : BitmapDescriptor.hueRed,
               // Live navigation overrides the pickup→dropoff line with the
-              // route recomputed from where the rider actually is.
+              // route recomputed from where the rider actually is. Their own
+              // position is already the map's blue dot (myLocationEnabled), so
+              // riderLocation — the *assigned* rider marker the sender's
+              // tracking map draws — is deliberately not set here.
               route: nav?.polyline,
-              riderLocation: nav?.position,
             ),
           ),
           Align(
