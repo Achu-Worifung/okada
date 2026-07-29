@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep
 from app.modules.pricing.schemas import (
+    EtaResponse,
     FareBreakdown,
     QuoteByCoordsRequest,
     QuoteByDistanceRequest,
@@ -60,3 +61,16 @@ async def quote_by_coords(
         GeoPoint(lat=payload.dropoff_lat, lng=payload.dropoff_lng, address=""),
     )
     return service.quote(distance)
+
+
+@router.post("/eta", response_model=EtaResponse)
+async def eta_by_coords(
+    payload: QuoteByCoordsRequest,
+    geo: GeoProviderDep,
+) -> EtaResponse:
+    """Traffic-aware trip estimate for a pickup→dropoff pair (drive time + km)."""
+    origin = GeoPoint(lat=payload.pickup_lat, lng=payload.pickup_lng, address="")
+    dest = GeoPoint(lat=payload.dropoff_lat, lng=payload.dropoff_lng, address="")
+    minutes = await geo.travel_time_minutes(origin, dest)
+    distance = await geo.distance_km(origin, dest)
+    return EtaResponse(eta_min=max(1, round(minutes)), distance_km=round(distance, 2))

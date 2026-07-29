@@ -115,6 +115,22 @@ class PhotonGeoProvider(GeoProvider):
             for meters, dest in zip(row, destinations, strict=True)
         ]
 
+    async def travel_time_minutes(
+        self, origin: GeoPoint, destination: GeoPoint
+    ) -> float:
+        try:
+            data = await self._get(
+                "https://router.project-osrm.org/route/v1/driving/"
+                f"{origin.lng},{origin.lat};{destination.lng},{destination.lat}",
+                {"overview": "false"},
+            )
+            seconds = data["routes"][0]["duration"]
+            return round(max(1.0, seconds / 60), 1)
+        except (ProviderError, KeyError, IndexError, TypeError):
+            logger.warning("osrm_duration_unavailable_falling_back")
+            km = haversine_km(origin, destination)
+            return round(max(1.0, km / 25.0 * 60), 1)
+
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         try:
             data = await self._get(

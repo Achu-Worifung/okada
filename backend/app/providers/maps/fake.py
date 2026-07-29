@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from app.providers.maps.base import GeoPoint, GeoProvider, PlaceSuggestion, haversine_km
 
+# Congested in-city average speed, used for the dev ETA (traffic stand-in).
+_CITY_SPEED_KMH = 18.0
+
 # A small set of real Accra locations so the dev flow feels realistic.
 _PLACES: dict[str, GeoPoint] = {
     "gh-osu-oxford": GeoPoint(5.5560, -0.1820, "Osu — Oxford Street, Accra"),
@@ -38,6 +41,14 @@ class FakeGeoProvider(GeoProvider):
         self, origin: GeoPoint, destinations: list[GeoPoint]
     ) -> list[float]:
         return [round(haversine_km(origin, d), 2) for d in destinations]
+
+    async def travel_time_minutes(
+        self, origin: GeoPoint, destination: GeoPoint
+    ) -> float:
+        # Deterministic congested-city estimate — a stand-in for live traffic in
+        # dev, slower than the free-flow speed used elsewhere so the two differ.
+        km = haversine_km(origin, destination)
+        return round(max(1.0, km / _CITY_SPEED_KMH * 60), 1)
 
     async def route(self, origin: GeoPoint, destination: GeoPoint) -> list[GeoPoint]:
         # No real roads in dev — return an interpolated straight path so the

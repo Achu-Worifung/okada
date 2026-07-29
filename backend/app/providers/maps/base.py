@@ -56,6 +56,17 @@ class GeoProvider(Protocol):
         """
         ...
 
+    async def travel_time_minutes(
+        self, origin: GeoPoint, destination: GeoPoint
+    ) -> float:
+        """Estimated driving time in minutes — **traffic-aware** where the
+        provider supports it (Google reads live ``duration_in_traffic``; OSRM
+        returns routed free-flow time). Implementations fall back to a
+        distance ÷ average-speed estimate when routing is unavailable, so a
+        caller always gets a usable number.
+        """
+        ...
+
 
 def haversine_km(a: GeoPoint, b: GeoPoint) -> float:
     """Great-circle distance in km — the fallback when a provider can't route."""
