@@ -19,6 +19,7 @@ import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
+import 'widgets/connection_pill.dart';
 
 /// A scheduled dispatch time as "Today/Tomorrow/date, h:mm a".
 String _formatScheduleTime(DateTime? dt) {
@@ -283,7 +284,7 @@ class _StatusSheet extends StatelessWidget {
               if (!terminal)
                 Align(
                   alignment: Alignment.centerRight,
-                  child: _ConnectionPill(connection: connection),
+                  child: ConnectionPill(connection: connection),
                 ),
               if (!terminal) const SizedBox(height: 12),
               // The header crossfades to the next state as the delivery advances,
@@ -1042,144 +1043,6 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
 /// A compact badge telling the user whether live tracking is connected. Colour
 /// is never the only signal — each state carries its own label, so it reads for
 /// colour-blind users and in bright daylight alike.
-class _ConnectionPill extends StatelessWidget {
-  const _ConnectionPill({required this.connection});
-
-  final TrackingConnection connection;
-
-  @override
-  Widget build(BuildContext context) {
-    final (String label, Color fg, Color bg, Widget leading) =
-        switch (connection) {
-      TrackingConnection.live => (
-        'Live',
-        SomaColors.primary,
-        SomaColors.primaryTint,
-        const _LiveDot(color: SomaColors.primary),
-      ),
-      TrackingConnection.connecting || TrackingConnection.reconnecting => (
-        'Reconnecting…',
-        SomaColors.textSecondary,
-        SomaColors.bgSoft,
-        const SizedBox(
-          width: 10,
-          height: 10,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: SomaColors.textSecondary,
-          ),
-        ),
-      ),
-      TrackingConnection.offline => (
-        'Offline · retrying',
-        SomaColors.danger,
-        SomaColors.dangerTint,
-        const _Dot(SomaColors.danger),
-      ),
-    };
-
-    return Semantics(
-      liveRegion: true,
-      label: 'Tracking connection: $label',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            leading,
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: SomaText.small.copyWith(
-                color: fg,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot(this.color);
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
-}
-
-/// A solid dot with a slow expanding halo — the visual heartbeat that says
-/// tracking is genuinely live. Falls back to a static dot under reduced motion.
-class _LiveDot extends StatefulWidget {
-  const _LiveDot({required this.color});
-
-  final Color color;
-
-  @override
-  State<_LiveDot> createState() => _LiveDotState();
-}
-
-class _LiveDotState extends State<_LiveDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    if (reduceMotion) {
-      _c.stop();
-      return _Dot(widget.color);
-    }
-    if (!_c.isAnimating) _c.repeat();
-
-    return SizedBox(
-      width: 16,
-      height: 16,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (context, child) {
-          final t = _c.value;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 8 + 8 * t,
-                height: 8 + 8 * t,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.color.withValues(alpha: (1 - t) * 0.35),
-                ),
-              ),
-              child!,
-            ],
-          );
-        },
-        child: _Dot(widget.color),
-      ),
-    );
-  }
-}
-
 /// Renders one or two expanding rings behind [child] while [active] — the
 /// "searching" radar for the find-a-rider state. Static under reduced motion.
 class _PulseRings extends StatefulWidget {
