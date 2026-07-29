@@ -57,9 +57,13 @@ void main() {
     final start = DateTime(2030, 1, 1, 12);
     var now = start;
     await withClock(Clock(() => now), () async {
+      // Keyed because MaterialApp builds a Navigator of its own, so looking one
+      // up by type finds two and throws.
+      final navKey = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
         MaterialApp(
           home: Navigator(
+            key: navKey,
             onGenerateRoute: (_) => MaterialPageRoute<void>(
               builder: (_) => const Scaffold(body: Text('home')),
             ),
@@ -68,19 +72,23 @@ void main() {
       );
 
       // Present the sheet on its own route so its self-dismiss is observable.
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final navigator = navKey.currentState!;
       navigator.push(
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(body: RiderOfferSheet(offer: _offer(expiresInS: 3))),
         ),
       );
-      await tester.pumpAndSettle();
+      // Fixed pumps, not pumpAndSettle: the countdown drives a Ticker that
+      // requests a frame forever, so "settled" never arrives.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(RiderOfferSheet), findsOneWidget);
 
       // Push time past the deadline; the next frame should pop the sheet.
       now = start.add(const Duration(seconds: 4));
-      await tester.pump(const Duration(seconds: 4));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4)); // sheet notices, calls pop
+      await tester.pump(); // pop transition starts
+      await tester.pump(const Duration(milliseconds: 500)); // and completes
       expect(find.byType(RiderOfferSheet), findsNothing);
       expect(find.text('home'), findsOneWidget);
     });
@@ -88,16 +96,18 @@ void main() {
 
   testWidgets('Accept and Decline pop the expected result', (tester) async {
     bool? result;
+    final navKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MaterialApp(
         home: Navigator(
+          key: navKey,
           onGenerateRoute: (_) => MaterialPageRoute<void>(
             builder: (_) => const Scaffold(body: Text('home')),
           ),
         ),
       ),
     );
-    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final navigator = navKey.currentState!;
     navigator
         .push<bool>(
           MaterialPageRoute<bool>(
@@ -105,10 +115,12 @@ void main() {
           ),
         )
         .then((value) => result = value);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     await tester.tap(find.text('Accept'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(result, isTrue);
   });
 }

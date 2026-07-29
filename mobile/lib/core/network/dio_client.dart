@@ -37,16 +37,16 @@ class DioClient {
 
   static DioException _toApiError(DioException error) {
     final data = error.response?.data;
-    String message = 'Something went wrong. Please try again.';
     String? code;
+    String? message;
     if (data is Map && data['error'] is Map) {
       final env = data['error'] as Map;
-      message = (env['message'] as String?) ?? message;
+      message = env['message'] as String?;
       code = env['code'] as String?;
     }
     return error.copyWith(
       error: ApiException(
-        message,
+        message ?? transportMessage(error.type),
         code: code,
         statusCode: error.response?.statusCode,
       ),
@@ -54,11 +54,36 @@ class DioClient {
   }
 }
 
+/// What we say when the request never reached the server. Senders are on
+/// intermittent, expensive mobile data, so these are the ordinary case rather
+/// than the edge — each one names what happened and what to do about it,
+/// instead of collapsing into a single shrug.
+String transportMessage(DioExceptionType type) => switch (type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout =>
+        'That took too long. Check your connection and try again.',
+      DioExceptionType.connectionError =>
+        "Can't reach Soma right now — you may be offline.",
+      DioExceptionType.badCertificate =>
+        "Couldn't verify a secure connection. Try again on another network.",
+      DioExceptionType.cancel => 'Cancelled.',
+      _ => genericErrorMessage,
+    };
+
+/// The last resort. Deliberately not the exception's own text: a thrown
+/// SocketException or FormatException stringifies to host names, errno values
+/// and stack detail, and this string is rendered straight into a SnackBar.
+const genericErrorMessage = 'Something went wrong. Please try again.';
+
 /// Unwraps the [ApiException] carried by a thrown [DioException].
 ApiException asApiException(Object error) {
   if (error is ApiException) return error;
-  if (error is DioException && error.error is ApiException) {
-    return error.error as ApiException;
+  if (error is DioException) {
+    if (error.error is ApiException) return error.error as ApiException;
+    // A Dio failure that bypassed the interceptor (e.g. thrown by a caller's
+    // own client) still deserves the typed copy rather than the raw toString.
+    return ApiException(transportMessage(error.type));
   }
-  return ApiException(error.toString());
+  return const ApiException(genericErrorMessage);
 }

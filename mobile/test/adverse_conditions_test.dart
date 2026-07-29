@@ -1,0 +1,128 @@
+// Covers the two things that break when conditions are bad rather than when
+// the code is wrong: a request that never reaches the server, and a phone whose
+// font size is turned up. Both are ordinary for a sender standing on a street
+// in Accra, so both are regression-tested rather than left to manual checking.
+import 'dart:io' show SocketException;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soma/core/network/api_exception.dart';
+import 'package:soma/core/network/dio_client.dart';
+import 'package:soma/shared/widgets/primary_button.dart';
+import 'package:soma/shared/widgets/soma_bottom_nav.dart';
+
+DioException _dio(DioExceptionType type) =>
+    DioException(requestOptions: RequestOptions(path: '/x'), type: type);
+
+Widget _wrap(Widget child, {double textScale = 1.0}) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: Scaffold(body: Center(child: child)),
+      ),
+    );
+
+void main() {
+  group('error copy never leaks exception text', () {
+    test('a non-Dio throwable falls back to the human message', () {
+      // The regression: this used to be ApiException(error.toString()), so a
+      // SocketException reached the SnackBar complete with host name and errno.
+      final raw = const SocketException('Failed host lookup: api.example.com');
+      expect(asApiException(raw).message, genericErrorMessage);
+      expect(asApiException(raw).message, isNot(contains('host lookup')));
+    });
+
+    test('transport failures each say what actually happened', () {
+      expect(
+        asApiException(_dio(DioExceptionType.connectionError)).message,
+        contains('offline'),
+      );
+      expect(
+        asApiException(_dio(DioExceptionType.connectionTimeout)).message,
+        contains('too long'),
+      );
+      // Distinct copy, not one shrug reused — that's the point of the change.
+      expect(
+        transportMessage(DioExceptionType.connectionError),
+        isNot(transportMessage(DioExceptionType.receiveTimeout)),
+      );
+    });
+
+    test('an ApiException passes through untouched', () {
+      const already = ApiException('Rider already assigned.', code: 'conflict');
+      expect(asApiException(already).message, 'Rider already assigned.');
+      expect(asApiException(already).code, 'conflict');
+    });
+  });
+
+  group('controls survive the system font size', () {
+    testWidgets('the primary button grows instead of overflowing at 2x',
+        (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          const SizedBox(
+            width: 320,
+            child: PrimaryButton(label: 'Confirm & Pay', trailingArrow: true),
+          ),
+          textScale: 2.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // A RenderFlex overflow would have been recorded as an exception here.
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(PrimaryButton)).height,
+        greaterThan(56),
+        reason: 'the button must absorb the larger label, not clip it',
+      );
+    });
+
+    testWidgets('56 stays the resting height at normal scale', (tester) async {
+      await tester.pumpWidget(
+        _wrap(const SizedBox(width: 320, child: PrimaryButton(label: 'Book'))),
+      );
+      // Guards the other direction too: a minHeight whose child is free to
+      // expand would swallow every spare pixel of the column it sits in.
+      expect(tester.getSize(find.byType(PrimaryButton)).height, 56);
+    });
+
+    testWidgets('the bottom nav rests at its design height at normal scale',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const SomaBottomNav()));
+      // 64 of content plus the 1px top hairline, which sits outside the
+      // constraint. The point is that it doesn't expand past it.
+      expect(tester.getSize(find.byType(SomaBottomNav)).height, 65);
+    });
+
+    testWidgets('the bottom nav grows instead of overflowing at 2x',
+        (tester) async {
+      await tester.pumpWidget(_wrap(const SomaBottomNav(), textScale: 2.0));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(SomaBottomNav)).height,
+        greaterThan(64),
+      );
+    });
+  });
+
+  group('the primary button keeps its name while working', () {
+    testWidgets('busy state still announces the label', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _wrap(const PrimaryButton(label: 'Send package', busy: true)),
+      );
+
+      // The spinner replaces the label visually; without explicit semantics the
+      // button would announce as unnamed exactly while the user is waiting.
+      expect(find.text('Send package'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Send package, in progress'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+  });
+}

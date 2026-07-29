@@ -25,8 +25,10 @@ class SomaBottomNav extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 64,
+        // Minimum rather than fixed: the icon-over-label column has to be able
+        // to grow with the system font size instead of overflowing 64.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
