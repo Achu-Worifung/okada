@@ -291,6 +291,12 @@ class Delivery {
   /// A delivery carrying more than one package (final destination + waypoints).
   bool get isMultiDrop => stops.isNotEmpty;
 
+  /// A future-dated delivery still waiting for its scheduled dispatch time.
+  bool get isUpcoming =>
+      status == DeliveryStatus.pending &&
+      scheduledAt != null &&
+      scheduledAt!.isAfter(DateTime.now());
+
   factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
         id: json['id'] as String,
         status: DeliveryStatus.fromString(json['status'] as String),

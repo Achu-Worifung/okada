@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,21 @@ import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
+
+/// A scheduled dispatch time as "Today/Tomorrow/date, h:mm a".
+String _formatScheduleTime(DateTime? dt) {
+  if (dt == null) return 'the scheduled time';
+  final local = dt.toLocal();
+  final now = DateTime.now();
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfThat = DateTime(local.year, local.month, local.day);
+  final days = startOfThat.difference(startOfToday).inDays;
+  final time = DateFormat('h:mm a').format(local);
+  if (days == 0) return 'today, $time';
+  if (days == 1) return 'tomorrow, $time';
+  if (days > 1 && days < 7) return '${DateFormat('EEE').format(local)}, $time';
+  return DateFormat('d MMM, h:mm a').format(local);
+}
 
 /// Screens 09–12 — one screen that re-renders as the live status advances:
 /// Finding a rider → On the way → In transit → Delivered.
@@ -176,8 +192,18 @@ class _StatusSheet extends StatelessWidget {
   final VoidCallback onAdvance;
   final VoidCallback onDone;
 
-  ({String title, String subtitle, IconData icon}) get _copy =>
-      switch (status) {
+  ({String title, String subtitle, IconData icon}) get _copy {
+    // A booked-ahead delivery hasn't started searching yet — say so, rather
+    // than the live "finding a rider" that applies once dispatch kicks off.
+    if (status == DeliveryStatus.pending && delivery.isUpcoming) {
+      return (
+        title: 'Scheduled',
+        subtitle:
+            "We'll find a rider at ${_formatScheduleTime(delivery.scheduledAt)}.",
+        icon: Icons.schedule,
+      );
+    }
+    return switch (status) {
         DeliveryStatus.pending => (
           title: 'Finding a rider…',
           subtitle: 'Matching you with a nearby okada rider.',
@@ -214,6 +240,7 @@ class _StatusSheet extends StatelessWidget {
           icon: Icons.search_off,
         ),
       };
+  }
 
   @override
   Widget build(BuildContext context) {

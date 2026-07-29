@@ -82,11 +82,17 @@ class _DeliveryList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Booked-ahead deliveries waiting for their dispatch time get their own
+    // group, split out from the live "in progress" ones (they're pending too).
+    final upcoming = deliveries.where((d) => d.isUpcoming).toList()
+      ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
     final active = deliveries
-        .where((d) => ActivityScreen._activeStatuses.contains(d.status))
+        .where((d) =>
+            !d.isUpcoming && ActivityScreen._activeStatuses.contains(d.status))
         .toList();
     final past = deliveries
-        .where((d) => !ActivityScreen._activeStatuses.contains(d.status))
+        .where((d) =>
+            !d.isUpcoming && !ActivityScreen._activeStatuses.contains(d.status))
         .toList();
 
     return RefreshIndicator(
@@ -95,6 +101,11 @@ class _DeliveryList extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
         children: [
+          if (upcoming.isNotEmpty) ...[
+            const _SectionLabel('Scheduled'),
+            for (final d in upcoming) _DeliveryCard(delivery: d),
+            const SizedBox(height: 18),
+          ],
           if (active.isNotEmpty) ...[
             const _SectionLabel('In progress'),
             for (final d in active) _DeliveryCard(delivery: d),
@@ -115,18 +126,14 @@ class _DeliveryCard extends StatelessWidget {
 
   final Delivery delivery;
 
-  /// A delivery still `pending` with a future `scheduledAt` hasn't been
-  /// dispatched yet — it's booked for later, not actively searching for a
-  /// rider right now, so it deserves its own status rather than reading as
-  /// an in-flight search.
-  bool get _isUpcomingSchedule =>
-      delivery.status == DeliveryStatus.pending &&
-      delivery.scheduledAt != null &&
-      delivery.scheduledAt!.isAfter(DateTime.now());
-
   @override
   Widget build(BuildContext context) {
-    final s = _isUpcomingSchedule
+    // A delivery still `pending` with a future `scheduledAt` hasn't been
+    // dispatched yet — it's booked for later, not actively searching for a
+    // rider right now, so it reads as "Scheduled" with its dispatch time
+    // rather than the live "Finding rider" it would otherwise show.
+    final upcoming = delivery.isUpcoming;
+    final s = upcoming
         ? const _StatusDisplay(
             'Scheduled',
             SomaColors.primary,
@@ -179,8 +186,8 @@ class _DeliveryCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      _isUpcomingSchedule
-                          ? 'To ${delivery.recipientName} · For ${_formatWhen(delivery.scheduledAt)}'
+                      upcoming
+                          ? 'To ${delivery.recipientName} · For ${_formatSchedule(delivery.scheduledAt)}'
                           : 'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -524,4 +531,21 @@ String _formatWhen(DateTime? dt) {
   if (days < 7) return '${DateFormat('EEE').format(local)}, $time';
   if (local.year == now.year) return DateFormat('d MMM').format(local);
   return DateFormat('d MMM yyyy').format(local);
+}
+
+/// Forward-looking variant for a scheduled dispatch time (Today / Tomorrow / a
+/// weekday / a date), always with the time of day.
+String _formatSchedule(DateTime? dt) {
+  if (dt == null) return '';
+  final local = dt.toLocal();
+  final now = DateTime.now();
+  final startOfToday = DateTime(now.year, now.month, now.day);
+  final startOfThat = DateTime(local.year, local.month, local.day);
+  final days = startOfThat.difference(startOfToday).inDays; // positive = future
+  final time = DateFormat('h:mm a').format(local);
+  if (days == 0) return 'Today, $time';
+  if (days == 1) return 'Tomorrow, $time';
+  if (days > 1 && days < 7) return '${DateFormat('EEE').format(local)}, $time';
+  if (local.year == now.year) return DateFormat('d MMM, h:mm a').format(local);
+  return DateFormat('d MMM yyyy, h:mm a').format(local);
 }
