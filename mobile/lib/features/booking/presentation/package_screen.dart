@@ -210,7 +210,10 @@ class _VerificationOption extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: method.label,
+      // The hint is the part that explains the choice, so it belongs in the
+      // announcement too — otherwise this reads as three bare nouns.
+      label: '${method.label}. ${method.hint}',
+      excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         onTap: onTap,

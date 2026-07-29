@@ -114,8 +114,8 @@ class DeliveryProofService:
         if method is VerificationMethod.OTP:
             if not payload.code or payload.code != delivery.verification_code:
                 raise ValidationError(
-                    "Incorrect delivery code. Ask the recipient for the code "
-                    "we texted them.",
+                    "Incorrect PIN. Ask the recipient for the PIN we texted "
+                    "them.",
                     details={"reason": "otp_mismatch"},
                 )
         elif method is VerificationMethod.PHOTO:
@@ -132,8 +132,8 @@ class DeliveryProofService:
         if method is VerificationMethod.OTP:
             if not code or code != stop.verification_code:
                 raise ValidationError(
-                    "Incorrect code for this stop. Ask the recipient for the "
-                    "code we texted them.",
+                    "Incorrect PIN for this stop. Ask the recipient for the "
+                    "PIN we texted them.",
                     details={"reason": "otp_mismatch"},
                 )
         elif method is VerificationMethod.PHOTO:
@@ -146,7 +146,7 @@ class DeliveryProofService:
     # ----- handover codes ---------------------------------------------------
 
     async def send_codes(self, delivery: Delivery) -> None:
-        """Best-effort SMS of the handover code to every recipient — the final
+        """Best-effort SMS of the handover PIN to every recipient — the final
         drop and each waypoint. A failure here must never block the rider being
         assigned the job."""
         if delivery.verification_method is not VerificationMethod.OTP or self._sms is None:
@@ -159,7 +159,7 @@ class DeliveryProofService:
             try:
                 await self._sms.send(
                     phone,
-                    f"Your Soma delivery code is {code}. "
+                    f"Your Soma delivery PIN is {code}. "
                     f"Give it to the rider on drop-off.",
                 )
             except Exception as exc:  # noqa: BLE001 - best-effort, never fatal

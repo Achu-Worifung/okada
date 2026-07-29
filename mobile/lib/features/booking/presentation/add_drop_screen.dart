@@ -16,6 +16,7 @@ import 'booking_controller.dart';
 import 'recipient_quick_fill.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
 /// recipient and package. Pops back to the drop-offs list on save.
@@ -155,9 +156,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
             ),
             Expanded(
               child: _resolving
-                  ? Center(
-                      child: CircularProgressIndicator(color: context.soma.primary),
-                    )
+                  ? const SkeletonRows(count: 5, leadingSize: 34)
                   : searching
                       ? _results.isEmpty
                           ? SizedBox.shrink()

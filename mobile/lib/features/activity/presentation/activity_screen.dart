@@ -13,6 +13,7 @@ import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import 'activity_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// The Activity tab — the sender's deliveries, split into what's in progress
 /// and what's done, each tappable through to live tracking.
@@ -48,7 +49,7 @@ class ActivityScreen extends ConsumerWidget {
             ),
             Expanded(
               child: deliveries.when(
-                loading: () => const _SkeletonList(),
+                loading: () => const SkeletonCards(),
                 error: (e, _) => _ErrorState(
                   message: asApiException(e).message,
                   onRetry: () => ref.invalidate(deliveriesListProvider),
@@ -400,62 +401,6 @@ class _ErrorState extends StatelessWidget {
                 width: 180,
                 child: PrimaryButton(label: 'Try again', onPressed: onRetry),
               ),
-            ],
-          ),
-        ),
-      );
-}
-
-/// Skeleton placeholders while the list loads — content-shaped, per the
-/// product convention of skeletons over a bare spinner.
-class _SkeletonList extends StatelessWidget {
-  const _SkeletonList();
-
-  @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
-        physics: const NeverScrollableScrollPhysics(),
-        children: List.generate(5, (_) => const _SkeletonCard()),
-      );
-}
-
-class _SkeletonCard extends StatelessWidget {
-  const _SkeletonCard();
-
-  Widget _bar(BuildContext context, double width, double height) => Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: context.soma.bgSoft,
-          borderRadius: BorderRadius.circular(6),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-            border: Border.all(color: context.soma.divider, width: 1.5),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _bar(context, 88, 20),
-                  const Spacer(),
-                  _bar(context, 64, 16),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _bar(context, 180, 12),
-              const SizedBox(height: 10),
-              _bar(context, 150, 12),
-              const SizedBox(height: 16),
-              _bar(context, 120, 11),
             ],
           ),
         ),

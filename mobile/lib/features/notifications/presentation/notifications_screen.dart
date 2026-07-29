@@ -7,6 +7,7 @@ import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/app_notification.dart';
 import 'notifications_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// The inbox behind the Home bell: every offer and delivery update, newest
 /// first. Opening it marks everything read (which clears the badge), but this
@@ -99,9 +100,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     final items = _items;
     if (items == null) {
-      return Center(
-        child: CircularProgressIndicator(color: context.soma.primary),
-      );
+      return const SkeletonRows(count: 7);
     }
     if (items.isEmpty) {
       return Center(

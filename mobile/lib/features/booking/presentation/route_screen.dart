@@ -17,6 +17,7 @@ import '../domain/entities.dart';
 import 'booking_controller.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// Which search row the suggestion list belongs to.
 enum _Field { pickup, destination }
@@ -236,9 +237,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
 
   Widget _buildBody(BookingDraft draft) {
     if (_resolving) {
-      return Center(
-        child: CircularProgressIndicator(color: context.soma.primary),
-      );
+      return const SkeletonRows(count: 5, leadingSize: 34);
     }
 
     // An active field means the user is choosing a place — show suggestions

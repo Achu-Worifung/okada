@@ -6,7 +6,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/typography.dart';
 import 'rider_controller.dart';
 import 'rider_job_screen.dart';
-import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// Re-hydrates the rider's active job when `/rider/job/:id` is opened without
 /// the in-memory `extra` handoff from accept (a cold restart, or a deep link).
@@ -38,7 +38,29 @@ class _Spinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(child: CircularProgressIndicator(color: context.soma.primary)),
+        body: SafeArea(
+          child: SkeletonGroup(
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // The job screen is a map above a sheet of trip detail; the
+                  // placeholder keeps that shape so nothing jumps on arrival.
+                  const Expanded(child: Skeleton(height: double.infinity, radius: 18)),
+                  const SizedBox(height: 18),
+                  const Skeleton(width: 160, height: 20),
+                  const SizedBox(height: 12),
+                  const Skeleton(width: 240, height: 13),
+                  const SizedBox(height: 8),
+                  const Skeleton(width: 200, height: 13),
+                  const SizedBox(height: 24),
+                  const Skeleton(height: 56, radius: 16),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
 }
 

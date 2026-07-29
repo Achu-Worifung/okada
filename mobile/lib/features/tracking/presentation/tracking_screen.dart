@@ -380,6 +380,14 @@ class _StatusSheet extends StatelessWidget {
                 const SizedBox(height: 12),
                 _ContactRider(deliveryId: delivery.id),
               ],
+              // What happens at the door. The sender picked this several
+              // screens back during booking, and the moment it matters is now,
+              // while the rider is on the way — not least because they may
+              // need to tell the recipient to expect a PIN.
+              if (!terminal && delivery.verificationMethod.isRequired) ...[
+                const SizedBox(height: 16),
+                _HandoverNote(method: delivery.verificationMethod),
+              ],
               const SizedBox(height: 16),
               if (delivery.isMultiDrop) ...[
                 _StopsProgress(
@@ -439,6 +447,49 @@ class _StatusSheet extends StatelessWidget {
 
 /// A tappable "call your rider" row shown while the trip is live. Routes the
 /// call through a masked number so the sender never sees the rider's real one.
+/// A quiet reminder of the confirmation the sender asked for at booking.
+class _HandoverNote extends StatelessWidget {
+  const _HandoverNote({required this.method});
+
+  final DeliveryVerification method;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = method == DeliveryVerification.otp
+        ? Icons.pin_outlined
+        : Icons.photo_camera_outlined;
+    return Semantics(
+      container: true,
+      label: '${method.label}. ${method.handoverNote}',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: context.soma.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 19, color: context.soma.textSecondary),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(method.label, style: SomaText.labelBold),
+                  const SizedBox(height: 2),
+                  Text(method.handoverNote, style: SomaText.small),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ContactRider extends ConsumerWidget {
   const _ContactRider({required this.deliveryId});
 

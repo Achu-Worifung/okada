@@ -13,6 +13,7 @@ import '../../booking/presentation/booking_controller.dart';
 import '../../notifications/presentation/notifications_controller.dart';
 import 'home_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// Screen 04 — sender home: map, greeting, and the destination search sheet.
 class HomeScreen extends ConsumerWidget {
@@ -123,10 +124,14 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       recents.when(
-                        loading: () => Padding(
-                          padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(
-                            color: context.soma.primary,
+                        // Recent places land in the same rows they load
+                        // into, so the section doesn't resize under the thumb.
+                        loading: () => const SkeletonRows(
+                          count: 3,
+                          leadingSize: 34,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 12,
                           ),
                         ),
                         error: (_, __) => const SizedBox.shrink(),

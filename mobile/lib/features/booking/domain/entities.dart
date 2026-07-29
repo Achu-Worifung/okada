@@ -68,17 +68,36 @@ enum DeliveryVerification {
         _ => DeliveryVerification.none,
       };
 
+  /// "OTP" is jargon that assumes prior knowledge; the thing itself is a PIN,
+  /// which is what people already call it and what the SMS says too.
   String get label => switch (this) {
         DeliveryVerification.none => 'No confirmation',
-        DeliveryVerification.otp => 'Code (OTP)',
+        DeliveryVerification.otp => 'PIN code',
         DeliveryVerification.photo => 'Photo proof',
       };
 
   String get hint => switch (this) {
-        DeliveryVerification.none => 'Rider just marks it delivered',
-        DeliveryVerification.otp => 'We text the recipient a code the rider must enter',
-        DeliveryVerification.photo => 'Rider takes a photo at drop-off',
+        DeliveryVerification.none => 'The rider just marks it delivered',
+        DeliveryVerification.otp => 'We text your recipient a PIN. The rider '
+            'has to enter it to finish the delivery.',
+        DeliveryVerification.photo =>
+          'The rider photographs the package at the door, and you see the photo',
       };
+
+  /// What the sender should expect to happen at handover — shown while the
+  /// delivery is in flight, because the choice was made screens ago and the
+  /// moment it matters is when the rider is at the door. Empty when there is
+  /// nothing to expect.
+  String get handoverNote => switch (this) {
+        DeliveryVerification.none => '',
+        DeliveryVerification.otp =>
+          'At drop-off, your recipient gives the rider the PIN we texted them.',
+        DeliveryVerification.photo =>
+          "At drop-off, the rider takes a photo. You'll see it here.",
+      };
+
+  /// Whether a handover confirmation was asked for at all.
+  bool get isRequired => this != DeliveryVerification.none;
 }
 
 class Fare {

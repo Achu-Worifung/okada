@@ -9,6 +9,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../domain/payment_method.dart';
 import 'payment_methods_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 /// The user's saved Mobile Money accounts: list, set default, remove, add.
 class PaymentMethodsScreen extends ConsumerWidget {
@@ -87,9 +88,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: methods.when(
-                  loading: () => Center(
-                    child: CircularProgressIndicator(color: context.soma.primary),
-                  ),
+                  loading: () => const SkeletonRows(count: 4),
                   error: (e, _) => Center(
                     child: Text(
                       asApiException(e).message,
