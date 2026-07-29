@@ -20,6 +20,7 @@ import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
 import 'widgets/connection_pill.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// A scheduled dispatch time as "Today/Tomorrow/date, h:mm a".
 String _formatScheduleTime(DateTime? dt) {
@@ -877,9 +878,7 @@ class _RiderRatingState extends ConsumerState<_RiderRating> {
     } catch (error) {
       if (mounted) {
         setState(() => _rating = widget.initialRating ?? 0);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1011,9 +1010,7 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
       // The WS pushes 'cancelled', re-rendering to the terminal state.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

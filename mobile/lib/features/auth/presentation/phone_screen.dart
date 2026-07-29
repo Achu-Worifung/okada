@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import 'auth_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Screen 02 — phone number entry. Requests an OTP, then advances to verify.
 class PhoneScreen extends ConsumerStatefulWidget {
@@ -51,10 +51,10 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
         context.push('/otp?phone=${Uri.encodeQueryComponent(_e164)}');
       }
     } catch (error) {
+      // Requesting a code is idempotent from the user's side, so a network
+      // blip shouldn't cost them the trip back to the button.
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+        showErrorSnack(context, error, onRetry: _continue);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

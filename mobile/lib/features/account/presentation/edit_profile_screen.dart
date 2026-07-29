@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Edit the profile name. The avatar initial is derived server-side.
 class EditProfileScreen extends ConsumerStatefulWidget {
@@ -49,9 +49,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       if (mounted) context.pop();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

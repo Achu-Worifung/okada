@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// One-time step right after the first sign-in: capture the user's name so the
 /// rider knows who they're picking up from. Gated by [AuthState.needsProfile];
@@ -39,9 +39,7 @@ class _NameScreenState extends ConsumerState<NameScreen> {
       // and the router redirect carries the session to the next step.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

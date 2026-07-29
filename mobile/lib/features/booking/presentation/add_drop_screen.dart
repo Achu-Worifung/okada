@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/utils/gh_phone.dart';
@@ -16,6 +15,7 @@ import '../domain/entities.dart';
 import 'booking_controller.dart';
 import 'recipient_quick_fill.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
 /// recipient and package. Pops back to the drop-offs list on save.
@@ -106,9 +106,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
       FocusScope.of(context).unfocus();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _resolving = false);

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soma/core/network/api_exception.dart';
 import 'package:soma/core/network/dio_client.dart';
+import 'package:soma/shared/widgets/error_snack.dart';
 import 'package:soma/shared/widgets/primary_button.dart';
 import 'package:soma/shared/widgets/soma_bottom_nav.dart';
 
@@ -153,6 +154,61 @@ void main() {
         findsOneWidget,
       );
       handle.dispose();
+    });
+  });
+
+  group('failures offer a way back', () {
+    Future<void> pumpSnack(
+      WidgetTester tester,
+      Object error, {
+      VoidCallback? onRetry,
+    }) async {
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () =>
+                  showErrorSnack(context, error, onRetry: onRetry),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pump(); // schedule the snackbar
+      await tester.pump(const Duration(milliseconds: 750)); // slide it in
+    }
+
+    testWidgets('a retryable failure offers Retry and runs it',
+        (tester) async {
+      var retried = 0;
+      await pumpSnack(
+        tester,
+        _dio(DioExceptionType.connectionError),
+        onRetry: () => retried++,
+      );
+
+      expect(find.text('Retry'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(retried, 1);
+    });
+
+    testWidgets('no Retry when retrying it would be wrong', (tester) async {
+      // A rejected code is the user's to fix; a Retry button there would just
+      // resubmit the same wrong digits.
+      await pumpSnack(tester, const ApiException('Incorrect code.'));
+      expect(find.text('Incorrect code.'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+    });
+
+    testWidgets('the message is human, not the exception', (tester) async {
+      await pumpSnack(
+        tester,
+        const SocketException('Failed host lookup: api.example.com'),
+      );
+      expect(find.text(genericErrorMessage), findsOneWidget);
+      expect(find.textContaining('host lookup'), findsNothing);
     });
   });
 }

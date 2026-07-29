@@ -7,7 +7,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/location/location_service.dart';
-import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
@@ -19,6 +18,7 @@ import '../../calls/presentation/masked_call.dart';
 import 'navigation_controller.dart';
 import 'rider_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// The rider's active job: map + the single next action that advances the
 /// lifecycle (confirm pickup → start delivery → complete). Each heartbeat from
@@ -341,9 +341,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
 
   void _showError(Object error) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(asApiException(error).message)),
-      );
+      showErrorSnack(context, error);
     }
   }
 

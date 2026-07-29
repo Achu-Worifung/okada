@@ -12,6 +12,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import 'auth_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Screen 03 — verify the SMS code. On success the auth state flips and the
 /// router redirects to the home screen.
@@ -69,9 +70,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+        showErrorSnack(context, error, onRetry: _resend);
       }
     }
   }
@@ -84,10 +83,16 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
           .verifyOtp(widget.phone, _controller.text);
       if (mounted) context.go('/home');
     } catch (error) {
+      // Only offer a retry when the request didn't land. A rejected code is
+      // something the user has to fix, and a Retry button there would just
+      // resubmit the same wrong digits.
       if (mounted) {
-        ScaffoldMessenger.of(
+        final failed = asApiException(error);
+        showErrorSnack(
           context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+          error,
+          onRetry: failed.statusCode == null ? _verify : null,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

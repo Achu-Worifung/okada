@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
@@ -17,6 +16,7 @@ import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Which search row the suggestion list belongs to.
 enum _Field { pickup, destination }
@@ -147,9 +147,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
       if (mounted) setState(() => _results = const []);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(asApiException(error).message)));
+        showErrorSnack(context, error);
       }
     } finally {
       if (mounted) setState(() => _resolving = false);

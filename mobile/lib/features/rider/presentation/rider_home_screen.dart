@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -12,6 +11,7 @@ import '../domain/rider_offer.dart';
 import 'rider_controller.dart';
 import 'rider_offer_sheet.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/widgets/error_snack.dart';
 
 /// Rider home (screens 13–16): go online to receive job offers. Incoming offers
 /// surface as a countdown sheet; accepting opens the active-job screen.
@@ -201,9 +201,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       });
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(asApiException(error).message)),
-        );
+        showErrorSnack(context, error);
       }
     }
   }
