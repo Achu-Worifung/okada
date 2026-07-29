@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 01 — brand and value proposition. One primary path ("Get started"
 /// → phone sign-in, which handles both sign-up and log-in) plus a quiet
@@ -31,7 +31,7 @@ class WelcomeScreen extends StatelessWidget {
                             width: 30,
                             height: 30,
                             decoration: BoxDecoration(
-                              color: SomaColors.primary,
+                              color: context.soma.primary,
                               borderRadius: BorderRadius.circular(9),
                             ),
                             child: const Icon(
@@ -79,16 +79,16 @@ class WelcomeScreen extends StatelessWidget {
                                 Text(
                                   'Ready to earn? ',
                                   style: SomaText.label.copyWith(
-                                    color: SomaColors.textSecondary,
+                                    color: context.soma.textSecondary,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
                                 Text('Become a rider', style: SomaText.label),
                                 const SizedBox(width: 4),
-                                const Icon(
+                                Icon(
                                   Icons.arrow_forward,
                                   size: 16,
-                                  color: SomaColors.ink,
+                                  color: context.soma.ink,
                                 ),
                               ],
                             ),
@@ -159,6 +159,7 @@ class _RouteHeroState extends State<_RouteHero>
           builder: (context, _) => CustomPaint(
             painter: _RouteHeroPainter(
               progress: Curves.easeOutQuart.transform(_controller.value),
+              palette: context.soma,
             ),
             child: const SizedBox.expand(),
           ),
@@ -169,7 +170,10 @@ class _RouteHeroState extends State<_RouteHero>
 }
 
 class _RouteHeroPainter extends CustomPainter {
-  _RouteHeroPainter({required this.progress});
+  _RouteHeroPainter({required this.progress, required this.palette});
+
+  /// A painter has no BuildContext, so the active scheme is handed in.
+  final SomaPalette palette;
 
   /// 0 → 1: how much of the route has been drawn. The destination pin scales
   /// in over the last quarter of the drive.
@@ -179,7 +183,7 @@ class _RouteHeroPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final paint = Paint()..color = SomaColors.mapBase;
+    final paint = Paint()..color = palette.mapBase;
     canvas.drawRect(Offset.zero & size, paint);
 
     // City blocks — sparse rounded rects in the two darker map tones.
@@ -193,13 +197,13 @@ class _RouteHeroPainter extends CustomPainter {
       );
     }
 
-    block(-0.06, -0.10, 0.30, 0.34, SomaColors.mapBlock);
-    block(0.30, -0.10, 0.22, 0.20, SomaColors.mapPark);
-    block(0.64, 0.08, 0.26, 0.26, SomaColors.mapBlock);
-    block(-0.06, 0.42, 0.20, 0.30, SomaColors.mapPark);
-    block(0.22, 0.52, 0.26, 0.34, SomaColors.mapBlock);
-    block(0.58, 0.62, 0.20, 0.28, SomaColors.mapBlock);
-    block(0.86, 0.48, 0.20, 0.30, SomaColors.mapPark);
+    block(-0.06, -0.10, 0.30, 0.34, palette.mapBlock);
+    block(0.30, -0.10, 0.22, 0.20, palette.mapPark);
+    block(0.64, 0.08, 0.26, 0.26, palette.mapBlock);
+    block(-0.06, 0.42, 0.20, 0.30, palette.mapPark);
+    block(0.22, 0.52, 0.26, 0.34, palette.mapBlock);
+    block(0.58, 0.62, 0.20, 0.28, palette.mapBlock);
+    block(0.86, 0.48, 0.20, 0.30, palette.mapPark);
 
     // The route: pickup (bottom-left) to destination (upper-right).
     final start = Offset(0.14 * w, 0.80 * h);
@@ -217,15 +221,15 @@ class _RouteHeroPainter extends CustomPainter {
     canvas.drawPath(
       drawn,
       Paint()
-        ..color = SomaColors.primary
+        ..color = palette.primary
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5
         ..strokeCap = StrokeCap.round,
     );
 
     // Pickup dot: green core in a white ring, present from the first frame.
-    canvas.drawCircle(start, 9, Paint()..color = SomaColors.surface);
-    canvas.drawCircle(start, 5.5, Paint()..color = SomaColors.primary);
+    canvas.drawCircle(start, 9, Paint()..color = palette.surface);
+    canvas.drawCircle(start, 5.5, Paint()..color = palette.primary);
 
     // Destination pin: ring on a stem, scaling in as the route arrives.
     final pinScale = ((progress - 0.75) / 0.25).clamp(0.0, 1.0);
@@ -235,16 +239,16 @@ class _RouteHeroPainter extends CustomPainter {
         end,
         head,
         Paint()
-          ..color = SomaColors.primary
+          ..color = palette.primary
           ..strokeWidth = 5
           ..strokeCap = StrokeCap.round,
       );
-      canvas.drawCircle(head, 13 * pinScale, Paint()..color = SomaColors.primary);
-      canvas.drawCircle(head, 5.5 * pinScale, Paint()..color = SomaColors.mapBase);
+      canvas.drawCircle(head, 13 * pinScale, Paint()..color = palette.primary);
+      canvas.drawCircle(head, 5.5 * pinScale, Paint()..color = palette.mapBase);
     }
   }
 
   @override
   bool shouldRepaint(_RouteHeroPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.palette != palette;
 }

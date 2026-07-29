@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/colors.dart';
 import '../../../../core/theme/typography.dart';
 import '../tracking_controller.dart';
+import '../../../../core/theme/palette.dart';
 
 /// Whether the tracking channel is actually live, reconnecting, or dropped.
 ///
@@ -21,28 +21,28 @@ class ConnectionPill extends StatelessWidget {
         switch (connection) {
       TrackingConnection.live => (
         'Live',
-        SomaColors.primary,
-        SomaColors.primaryTint,
-        const LiveDot(color: SomaColors.primary),
+        context.soma.primary,
+        context.soma.primaryTint,
+        LiveDot(color: context.soma.primary),
       ),
       TrackingConnection.connecting || TrackingConnection.reconnecting => (
         'Reconnecting…',
-        SomaColors.textSecondary,
-        SomaColors.bgSoft,
-        const SizedBox(
+        context.soma.textSecondary,
+        context.soma.bgSoft,
+        SizedBox(
           width: 10,
           height: 10,
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: SomaColors.textSecondary,
+            color: context.soma.textSecondary,
           ),
         ),
       ),
       TrackingConnection.offline => (
         'Offline · retrying',
-        SomaColors.danger,
-        SomaColors.dangerTint,
-        const StatusDot(SomaColors.danger),
+        context.soma.danger,
+        context.soma.dangerTint,
+        StatusDot(context.soma.danger),
       ),
     };
 

@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import 'booking_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 07 — pick up now or schedule for later.
 class ScheduleScreen extends ConsumerStatefulWidget {
@@ -139,10 +139,10 @@ class _ScheduleOption extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: selected ? SomaColors.primaryTint : SomaColors.surface,
+          color: selected ? context.soma.primaryTint : context.soma.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
           border: Border.all(
-            color: selected ? SomaColors.primary : SomaColors.border,
+            color: selected ? context.soma.primary : context.soma.border,
             width: 1.5,
           ),
         ),
@@ -152,12 +152,12 @@ class _ScheduleOption extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: selected ? SomaColors.primary : SomaColors.bgSoft,
+                color: selected ? context.soma.primary : context.soma.bgSoft,
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(
                 icon,
-                color: selected ? Colors.white : SomaColors.textSecondary,
+                color: selected ? Colors.white : context.soma.textSecondary,
               ),
             ),
             const SizedBox(width: 14),
@@ -172,9 +172,9 @@ class _ScheduleOption extends StatelessWidget {
               ),
             ),
             if (selected)
-              const Icon(
+              Icon(
                 Icons.check_circle,
-                color: SomaColors.primary,
+                color: context.soma.primary,
                 size: 24,
               ),
           ],

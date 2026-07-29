@@ -9,7 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/location/location_service.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -19,6 +18,7 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
 import 'navigation_controller.dart';
 import 'rider_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// The rider's active job: map + the single next action that advances the
 /// lifecycle (confirm pickup → start delivery → complete). Each heartbeat from
@@ -270,7 +270,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         title: Text('Delivery code', style: SomaText.h3),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -299,12 +299,12 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text('Cancel',
-                style: SomaText.labelBold.copyWith(color: SomaColors.textSecondary)),
+                style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
             child: Text('Confirm',
-                style: SomaText.labelBold.copyWith(color: SomaColors.primary)),
+                style: SomaText.labelBold.copyWith(color: context.soma.primary)),
           ),
         ],
       ),
@@ -412,8 +412,8 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
             alignment: Alignment.bottomCenter,
             child: Container(
               width: double.infinity,
-              decoration: const BoxDecoration(
-                color: SomaColors.surface,
+              decoration: BoxDecoration(
+                color: context.soma.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
               ),
               child: SafeArea(
@@ -431,13 +431,13 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                             height: 46,
                             decoration: BoxDecoration(
                               color: delivered
-                                  ? SomaColors.primary
-                                  : SomaColors.primaryTint,
+                                  ? context.soma.primary
+                                  : context.soma.primaryTint,
                               borderRadius: BorderRadius.circular(13),
                             ),
                             child: Icon(
                               delivered ? Icons.check_rounded : Icons.two_wheeler,
-                              color: delivered ? Colors.white : SomaColors.primary,
+                              color: delivered ? Colors.white : context.soma.primary,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -531,14 +531,14 @@ class _JobFacts extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              const Icon(Icons.person_outline, size: 18, color: SomaColors.textSecondary),
+              Icon(Icons.person_outline, size: 18, color: context.soma.textSecondary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -577,7 +577,7 @@ class _JobFacts extends StatelessWidget {
               ),
             ],
           ),
-          const Divider(height: 20, color: SomaColors.border),
+          Divider(height: 20, color: context.soma.border),
           Row(
             children: [
               Text('You earn', style: SomaText.label),
@@ -610,14 +610,14 @@ class _ArrivalPending extends StatelessWidget {
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 18),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
-        border: Border.all(color: SomaColors.border),
+        border: Border.all(color: context.soma.border),
       ),
       child: Row(
         children: [
-          const Icon(Icons.navigation_outlined,
-              size: 20, color: SomaColors.textSecondary),
+          Icon(Icons.navigation_outlined,
+              size: 20, color: context.soma.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -654,11 +654,11 @@ class _VerificationHint extends StatelessWidget {
           : (Icons.photo_camera_outlined, 'Take a proof photo at drop-off.', false),
       DeliveryVerification.none => (Icons.info_outline, '', false),
     };
-    final color = done ? SomaColors.primary : SomaColors.textSecondary;
+    final color = done ? context.soma.primary : context.soma.textSecondary;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: done ? SomaColors.primaryTint : SomaColors.bgSofter,
+        color: done ? context.soma.primaryTint : context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Row(

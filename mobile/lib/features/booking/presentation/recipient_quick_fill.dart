@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/providers.dart';
 import '../../../core/storage/recent_recipients_storage.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/utils/gh_phone.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// One-tap shortcuts for the recipient fields: pick from the phone's contacts,
 /// use the sender's own details ("Me"), or reuse a recent recipient. Each fills
@@ -110,19 +110,19 @@ class _QuickChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: SomaColors.surface,
+          color: context.soma.surface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: SomaColors.border, width: 1.5),
+          border: Border.all(color: context.soma.border, width: 1.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: SomaColors.primary),
+            Icon(icon, size: 16, color: context.soma.primary),
             const SizedBox(width: 6),
             Text(
               label,
               style: SomaText.caption.copyWith(
-                color: SomaColors.ink,
+                color: context.soma.ink,
                 fontWeight: FontWeight.w600,
               ),
             ),

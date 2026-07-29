@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -20,6 +19,7 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
 import 'widgets/connection_pill.dart';
+import '../../../core/theme/palette.dart';
 
 /// A scheduled dispatch time as "Today/Tomorrow/date, h:mm a".
 String _formatScheduleTime(DateTime? dt) {
@@ -71,7 +71,7 @@ class TrackingScreen extends ConsumerWidget {
             children: [
               Positioned.fill(
                 child: delivered
-                    ? const ColoredBox(color: SomaColors.primaryTint)
+                    ? ColoredBox(color: context.soma.primaryTint)
                     : SomaMap(
                         pickup: LatLng(
                           delivery.pickupLat,
@@ -156,17 +156,17 @@ class _CloseOverlay extends StatelessWidget {
             button: true,
             label: 'Close tracking',
             child: Material(
-              color: SomaColors.surface,
+              color: context.soma.surface,
               borderRadius: BorderRadius.circular(12),
               elevation: 2,
               shadowColor: Colors.black26,
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: onTap,
-                child: const SizedBox(
+                child: SizedBox(
                   width: 44,
                   height: 44,
-                  child: Icon(Icons.arrow_back, color: SomaColors.ink, size: 22),
+                  child: Icon(Icons.arrow_back, color: context.soma.ink, size: 22),
                 ),
               ),
             ),
@@ -261,15 +261,15 @@ class _StatusSheet extends StatelessWidget {
 
     // Icon chip: green for delivered, red for cancelled, tinted-green in flight.
     final (Color chipBg, Color chipFg) = delivered
-        ? (SomaColors.primary, Colors.white)
+        ? (context.soma.primary, Colors.white)
         : (cancelled || expired)
-            ? (SomaColors.dangerTint, SomaColors.danger)
-            : (SomaColors.primaryTint, SomaColors.primary);
+            ? (context.soma.dangerTint, context.soma.danger)
+            : (context.soma.primaryTint, context.soma.primary);
 
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: SomaColors.surface,
+      decoration: BoxDecoration(
+        color: context.soma.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       child: SafeArea(
@@ -311,7 +311,7 @@ class _StatusSheet extends StatelessWidget {
                   children: [
                     _PulseRings(
                       active: searching,
-                      color: SomaColors.primary,
+                      color: context.soma.primary,
                       size: 52,
                       child: Container(
                         width: 52,
@@ -350,7 +350,7 @@ class _StatusSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: SomaColors.bgSofter,
+                  color: context.soma.bgSofter,
                   borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
                 ),
                 child: Row(
@@ -406,8 +406,8 @@ class _StatusSheet extends StatelessWidget {
                     onPressed: onAdvance,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      side: const BorderSide(
-                        color: SomaColors.border,
+                      side: BorderSide(
+                        color: context.soma.border,
                         width: 1.5,
                       ),
                       shape: RoundedRectangleBorder(
@@ -419,7 +419,7 @@ class _StatusSheet extends StatelessWidget {
                     child: Text(
                       'Advance status (demo)',
                       style: SomaText.label.copyWith(
-                        color: SomaColors.textSecondary,
+                        color: context.soma.textSecondary,
                       ),
                     ),
                   ),
@@ -454,15 +454,15 @@ class _ContactRider extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: SomaColors.bgSofter,
+          color: context.soma.bgSofter,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
         ),
         child: Row(
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 18,
-              backgroundColor: SomaColors.primaryTint,
-              child: Icon(Icons.call, color: SomaColors.primary, size: 18),
+              backgroundColor: context.soma.primaryTint,
+              child: Icon(Icons.call, color: context.soma.primary, size: 18),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -478,7 +478,7 @@ class _ContactRider extends ConsumerWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: SomaColors.textSecondary),
+            Icon(Icons.chevron_right, color: context.soma.textSecondary),
           ],
         ),
       ),
@@ -536,7 +536,7 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
                       height: 60 + 32 * t,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: SomaColors.primary.withValues(
+                        color: context.soma.primary.withValues(
                           alpha: (1 - t) * 0.25,
                         ),
                       ),
@@ -551,8 +551,8 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
               child: Container(
                 width: 60,
                 height: 60,
-                decoration: const BoxDecoration(
-                  color: SomaColors.primary,
+                decoration: BoxDecoration(
+                  color: context.soma.primary,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -590,10 +590,10 @@ class _ProofPhoto extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final proof = ref.watch(deliveryProofProvider(deliveryId));
     return proof.when(
-      loading: () => const SizedBox(
+      loading: () => SizedBox(
         height: 64,
         child: Center(
-          child: CircularProgressIndicator(color: SomaColors.primary),
+          child: CircularProgressIndicator(color: context.soma.primary),
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),
@@ -661,7 +661,7 @@ class _StopsProgress extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Column(
@@ -734,16 +734,16 @@ class _StopRow extends StatelessWidget {
     // okada on the leg being ridden, a plain number for the ones still waiting.
     final (Color fill, Color? ring, Widget mark) = switch ((delivered, active)) {
       (true, _) => (
-          SomaColors.primary,
+          context.soma.primary,
           null,
           const Icon(Icons.check, size: 13, color: Colors.white),
         ),
       (_, true) => (
-          SomaColors.primaryTint,
-          SomaColors.primary,
-          const Icon(Icons.two_wheeler, size: 13, color: SomaColors.primary),
+          context.soma.primaryTint,
+          context.soma.primary,
+          Icon(Icons.two_wheeler, size: 13, color: context.soma.primary),
         ),
-      _ => (SomaColors.border, null, Text('$index', style: SomaText.small)),
+      _ => (context.soma.border, null, Text('$index', style: SomaText.small)),
     };
 
     return Semantics(
@@ -798,7 +798,7 @@ class _StopRow extends StatelessWidget {
               Text(
                 'On the way',
                 style: SomaText.small.copyWith(
-                  color: SomaColors.primary,
+                  color: context.soma.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -839,7 +839,7 @@ class _ViewStopPhotoButton extends ConsumerWidget {
       child: Text(
         'Photo',
         style: SomaText.small
-            .copyWith(color: SomaColors.primary, fontWeight: FontWeight.w700),
+            .copyWith(color: context.soma.primary, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -892,7 +892,7 @@ class _RiderRatingState extends ConsumerState<_RiderRating> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Column(
@@ -948,7 +948,7 @@ class _Star extends StatelessWidget {
             child: Icon(
               filled ? Icons.star_rounded : Icons.star_outline_rounded,
               size: 34,
-              color: filled ? SomaColors.primary : SomaColors.border,
+              color: filled ? context.soma.primary : context.soma.border,
             ),
           ),
         ),
@@ -969,14 +969,13 @@ class _CancelButton extends ConsumerStatefulWidget {
 }
 
 class _CancelButtonState extends ConsumerState<_CancelButton> {
-  static const _danger = SomaColors.danger;
   bool _busy = false;
 
   Future<void> _cancel() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         title: Text('Cancel this delivery?', style: SomaText.h3),
         content: Text(
           "Your rider will be released and the pickup called off. You won't "
@@ -989,14 +988,14 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
             child: Text(
               'Keep delivery',
               style: SomaText.labelBold
-                  .copyWith(color: SomaColors.textSecondary),
+                  .copyWith(color: context.soma.textSecondary),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               'Cancel delivery',
-              style: SomaText.labelBold.copyWith(color: _danger),
+              style: SomaText.labelBold.copyWith(color: context.soma.danger),
             ),
           ),
         ],
@@ -1026,15 +1025,18 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
     return TextButton(
       onPressed: _busy ? null : _cancel,
       child: _busy
-          ? const SizedBox(
+          ? SizedBox(
               height: 18,
               width: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: _danger),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: context.soma.danger,
+              ),
             )
           : Text(
               'Cancel delivery',
               style: SomaText.label
-                  .copyWith(color: _danger, fontWeight: FontWeight.w700),
+                  .copyWith(color: context.soma.danger, fontWeight: FontWeight.w700),
             ),
     );
   }
@@ -1186,7 +1188,7 @@ class _TimelineDot extends StatelessWidget {
       width: 16,
       height: 16,
       decoration: BoxDecoration(
-        color: reached ? SomaColors.primary : SomaColors.border,
+        color: reached ? context.soma.primary : context.soma.border,
         shape: BoxShape.circle,
       ),
       // A completed step carries a checkmark, not just colour, so progress is
@@ -1209,7 +1211,7 @@ class _TimelineConnector extends StatelessWidget {
       height: 3,
       margin: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(
-        color: SomaColors.border,
+        color: context.soma.border,
         borderRadius: BorderRadius.circular(2),
       ),
       child: FractionallySizedBox(
@@ -1217,7 +1219,7 @@ class _TimelineConnector extends StatelessWidget {
         widthFactor: fill,
         child: Container(
           decoration: BoxDecoration(
-            color: SomaColors.primary,
+            color: context.soma.primary,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -1233,8 +1235,8 @@ class _Loading extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Stack(
       children: [
-        const Center(
-          child: CircularProgressIndicator(color: SomaColors.primary),
+        Center(
+          child: CircularProgressIndicator(color: context.soma.primary),
         ),
         _CloseOverlay(onTap: () => TrackingScreen._exit(context)),
       ],
@@ -1260,13 +1262,13 @@ class _ErrorView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Stack(
       children: [
-        _errorBody(),
+        _errorBody(context),
         _CloseOverlay(onTap: onClose),
       ],
     ),
   );
 
-  Widget _errorBody() => SafeArea(
+  Widget _errorBody(BuildContext context) => SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -1276,13 +1278,13 @@ class _ErrorView extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: const BoxDecoration(
-                  color: SomaColors.bgSoft,
+                decoration: BoxDecoration(
+                  color: context.soma.bgSoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wifi_off_rounded,
-                  color: SomaColors.textSecondary,
+                  color: context.soma.textSecondary,
                   size: 28,
                 ),
               ),

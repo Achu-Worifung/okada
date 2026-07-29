@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/theme/typography.dart';
+import '../../core/theme/palette.dart';
 
 /// The app's primary call-to-action: green, rounded, with the design's signature
 /// elevation. Handles a busy/loading state and an optional trailing arrow.
@@ -52,7 +52,7 @@ class PrimaryButton extends StatelessWidget {
           // roughly 2.6:1 on the faded green — below AA while still looking
           // like live text. A dedicated disabled fill keeps the label at full
           // strength and lets contrast be a decision rather than a side effect.
-          color: enabled ? SomaColors.primary : SomaColors.primaryDisabled,
+          color: enabled ? context.soma.primary : context.soma.primaryDisabled,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
           child: InkWell(
             borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),

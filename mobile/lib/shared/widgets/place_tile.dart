@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
+import '../../core/theme/palette.dart';
 
 /// A selectable place/address row: round icon + title + subtitle.
 /// Reused on the home, route and destination-search screens.
@@ -30,11 +30,11 @@ class PlaceTile extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
-              decoration: const BoxDecoration(
-                color: SomaColors.bgSoft,
+              decoration: BoxDecoration(
+                color: context.soma.bgSoft,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 18, color: SomaColors.textSlate),
+              child: Icon(icon, size: 18, color: context.soma.textSlate),
             ),
             const SizedBox(width: 14),
             Expanded(

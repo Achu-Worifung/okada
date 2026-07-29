@@ -4,9 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../core/theme/palette.dart';
 
 /// One person the current user can reach on this trip (rider ↔ sender,
 /// rider ↔ recipient), used to build the contact sheet.
@@ -134,7 +134,7 @@ Future<void> showContactSheet(
   }
   await showModalBottomSheet<void>(
     context: context,
-    backgroundColor: SomaColors.surface,
+    backgroundColor: context.soma.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
@@ -150,9 +150,9 @@ Future<void> showContactSheet(
           ),
           for (final t in targets)
             ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: SomaColors.primaryTint,
-                child: Icon(Icons.call, color: SomaColors.primary, size: 20),
+              leading: CircleAvatar(
+                backgroundColor: context.soma.primaryTint,
+                child: Icon(Icons.call, color: context.soma.primary, size: 20),
               ),
               title: Text(t.label, style: SomaText.label),
               subtitle: t.subtitle != null
@@ -205,11 +205,11 @@ class ContactButton extends ConsumerWidget {
         child: Container(
           width: size,
           height: size,
-          decoration: const BoxDecoration(
-            color: SomaColors.primaryTint,
+          decoration: BoxDecoration(
+            color: context.soma.primaryTint,
             shape: BoxShape.circle,
           ),
-          child: Icon(Icons.call, size: size * 0.47, color: SomaColors.primary),
+          child: Icon(Icons.call, size: size * 0.47, color: context.soma.primary),
         ),
       ),
     );

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/utils/gh_phone.dart';
@@ -16,6 +15,7 @@ import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 import 'recipient_quick_fill.dart';
+import '../../../core/theme/palette.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
 /// recipient and package. Pops back to the drop-offs list on save.
@@ -157,20 +157,20 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
             ),
             Expanded(
               child: _resolving
-                  ? const Center(
-                      child: CircularProgressIndicator(color: SomaColors.primary),
+                  ? Center(
+                      child: CircularProgressIndicator(color: context.soma.primary),
                     )
                   : searching
                       ? _results.isEmpty
-                          ? const SizedBox.shrink()
+                          ? SizedBox.shrink()
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
                               itemCount: _results.length,
-                              separatorBuilder: (_, __) => const Divider(
+                              separatorBuilder: (_, __) => Divider(
                                 height: 1,
-                                color: SomaColors.divider,
+                                color: context.soma.divider,
                               ),
                               itemBuilder: (_, i) => PlaceTile(
                                 title: _results[i].title,
@@ -246,7 +246,7 @@ class _RecipientForm extends StatelessWidget {
             padding: const EdgeInsets.only(left: 16, right: 8),
             child: Text(
               '+233',
-              style: SomaText.label.copyWith(color: SomaColors.textSecondary),
+              style: SomaText.label.copyWith(color: context.soma.textSecondary),
             ),
           ),
         ),
@@ -288,17 +288,17 @@ class _SizeChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? SomaColors.primaryTint : SomaColors.surface,
+          color: selected ? context.soma.primaryTint : context.soma.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
           border: Border.all(
-            color: selected ? SomaColors.primary : SomaColors.border,
+            color: selected ? context.soma.primary : context.soma.border,
             width: 1.5,
           ),
         ),
         child: Text(
           size.label,
           style: SomaText.label.copyWith(
-            color: selected ? SomaColors.primary : SomaColors.ink,
+            color: selected ? context.soma.primary : context.soma.ink,
             fontWeight: FontWeight.w700,
           ),
         ),

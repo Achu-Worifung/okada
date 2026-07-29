@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -13,6 +12,7 @@ import '../../payment_methods/presentation/payment_methods_controller.dart';
 import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import '../../../core/theme/palette.dart';
 
 String money(double amount) => 'GH₵ ${amount.toStringAsFixed(2)}';
 
@@ -115,7 +115,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
           onPressed: () => context.push('/account/payment-methods/add'),
           child: Text(
             'Add Mobile Money account',
-            style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+            style: SomaText.labelBold.copyWith(color: context.soma.primary),
           ),
         ),
       ],
@@ -155,11 +155,11 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                     future: _quote,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
-                        return const Padding(
+                        return Padding(
                           padding: EdgeInsets.all(16),
                           child: Center(
                             child: CircularProgressIndicator(
-                              color: SomaColors.primary,
+                              color: context.soma.primary,
                             ),
                           ),
                         );
@@ -226,18 +226,18 @@ class _PayError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const danger = SomaColors.danger;
+    final danger = context.soma.danger;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SomaColors.dangerTint,
+        color: context.soma.dangerTint,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.error_outline_rounded, color: danger, size: 20),
+          Icon(Icons.error_outline_rounded, color: danger, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -293,17 +293,17 @@ class _RouteSummary extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
       ),
       child: Column(
         children: [
-          row(SomaColors.primary, false, 'Pickup', pickup),
-          const Padding(
+          row(context.soma.primary, false, 'Pickup', pickup),
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(height: 1, color: SomaColors.border),
+            child: Divider(height: 1, color: context.soma.border),
           ),
-          row(SomaColors.ink, true, 'Drop-off', dropoff),
+          row(context.soma.ink, true, 'Drop-off', dropoff),
         ],
       ),
     );
@@ -328,7 +328,7 @@ class _FareBreakdown extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: bold
                   ? SomaText.titleM
-                  : SomaText.label.copyWith(color: SomaColors.textSecondary),
+                  : SomaText.label.copyWith(color: context.soma.textSecondary),
             ),
           ),
           const SizedBox(width: 12),
@@ -345,7 +345,7 @@ class _FareBreakdown extends StatelessWidget {
           money(fare.distanceFee),
         ),
         line('Service fee', money(fare.serviceFee)),
-        const Divider(height: 18, color: SomaColors.border),
+        Divider(height: 18, color: context.soma.border),
         line('Total', money(fare.totalFare), bold: true),
       ],
     );
@@ -374,10 +374,10 @@ class _MomoOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -385,7 +385,7 @@ class _MomoOption extends StatelessWidget {
             children: [
               Icon(
                 Icons.phone_android,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
                 size: 22,
               ),
               const SizedBox(width: 12),
@@ -401,7 +401,7 @@ class _MomoOption extends StatelessWidget {
                 selected
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: selected ? SomaColors.primary : SomaColors.textMuted,
+                color: selected ? context.soma.primary : context.soma.textMuted,
               ),
             ],
           ),
@@ -435,10 +435,10 @@ class _PaymentOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -446,7 +446,7 @@ class _PaymentOption extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
                 size: 22,
               ),
               const SizedBox(width: 12),
@@ -455,7 +455,7 @@ class _PaymentOption extends StatelessWidget {
                 selected
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: selected ? SomaColors.primary : SomaColors.textMuted,
+                color: selected ? context.soma.primary : context.soma.textMuted,
               ),
             ],
           ),

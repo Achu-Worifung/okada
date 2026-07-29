@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import 'auth_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 03 — verify the SMS code. On success the auth state flips and the
 /// router redirects to the home screen.
@@ -120,7 +120,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                             TextSpan(
                               text: widget.phone,
                               style: SomaText.label.copyWith(
-                                color: SomaColors.ink,
+                                color: context.soma.ink,
                               ),
                             ),
                           ],
@@ -143,8 +143,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
                             counterText: '',
-                            enabledBorder: _border(SomaColors.border),
-                            focusedBorder: _border(SomaColors.primary),
+                            enabledBorder: _border(context.soma.border),
+                            focusedBorder: _border(context.soma.primary),
                           ),
                         ),
                       ),
@@ -161,7 +161,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           child: Text(
                             'Problems receiving the code? Resend it',
                             style: SomaText.caption.copyWith(
-                              color: SomaColors.primary,
+                              color: context.soma.primary,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

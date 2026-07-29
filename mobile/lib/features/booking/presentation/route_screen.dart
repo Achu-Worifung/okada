@@ -7,7 +7,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/place_tile.dart';
@@ -17,6 +16,7 @@ import '../../../shared/widgets/soma_map.dart';
 import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Which search row the suggestion list belongs to.
 enum _Field { pickup, destination }
@@ -238,8 +238,8 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
 
   Widget _buildBody(BookingDraft draft) {
     if (_resolving) {
-      return const Center(
-        child: CircularProgressIndicator(color: SomaColors.primary),
+      return Center(
+        child: CircularProgressIndicator(color: context.soma.primary),
       );
     }
 
@@ -251,7 +251,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
         children: [
           if (_pickupActive) ...[
             _CurrentLocationTile(onTap: _useCurrentLocation),
-            const Divider(height: 1, color: SomaColors.divider),
+            Divider(height: 1, color: context.soma.divider),
           ],
           for (var i = 0; i < _results.length; i++) ...[
             PlaceTile(
@@ -260,7 +260,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
               onTap: () => _select(_results[i]),
             ),
             if (i != _results.length - 1)
-              const Divider(height: 1, color: SomaColors.divider),
+              Divider(height: 1, color: context.soma.divider),
           ],
         ],
       );
@@ -305,14 +305,14 @@ class _RouteInputs extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
           _InputRow(
-            dotColor: SomaColors.primary,
+            dotColor: context.soma.primary,
             isSquare: false,
             hint: 'Pickup location',
             controller: pickupController,
@@ -321,9 +321,9 @@ class _RouteInputs extends StatelessWidget {
             onChanged: onChanged,
             onClear: () => onClear(true),
           ),
-          const Divider(height: 1, color: SomaColors.border),
+          Divider(height: 1, color: context.soma.border),
           _InputRow(
-            dotColor: SomaColors.ink,
+            dotColor: context.soma.ink,
             isSquare: true,
             hint: 'Where to?',
             controller: destController,
@@ -389,7 +389,7 @@ class _InputRow extends StatelessWidget {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
+                hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
               ),
             ),
           ),
@@ -397,12 +397,12 @@ class _InputRow extends StatelessWidget {
             GestureDetector(
               onTap: onClear,
               behavior: HitTestBehavior.opaque,
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.only(left: 8),
                 child: Icon(
                   Icons.close_rounded,
                   size: 18,
-                  color: SomaColors.textMuted,
+                  color: context.soma.textMuted,
                 ),
               ),
             ),
@@ -429,14 +429,14 @@ class _CurrentLocationTile extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
-              decoration: const BoxDecoration(
-                color: SomaColors.primaryTint,
+              decoration: BoxDecoration(
+                color: context.soma.primaryTint,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.my_location,
                 size: 18,
-                color: SomaColors.primary,
+                color: context.soma.primary,
               ),
             ),
             const SizedBox(width: 14),

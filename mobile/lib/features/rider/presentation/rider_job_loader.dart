@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import 'rider_controller.dart';
 import 'rider_job_screen.dart';
+import '../../../core/theme/palette.dart';
 
 /// Re-hydrates the rider's active job when `/rider/job/:id` is opened without
 /// the in-memory `extra` handoff from accept (a cold restart, or a deep link).
@@ -37,8 +37,8 @@ class _Spinner extends StatelessWidget {
   const _Spinner();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: SomaColors.primary)),
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(child: CircularProgressIndicator(color: context.soma.primary)),
       );
 }
 

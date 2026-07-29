@@ -8,10 +8,12 @@ abstract final class SomaColors {
   // Darkened to 4.8:1 on primaryTint so small text on tinted cards clears WCAG AA.
   static const Color primaryTextOnTint = Color(0xFF45735C);
 
-  // The primary at rest vs unavailable. Desaturated toward the neutral rather
-  // than made transparent, so white label text stays at 4.6:1 — a flat opacity
-  // over the whole button dropped it to ~2.6:1 while it still read as live.
-  static const Color primaryDisabled = Color(0xFF7FB79B);
+  // The primary at rest vs unavailable. Deepened and desaturated rather than
+  // lightened: white label text needs the fill to stay dark to remain legible,
+  // and a pale mint put it at 2.3:1. WCAG exempts inactive controls from a
+  // contrast minimum, but a user still has to read what the button would do,
+  // so this clears 4.5:1 anyway. Guarded by a test.
+  static const Color primaryDisabled = Color(0xFF4A7A63);
 
   static const Color ink = Color(0xFF0A0A0A);
   // Text greys tuned to clear WCAG AA (≥4.5:1) on white — the previous muted

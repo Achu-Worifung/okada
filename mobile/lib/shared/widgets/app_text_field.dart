@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/colors.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/theme/typography.dart';
+import '../../core/theme/palette.dart';
 
 /// A bordered text field matching the design's input style (14px radius).
 class AppTextField extends StatelessWidget {
@@ -47,7 +47,7 @@ class AppTextField extends StatelessWidget {
       textAlignVertical: singleLine ? TextAlignVertical.center : null,
       decoration: InputDecoration(
         hintText: hintText,
-        hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
+        hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
         prefixIcon: prefix,
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
         contentPadding: EdgeInsets.symmetric(
@@ -55,9 +55,9 @@ class AppTextField extends StatelessWidget {
           vertical: singleLine ? 0 : 16,
         ),
         filled: true,
-        fillColor: SomaColors.surface,
-        enabledBorder: _border(SomaColors.border),
-        focusedBorder: _border(SomaColors.primary),
+        fillColor: context.soma.surface,
+        enabledBorder: _border(context.soma.border),
+        focusedBorder: _border(context.soma.primary),
       ),
     );
     // Pin single-line fields to the shared field height so forms line up.

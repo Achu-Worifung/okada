@@ -66,12 +66,8 @@ class SomaApp extends ConsumerWidget {
       title: 'Soma',
       debugShowCheckedModeBanner: false,
       theme: SomaTheme.light(),
-      // Light-locked on purpose, not by omission: SomaTheme.dark() exists and
-      // is themed, but the screens still read colour from const SomaColors
-      // members rather than from the theme, so ThemeMode.system would darken
-      // the scaffold and leave the content light. Flip this to .system once
-      // those reads go through the theme.
-      themeMode: ThemeMode.light,
+      darkTheme: SomaTheme.dark(),
+      themeMode: ThemeMode.system,
       routerConfig: router,
     );
   }

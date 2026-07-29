@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// One-time onboarding shown right after sign-up. Primes the user for the two
 /// permissions the app relies on — location (to find nearby riders and set the
@@ -104,7 +104,7 @@ class _PermissionOnboardingScreenState
                           child: Text(
                             'Not now',
                             style: SomaText.label.copyWith(
-                              color: SomaColors.textSecondary,
+                              color: context.soma.textSecondary,
                             ),
                           ),
                         ),
@@ -171,7 +171,7 @@ class _StepDots extends StatelessWidget {
             height: 4,
             margin: EdgeInsets.only(right: i == count - 1 ? 0 : 8),
             decoration: BoxDecoration(
-              color: i <= active ? SomaColors.primary : SomaColors.border,
+              color: i <= active ? context.soma.primary : context.soma.border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),

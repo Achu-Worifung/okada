@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -13,6 +12,7 @@ import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import 'activity_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// The Activity tab — the sender's deliveries, split into what's in progress
 /// and what's done, each tappable through to live tracking.
@@ -96,7 +96,7 @@ class _DeliveryList extends StatelessWidget {
         .toList();
 
     return RefreshIndicator(
-      color: SomaColors.primary,
+      color: context.soma.primary,
       onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
@@ -134,13 +134,13 @@ class _DeliveryCard extends StatelessWidget {
     // rather than the live "Finding rider" it would otherwise show.
     final upcoming = delivery.isUpcoming;
     final s = upcoming
-        ? const _StatusDisplay(
+        ? _StatusDisplay(
             'Scheduled',
-            SomaColors.primary,
-            SomaColors.primaryTint,
+            context.soma.primary,
+            context.soma.primaryTint,
             Icons.schedule,
           )
-        : _statusDisplay(delivery.status);
+        : _statusDisplay(context, delivery.status);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -149,9 +149,9 @@ class _DeliveryCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: SomaColors.surface,
+            color: context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-            border: Border.all(color: SomaColors.border, width: 1.5),
+            border: Border.all(color: context.soma.border, width: 1.5),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,20 +167,20 @@ class _DeliveryCard extends StatelessWidget {
               const SizedBox(height: 14),
               // The route as labelled endpoints, matching the Confirm & Pay screen.
               _RouteLine(
-                color: SomaColors.primary,
+                color: context.soma.primary,
                 square: false,
                 text: delivery.pickupAddress,
                 strong: false,
               ),
               const SizedBox(height: 6),
               _RouteLine(
-                color: SomaColors.ink,
+                color: context.soma.ink,
                 square: true,
                 text: delivery.dropoffAddress,
                 strong: true,
               ),
               const SizedBox(height: 14),
-              const Divider(height: 1, color: SomaColors.border),
+              Divider(height: 1, color: context.soma.border),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -195,9 +195,9 @@ class _DeliveryCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
-                    color: SomaColors.textMuted,
+                    color: context.soma.textMuted,
                     size: 20,
                   ),
                 ],
@@ -286,7 +286,7 @@ class _RouteLine extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: strong
                 ? SomaText.label
-                : SomaText.caption.copyWith(color: SomaColors.textSecondary),
+                : SomaText.caption.copyWith(color: context.soma.textSecondary),
           ),
         ),
       ],
@@ -322,13 +322,13 @@ class _EmptyState extends StatelessWidget {
               Container(
                 width: 72,
                 height: 72,
-                decoration: const BoxDecoration(
-                  color: SomaColors.primaryTint,
+                decoration: BoxDecoration(
+                  color: context.soma.primaryTint,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.local_shipping_outlined,
-                  color: SomaColors.primary,
+                  color: context.soma.primary,
                   size: 32,
                 ),
               ),
@@ -377,13 +377,13 @@ class _ErrorState extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: const BoxDecoration(
-                  color: SomaColors.bgSoft,
+                decoration: BoxDecoration(
+                  color: context.soma.bgSoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wifi_off_rounded,
-                  color: SomaColors.textSecondary,
+                  color: context.soma.textSecondary,
                   size: 28,
                 ),
               ),
@@ -422,11 +422,11 @@ class _SkeletonList extends StatelessWidget {
 class _SkeletonCard extends StatelessWidget {
   const _SkeletonCard();
 
-  Widget _bar(double width, double height) => Container(
+  Widget _bar(BuildContext context, double width, double height) => Container(
         width: width,
         height: height,
         decoration: BoxDecoration(
-          color: SomaColors.bgSoft,
+          color: context.soma.bgSoft,
           borderRadius: BorderRadius.circular(6),
         ),
       );
@@ -438,24 +438,24 @@ class _SkeletonCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-            border: Border.all(color: SomaColors.divider, width: 1.5),
+            border: Border.all(color: context.soma.divider, width: 1.5),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  _bar(88, 20),
+                  _bar(context, 88, 20),
                   const Spacer(),
-                  _bar(64, 16),
+                  _bar(context, 64, 16),
                 ],
               ),
               const SizedBox(height: 16),
-              _bar(180, 12),
+              _bar(context, 180, 12),
               const SizedBox(height: 10),
-              _bar(150, 12),
+              _bar(context, 150, 12),
               const SizedBox(height: 16),
-              _bar(120, 11),
+              _bar(context, 120, 11),
             ],
           ),
         ),
@@ -473,47 +473,47 @@ class _StatusDisplay {
   final IconData icon;
 }
 
-_StatusDisplay _statusDisplay(DeliveryStatus status) => switch (status) {
-      DeliveryStatus.pending => const _StatusDisplay(
+_StatusDisplay _statusDisplay(BuildContext context, DeliveryStatus status) => switch (status) {
+      DeliveryStatus.pending => _StatusDisplay(
           'Finding rider',
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.radar,
         ),
-      DeliveryStatus.accepted => const _StatusDisplay(
+      DeliveryStatus.accepted => _StatusDisplay(
           'Rider assigned',
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.two_wheeler,
         ),
-      DeliveryStatus.pickedUp => const _StatusDisplay(
+      DeliveryStatus.pickedUp => _StatusDisplay(
           'Picked up',
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.inventory_2_outlined,
         ),
-      DeliveryStatus.inTransit => const _StatusDisplay(
+      DeliveryStatus.inTransit => _StatusDisplay(
           'In transit',
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.local_shipping_outlined,
         ),
-      DeliveryStatus.delivered => const _StatusDisplay(
+      DeliveryStatus.delivered => _StatusDisplay(
           'Delivered',
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.check_circle,
         ),
-      DeliveryStatus.cancelled => const _StatusDisplay(
+      DeliveryStatus.cancelled => _StatusDisplay(
           'Cancelled',
-          SomaColors.danger,
-          SomaColors.dangerTint,
+          context.soma.danger,
+          context.soma.dangerTint,
           Icons.cancel_outlined,
         ),
-      DeliveryStatus.expired => const _StatusDisplay(
+      DeliveryStatus.expired => _StatusDisplay(
           'No rider found',
-          SomaColors.danger,
-          SomaColors.dangerTint,
+          context.soma.danger,
+          context.soma.dangerTint,
           Icons.search_off,
         ),
     };

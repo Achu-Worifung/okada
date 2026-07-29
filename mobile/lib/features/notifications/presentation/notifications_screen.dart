@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/app_notification.dart';
 import 'notifications_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// The inbox behind the Home bell: every offer and delivery update, newest
 /// first. Opening it marks everything read (which clears the badge), but this
@@ -90,7 +90,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: _load,
               child: Text(
                 'Try again',
-                style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+                style: SomaText.labelBold.copyWith(color: context.soma.primary),
               ),
             ),
           ],
@@ -99,8 +99,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     final items = _items;
     if (items == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: SomaColors.primary),
+      return Center(
+        child: CircularProgressIndicator(color: context.soma.primary),
       );
     }
     if (items.isEmpty) {
@@ -108,10 +108,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.notifications_none,
               size: 44,
-              color: SomaColors.textMuted,
+              color: context.soma.textMuted,
             ),
             const SizedBox(height: 12),
             Text('Nothing yet', style: SomaText.h3),
@@ -125,14 +125,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       );
     }
     return RefreshIndicator(
-      color: SomaColors.primary,
+      color: context.soma.primary,
       onRefresh: _load,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
         itemCount: items.length,
         separatorBuilder: (_, __) =>
-            const Divider(height: 1, color: SomaColors.divider),
+            Divider(height: 1, color: context.soma.divider),
         itemBuilder: (_, i) => _NotificationTile(
           notification: items[i],
           onTap: () => _openTarget(items[i]),
@@ -172,7 +172,7 @@ class _NotificationTile extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: unread ? SomaColors.primaryTint : SomaColors.bgSofter,
+                color: unread ? context.soma.primaryTint : context.soma.bgSofter,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -180,7 +180,7 @@ class _NotificationTile extends StatelessWidget {
                     ? Icons.two_wheeler
                     : Icons.inventory_2_outlined,
                 size: 18,
-                color: unread ? SomaColors.primary : SomaColors.textSecondary,
+                color: unread ? context.soma.primary : context.soma.textSecondary,
               ),
             ),
             const SizedBox(width: 14),
@@ -206,8 +206,8 @@ class _NotificationTile extends StatelessWidget {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(
-                            color: SomaColors.primary,
+                          decoration: BoxDecoration(
+                            color: context.soma.primary,
                             shape: BoxShape.circle,
                           ),
                         ),

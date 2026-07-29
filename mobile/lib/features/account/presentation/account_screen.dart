@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/place_tile.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/domain/auth_entities.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Account tab — profile summary plus profile, support and account actions.
 class AccountScreen extends ConsumerStatefulWidget {
@@ -36,20 +36,20 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         title: Text(title, style: SomaText.h3),
         content: Text(message, style: SomaText.body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: SomaText.labelBold.copyWith(color: SomaColors.textSecondary)),
+            child: Text('Cancel', style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               confirmLabel,
               style: SomaText.labelBold.copyWith(
-                color: destructive ? SomaColors.danger : SomaColors.primary,
+                color: destructive ? context.soma.danger : context.soma.primary,
               ),
             ),
           ),
@@ -153,7 +153,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     children: [
                       CircleAvatar(
                         radius: 34,
-                        backgroundColor: SomaColors.primary,
+                        backgroundColor: context.soma.primary,
                         child: Text(
                           user.displayInitial,
                           style: SomaText.h2.copyWith(color: Colors.white),
@@ -167,13 +167,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
-                          color: SomaColors.primaryTint,
+                          color: context.soma.primaryTint,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: SomaColors.primaryTintBorder),
+                          border: Border.all(color: context.soma.primaryTintBorder),
                         ),
                         child: Text(
                           roleLabel,
-                          style: SomaText.labelBold.copyWith(color: SomaColors.primaryTextOnTint),
+                          style: SomaText.labelBold.copyWith(color: context.soma.primaryTextOnTint),
                         ),
                       ),
                     ],
@@ -275,7 +275,7 @@ class _DangerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const red = SomaColors.danger;
+    final red = context.soma.danger;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -285,8 +285,8 @@ class _DangerTile extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
-              decoration: const BoxDecoration(
-                color: SomaColors.dangerTint,
+              decoration: BoxDecoration(
+                color: context.soma.dangerTint,
                 shape: BoxShape.circle,
               ),
               child: busy

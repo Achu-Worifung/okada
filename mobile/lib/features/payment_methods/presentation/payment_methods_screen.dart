@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../domain/payment_method.dart';
 import 'payment_methods_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// The user's saved Mobile Money accounts: list, set default, remove, add.
 class PaymentMethodsScreen extends ConsumerWidget {
@@ -24,7 +24,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         title: Text('Remove this account?', style: SomaText.h3),
         content: Text(
           '${method.provider.label} — ${method.phone}. You can add it back '
@@ -35,12 +35,12 @@ class PaymentMethodsScreen extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text('Cancel',
-                style: SomaText.labelBold.copyWith(color: SomaColors.textSecondary)),
+                style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text('Remove',
-                style: SomaText.labelBold.copyWith(color: SomaColors.danger)),
+                style: SomaText.labelBold.copyWith(color: context.soma.danger)),
           ),
         ],
       ),
@@ -71,15 +71,15 @@ class PaymentMethodsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: SomaColors.ink),
+          icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
         title: Text('Payment methods', style: SomaText.h3),
       ),
-      backgroundColor: SomaColors.surface,
+      backgroundColor: context.soma.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
@@ -87,13 +87,13 @@ class PaymentMethodsScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: methods.when(
-                  loading: () => const Center(
-                    child: CircularProgressIndicator(color: SomaColors.primary),
+                  loading: () => Center(
+                    child: CircularProgressIndicator(color: context.soma.primary),
                   ),
                   error: (e, _) => Center(
                     child: Text(
                       asApiException(e).message,
-                      style: SomaText.small.copyWith(color: SomaColors.danger),
+                      style: SomaText.small.copyWith(color: context.soma.danger),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -144,7 +144,7 @@ class _MethodTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: SomaColors.bgSofter,
+          color: context.soma.bgSofter,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         ),
         child: Row(
@@ -153,11 +153,11 @@ class _MethodTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: SomaColors.primaryTint,
+                color: context.soma.primaryTint,
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: const Icon(Icons.phone_android,
-                  color: SomaColors.primary, size: 20),
+              child: Icon(Icons.phone_android,
+                  color: context.soma.primary, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -180,13 +180,13 @@ class _MethodTile extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: SomaColors.primaryTint,
+                            color: context.soma.primaryTint,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             'Default',
                             style: SomaText.caption
-                                .copyWith(color: SomaColors.primaryTextOnTint),
+                                .copyWith(color: context.soma.primaryTextOnTint),
                           ),
                         ),
                       ],
@@ -201,8 +201,8 @@ class _MethodTile extends StatelessWidget {
               ),
             ),
             PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert, color: SomaColors.textSecondary),
-              color: SomaColors.surface,
+              icon: Icon(Icons.more_vert, color: context.soma.textSecondary),
+              color: context.soma.surface,
               onSelected: (value) {
                 if (value == 'default') onMakeDefault?.call();
                 if (value == 'delete') onDelete();
@@ -216,7 +216,7 @@ class _MethodTile extends StatelessWidget {
                 PopupMenuItem(
                   value: 'delete',
                   child: Text('Remove',
-                      style: SomaText.label.copyWith(color: SomaColors.danger)),
+                      style: SomaText.label.copyWith(color: context.soma.danger)),
                 ),
               ],
             ),
@@ -236,8 +236,8 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.account_balance_wallet_outlined,
-              size: 44, color: SomaColors.textMuted),
+          Icon(Icons.account_balance_wallet_outlined,
+              size: 44, color: context.soma.textMuted),
           const SizedBox(height: 12),
           Text('No payment methods yet', style: SomaText.titleM),
           const SizedBox(height: 6),

@@ -2,12 +2,12 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../domain/rider_offer.dart';
+import '../../../core/theme/palette.dart';
 
 /// Modal shown when a job offer arrives. Pops `true` (accept), `false` (decline),
 /// or `null` (the offer window elapsed and it auto-dismissed).
@@ -68,8 +68,8 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
     final offer = widget.offer;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: SomaColors.surface,
+      decoration: BoxDecoration(
+        color: context.soma.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       child: SafeArea(
@@ -95,7 +95,7 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                           ),
                           Text(
                             '${secondsLeft}s',
-                            style: SomaText.h3.copyWith(color: SomaColors.primary),
+                            style: SomaText.h3.copyWith(color: context.soma.primary),
                           ),
                         ],
                       ),
@@ -105,8 +105,8 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                         child: LinearProgressIndicator(
                           value: remaining,
                           minHeight: 5,
-                          backgroundColor: SomaColors.border,
-                          valueColor: const AlwaysStoppedAnimation(SomaColors.primary),
+                          backgroundColor: context.soma.border,
+                          valueColor: AlwaysStoppedAnimation(context.soma.primary),
                         ),
                       ),
                     ],
@@ -116,21 +116,21 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
               const SizedBox(height: 18),
               _Leg(
                 icon: Icons.trip_origin,
-                color: SomaColors.primary,
+                color: context.soma.primary,
                 label: 'Pickup',
                 address: offer.pickupAddress,
                 detail: '${offer.riderDistanceKm.toStringAsFixed(1)} km away',
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(left: 11),
                 child: SizedBox(
                   height: 22,
-                  child: VerticalDivider(width: 2, thickness: 2, color: SomaColors.border),
+                  child: VerticalDivider(width: 2, thickness: 2, color: context.soma.border),
                 ),
               ),
               _Leg(
                 icon: Icons.place,
-                color: SomaColors.danger,
+                color: context.soma.danger,
                 label: 'Drop-off',
                 address: offer.dropoffAddress,
                 detail: '${offer.distanceKm.toStringAsFixed(1)} km trip',
@@ -139,7 +139,7 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: SomaColors.bgSofter,
+                  color: context.soma.bgSofter,
                   borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
                 ),
                 child: Row(
@@ -162,7 +162,7 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                   child: Text(
                     'Decline',
                     style: SomaText.label.copyWith(
-                      color: SomaColors.textSecondary,
+                      color: context.soma.textSecondary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

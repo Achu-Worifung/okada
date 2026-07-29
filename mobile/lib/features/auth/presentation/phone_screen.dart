@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import 'auth_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 02 — phone number entry. Requests an OTP, then advances to verify.
 class PhoneScreen extends ConsumerStatefulWidget {
@@ -100,7 +100,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                                   SomaSpacing.radiusField,
                                 ),
                                 border: Border.all(
-                                  color: SomaColors.border,
+                                  color: context.soma.border,
                                   width: 1.5,
                                 ),
                               ),
@@ -133,8 +133,8 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 16,
                                   ),
-                                  enabledBorder: _border(SomaColors.border),
-                                  focusedBorder: _border(SomaColors.primary),
+                                  enabledBorder: _border(context.soma.border),
+                                  focusedBorder: _border(context.soma.primary),
                                 ),
                               ),
                             ),
@@ -169,7 +169,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                               TextSpan(
                                 text: 'Terms',
                                 style: SomaText.small.copyWith(
-                                  color: SomaColors.primary,
+                                  color: context.soma.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                                 recognizer: _termsTap
@@ -179,7 +179,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                               TextSpan(
                                 text: 'Privacy Policy',
                                 style: SomaText.small.copyWith(
-                                  color: SomaColors.primary,
+                                  color: context.soma.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                                 recognizer: _privacyTap

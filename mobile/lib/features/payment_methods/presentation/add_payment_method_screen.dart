@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../domain/payment_method.dart';
 import 'payment_methods_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Add a Mobile Money account: network, phone number and registered name.
 class AddPaymentMethodScreen extends ConsumerStatefulWidget {
@@ -64,15 +64,15 @@ class _AddPaymentMethodScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: SomaColors.ink),
+          icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
         title: Text('Add Mobile Money', style: SomaText.h3),
       ),
-      backgroundColor: SomaColors.surface,
+      backgroundColor: context.soma.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
@@ -114,7 +114,7 @@ class _AddPaymentMethodScreenState
                     const SizedBox(height: 8),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      activeThumbColor: SomaColors.primary,
+                      activeThumbColor: context.soma.primary,
                       title: Text('Use as default', style: SomaText.label),
                       value: _makeDefault,
                       onChanged: (v) => setState(() => _makeDefault = v),
@@ -124,7 +124,7 @@ class _AddPaymentMethodScreenState
               ),
               if (_error != null) ...[
                 Text(_error!,
-                    style: SomaText.small.copyWith(color: SomaColors.danger)),
+                    style: SomaText.small.copyWith(color: context.soma.danger)),
                 const SizedBox(height: 10),
               ],
               PrimaryButton(
@@ -141,9 +141,9 @@ class _AddPaymentMethodScreenState
 
   InputDecoration _fieldDecoration(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: SomaText.label.copyWith(color: SomaColors.textMuted),
+        hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
         filled: true,
-        fillColor: SomaColors.bgSofter,
+        fillColor: context.soma.bgSofter,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
@@ -152,7 +152,7 @@ class _AddPaymentMethodScreenState
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-          borderSide: const BorderSide(color: SomaColors.primary, width: 1.5),
+          borderSide: BorderSide(color: context.soma.primary, width: 1.5),
         ),
       );
 }
@@ -178,10 +178,10 @@ class _ProviderOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -189,7 +189,7 @@ class _ProviderOption extends StatelessWidget {
             children: [
               Icon(
                 Icons.phone_android,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
                 size: 20,
               ),
               const SizedBox(width: 12),
@@ -198,7 +198,7 @@ class _ProviderOption extends StatelessWidget {
                 selected
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: selected ? SomaColors.primary : SomaColors.textMuted,
+                color: selected ? context.soma.primary : context.soma.textMuted,
               ),
             ],
           ),

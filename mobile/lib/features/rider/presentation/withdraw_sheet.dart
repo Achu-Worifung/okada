@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -11,6 +10,7 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../payment_methods/domain/payment_method.dart';
 import '../../payment_methods/presentation/payment_methods_controller.dart';
 import 'rider_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Opens the withdraw flow. Resolves to `true` when a payout was created,
 /// so the caller can refresh balances.
@@ -21,7 +21,7 @@ Future<bool?> showWithdrawSheet(
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: SomaColors.surface,
+    backgroundColor: context.soma.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -106,9 +106,9 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                 prefixText: 'GH₵ ',
                 prefixStyle: SomaText.h3,
                 hintText: '0.00',
-                hintStyle: SomaText.h3.copyWith(color: SomaColors.textMuted),
+                hintStyle: SomaText.h3.copyWith(color: context.soma.textMuted),
                 filled: true,
-                fillColor: SomaColors.bgSofter,
+                fillColor: context.soma.bgSofter,
                 suffixIcon: TextButton(
                   onPressed: () {
                     _amount.text = widget.available.toStringAsFixed(2);
@@ -116,7 +116,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                   },
                   child: Text(
                     'Max',
-                    style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+                    style: SomaText.labelBold.copyWith(color: context.soma.primary),
                   ),
                 ),
                 contentPadding:
@@ -128,7 +128,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
                   borderSide:
-                      const BorderSide(color: SomaColors.primary, width: 1.5),
+                      BorderSide(color: context.soma.primary, width: 1.5),
                 ),
               ),
             ),
@@ -136,15 +136,15 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
             Text('Send to', style: SomaText.labelBold),
             const SizedBox(height: 8),
             methods.when(
-              loading: () => const Padding(
+              loading: () => Padding(
                 padding: EdgeInsets.all(12),
                 child: Center(
-                  child: CircularProgressIndicator(color: SomaColors.primary),
+                  child: CircularProgressIndicator(color: context.soma.primary),
                 ),
               ),
               error: (e, _) => Text(
                 asApiException(e).message,
-                style: SomaText.small.copyWith(color: SomaColors.danger),
+                style: SomaText.small.copyWith(color: context.soma.danger),
               ),
               data: (list) {
                 if (list.isEmpty) return const _AddMethodPrompt();
@@ -165,7 +165,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!,
-                  style: SomaText.small.copyWith(color: SomaColors.danger)),
+                  style: SomaText.small.copyWith(color: context.soma.danger)),
             ],
             const SizedBox(height: 16),
             PrimaryButton(
@@ -202,10 +202,10 @@ class _MethodOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -214,7 +214,7 @@ class _MethodOption extends StatelessWidget {
               Icon(
                 Icons.phone_android,
                 size: 20,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -229,7 +229,7 @@ class _MethodOption extends StatelessWidget {
                 selected
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                color: selected ? SomaColors.primary : SomaColors.textMuted,
+                color: selected ? context.soma.primary : context.soma.textMuted,
               ),
             ],
           ),
@@ -248,7 +248,7 @@ class _AddMethodPrompt extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Column(
@@ -267,7 +267,7 @@ class _AddMethodPrompt extends StatelessWidget {
             },
             child: Text(
               'Add Mobile Money account',
-              style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+              style: SomaText.labelBold.copyWith(color: context.soma.primary),
             ),
           ),
         ],

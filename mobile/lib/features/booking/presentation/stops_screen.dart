@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/split_estimate.dart';
 import 'booking_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Optional step after package details — add more drop-offs (recipients) to the
 /// same pickup. Divergent drops are flagged as a multi-rider order; the backend
@@ -109,9 +109,9 @@ class _DropRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: SomaColors.surface,
+          color: context.soma.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(color: SomaColors.border, width: 1.5),
+          border: Border.all(color: context.soma.border, width: 1.5),
         ),
         child: Row(
           children: [
@@ -119,14 +119,14 @@ class _DropRow extends StatelessWidget {
               width: 26,
               height: 26,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: SomaColors.primaryTint,
+              decoration: BoxDecoration(
+                color: context.soma.primaryTint,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 '$index',
                 style: SomaText.small.copyWith(
-                  color: SomaColors.primary,
+                  color: context.soma.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -150,7 +150,7 @@ class _DropRow extends StatelessWidget {
             if (onRemove != null)
               IconButton(
                 onPressed: onRemove,
-                icon: const Icon(Icons.close_rounded, size: 18, color: SomaColors.textMuted),
+                icon: Icon(Icons.close_rounded, size: 18, color: context.soma.textMuted),
                 tooltip: 'Remove drop-off',
               ),
           ],
@@ -174,16 +174,16 @@ class _AddDropButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(color: SomaColors.primaryTintBorder, width: 1.5),
+          border: Border.all(color: context.soma.primaryTintBorder, width: 1.5),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.add_rounded, size: 20, color: SomaColors.primary),
+            Icon(Icons.add_rounded, size: 20, color: context.soma.primary),
             const SizedBox(width: 8),
             Text(
               'Add another drop-off',
-              style: SomaText.label.copyWith(color: SomaColors.primary),
+              style: SomaText.label.copyWith(color: context.soma.primary),
             ),
           ],
         ),
@@ -205,7 +205,7 @@ class _SplitNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SomaColors.bgSofter,
+        color: context.soma.bgSofter,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       ),
       child: Row(
@@ -214,7 +214,7 @@ class _SplitNotice extends StatelessWidget {
           Icon(
             split ? Icons.call_split_rounded : Icons.route_rounded,
             size: 20,
-            color: SomaColors.primary,
+            color: context.soma.primary,
           ),
           const SizedBox(width: 10),
           Expanded(

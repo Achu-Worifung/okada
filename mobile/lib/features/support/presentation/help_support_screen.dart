@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/support_config.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/soma_back_button.dart';
+import '../../../core/theme/palette.dart';
 
 /// Help & Support — the common questions, and every way to reach a human.
 class HelpSupportScreen extends StatelessWidget {
@@ -158,7 +158,7 @@ class HelpSupportScreen extends StatelessWidget {
                       answer: _faqs[i].answer,
                     ),
                     if (i != _faqs.length - 1)
-                      const Divider(height: 1, color: SomaColors.divider),
+                      Divider(height: 1, color: context.soma.divider),
                   ],
                 ],
               ),
@@ -190,18 +190,18 @@ class _ContactButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: SomaColors.surface,
+          color: context.soma.surface,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(color: SomaColors.border, width: 1.5),
+          border: Border.all(color: context.soma.border, width: 1.5),
         ),
         child: Column(
           children: [
-            Icon(icon, size: 22, color: SomaColors.primary),
+            Icon(icon, size: 22, color: context.soma.primary),
             const SizedBox(height: 6),
             Text(
               label,
               style: SomaText.caption.copyWith(
-                color: SomaColors.ink,
+                color: context.soma.ink,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -242,10 +242,10 @@ class _FaqTileState extends State<_FaqTile> {
                 AnimatedRotation(
                   turns: _open ? 0.5 : 0,
                   duration: const Duration(milliseconds: 180),
-                  child: const Icon(
+                  child: Icon(
                     Icons.keyboard_arrow_down_rounded,
                     size: 20,
-                    color: SomaColors.textSecondary,
+                    color: context.soma.textSecondary,
                   ),
                 ),
               ],

@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/verification.dart';
 import 'verification_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Rider verification: upload the required documents and track their review.
 /// Approval here is what unlocks going online (enforced on the backend too).
@@ -56,7 +56,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   Future<ImageSource?> _chooseSource() {
     return showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: SomaColors.surface,
+      backgroundColor: context.soma.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -66,14 +66,14 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
           children: [
             const SizedBox(height: 8),
             ListTile(
-              leading: const Icon(Icons.camera_alt_outlined,
-                  color: SomaColors.primary),
+              leading: Icon(Icons.camera_alt_outlined,
+                  color: context.soma.primary),
               title: Text('Take a photo', style: SomaText.label),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined,
-                  color: SomaColors.primary),
+              leading: Icon(Icons.photo_library_outlined,
+                  color: context.soma.primary),
               title: Text('Choose from gallery', style: SomaText.label),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
@@ -106,8 +106,8 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
             ),
             Expanded(
               child: async.when(
-                loading: () => const Center(
-                  child: CircularProgressIndicator(color: SomaColors.primary),
+                loading: () => Center(
+                  child: CircularProgressIndicator(color: context.soma.primary),
                 ),
                 error: (_, __) => _ErrorState(
                   onRetry: () => ref.invalidate(verificationProvider),
@@ -152,29 +152,29 @@ class _StatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, tint, icon, title, body) = switch (status) {
       VerificationStatus.approved => (
-          SomaColors.primary,
-          SomaColors.primaryTint,
+          context.soma.primary,
+          context.soma.primaryTint,
           Icons.verified,
           "You're verified",
           'You can go online and start accepting deliveries.',
         ),
       VerificationStatus.pending => (
-          SomaColors.textSecondary,
-          SomaColors.bgSofter,
+          context.soma.textSecondary,
+          context.soma.bgSofter,
           Icons.hourglass_top,
           'Under review',
           "All documents are in. We'll let you know once they're approved.",
         ),
       VerificationStatus.actionNeeded => (
-          SomaColors.danger,
-          SomaColors.dangerTint,
+          context.soma.danger,
+          context.soma.dangerTint,
           Icons.error_outline,
           'Action needed',
           'A document was rejected. Re-upload the ones marked below.',
         ),
       VerificationStatus.incomplete => (
-          SomaColors.textSecondary,
-          SomaColors.bgSofter,
+          context.soma.textSecondary,
+          context.soma.bgSofter,
           Icons.upload_file_outlined,
           'Upload your documents',
           'Submit the documents below to get verified as a rider.',
@@ -197,7 +197,7 @@ class _StatusBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: SomaText.labelBold.copyWith(color: SomaColors.ink)),
+                    style: SomaText.labelBold.copyWith(color: context.soma.ink)),
                 const SizedBox(height: 3),
                 Text(body, style: SomaText.caption),
               ],
@@ -236,10 +236,10 @@ class _DocumentRow extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: SomaColors.bgSofter,
+                color: context.soma.bgSofter,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(type.icon, size: 20, color: SomaColors.textSecondary),
+              child: Icon(type.icon, size: 20, color: context.soma.textSecondary),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -256,8 +256,8 @@ class _DocumentRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: SomaText.small.copyWith(
                       color: status == DocStatus.rejected
-                          ? SomaColors.danger
-                          : SomaColors.textSecondary,
+                          ? context.soma.danger
+                          : context.soma.textSecondary,
                     ),
                   ),
                 ],
@@ -283,17 +283,17 @@ class _Trailing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (busy) {
-      return const SizedBox(
+      return SizedBox(
         width: 18,
         height: 18,
-        child: CircularProgressIndicator(strokeWidth: 2, color: SomaColors.primary),
+        child: CircularProgressIndicator(strokeWidth: 2, color: context.soma.primary),
       );
     }
     final (color, label, icon) = switch (status) {
-      DocStatus.approved => (SomaColors.primary, 'Approved', Icons.check_circle),
-      DocStatus.pending => (SomaColors.textSecondary, 'In review', Icons.schedule),
-      DocStatus.rejected => (SomaColors.danger, 'Re-upload', Icons.refresh),
-      null => (SomaColors.primary, 'Upload', Icons.add),
+      DocStatus.approved => (context.soma.primary, 'Approved', Icons.check_circle),
+      DocStatus.pending => (context.soma.textSecondary, 'In review', Icons.schedule),
+      DocStatus.rejected => (context.soma.danger, 'Re-upload', Icons.refresh),
+      null => (context.soma.primary, 'Upload', Icons.add),
     };
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -325,7 +325,7 @@ class _ErrorState extends StatelessWidget {
           TextButton(
             onPressed: onRetry,
             child: Text('Try again',
-                style: SomaText.labelBold.copyWith(color: SomaColors.primary)),
+                style: SomaText.labelBold.copyWith(color: context.soma.primary)),
           ),
         ],
       ),

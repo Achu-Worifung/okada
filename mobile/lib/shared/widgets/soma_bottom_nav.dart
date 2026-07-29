@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
+import '../../core/theme/palette.dart';
 
 /// The three-tab bottom navigation (Home / Activity / Account).
 ///
@@ -25,24 +25,24 @@ class SomaBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: SomaColors.divider)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.soma.divider)),
       ),
       child: NavigationBar(
         selectedIndex: currentIndex,
         onDestinationSelected: onTap,
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        indicatorColor: SomaColors.primaryTint,
+        indicatorColor: context.soma.primaryTint,
         // The label is always visible: icon-only navigation is a recognition
         // failure for first-time and mixed-literacy users, who are in scope.
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [
           for (final (outlined, filled, label) in _items)
             NavigationDestination(
-              icon: Icon(outlined, color: SomaColors.textMuted),
-              selectedIcon: Icon(filled, color: SomaColors.primary),
+              icon: Icon(outlined, color: context.soma.textMuted),
+              selectedIcon: Icon(filled, color: context.soma.primary),
               label: label,
             ),
         ],
@@ -53,13 +53,14 @@ class SomaBottomNav extends StatelessWidget {
 
 /// Shared [NavigationBar] theming so the bar reads as Soma rather than stock
 /// Material, without giving up the component's built-in behaviour.
-NavigationBarThemeData somaNavigationBarTheme() => NavigationBarThemeData(
+NavigationBarThemeData somaNavigationBarTheme(SomaPalette palette) =>
+    NavigationBarThemeData(
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => SomaText.small.copyWith(
           fontWeight: FontWeight.w600,
           color: states.contains(WidgetState.selected)
-              ? SomaColors.primary
-              : SomaColors.textMuted,
+              ? palette.primary
+              : palette.textMuted,
         ),
       ),
     );

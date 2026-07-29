@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/colors.dart';
 import '../theme/typography.dart';
+import '../../core/theme/palette.dart';
 
 /// Shown while the stored session is being restored: the brand mark front and
 /// center, with a quiet spinner so a slow network never looks like a freeze.
@@ -22,7 +22,7 @@ class SplashScreen extends StatelessWidget {
                     width: 64,
                     height: 64,
                     decoration: BoxDecoration(
-                      color: SomaColors.primary,
+                      color: context.soma.primary,
                       borderRadius: BorderRadius.circular(19),
                     ),
                     child: const Icon(
@@ -36,7 +36,7 @@ class SplashScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const Align(
+            Align(
               alignment: Alignment.bottomCenter,
               child: Padding(
                 padding: EdgeInsets.only(bottom: 40),
@@ -45,7 +45,7 @@ class SplashScreen extends StatelessWidget {
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.4,
-                    color: SomaColors.primary,
+                    color: context.soma.primary,
                   ),
                 ),
               ),

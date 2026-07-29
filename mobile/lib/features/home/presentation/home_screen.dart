@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/soma_map.dart';
@@ -13,6 +12,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../../booking/presentation/booking_controller.dart';
 import '../../notifications/presentation/notifications_controller.dart';
 import 'home_controller.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 04 — sender home: map, greeting, and the destination search sheet.
 class HomeScreen extends ConsumerWidget {
@@ -65,8 +65,8 @@ class HomeScreen extends ConsumerWidget {
             alignment: Alignment.bottomCenter,
             child: Container(
               width: double.infinity,
-              decoration: const BoxDecoration(
-                color: SomaColors.surface,
+              decoration: BoxDecoration(
+                color: context.soma.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
               ),
               child: SafeArea(
@@ -80,7 +80,7 @@ class HomeScreen extends ConsumerWidget {
                         width: 38,
                         height: 5,
                         decoration: BoxDecoration(
-                          color: SomaColors.border,
+                          color: context.soma.border,
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),
@@ -94,16 +94,16 @@ class HomeScreen extends ConsumerWidget {
                           height: SomaSpacing.fieldHeight,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           decoration: BoxDecoration(
-                            color: SomaColors.bgSoft,
+                            color: context.soma.bgSoft,
                             borderRadius: BorderRadius.circular(
                               SomaSpacing.radiusButton,
                             ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.search,
-                                color: SomaColors.textSecondary,
+                                color: context.soma.textSecondary,
                                 size: 20,
                               ),
                               const SizedBox(width: 12),
@@ -113,7 +113,7 @@ class HomeScreen extends ConsumerWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: SomaText.label.copyWith(
-                                    color: SomaColors.textSlate,
+                                    color: context.soma.textSlate,
                                   ),
                                 ),
                               ),
@@ -123,10 +123,10 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       recents.when(
-                        loading: () => const Padding(
+                        loading: () => Padding(
                           padding: EdgeInsets.all(16),
                           child: CircularProgressIndicator(
-                            color: SomaColors.primary,
+                            color: context.soma.primary,
                           ),
                         ),
                         error: (_, __) => const SizedBox.shrink(),
@@ -193,9 +193,9 @@ class _NotificationBellState extends ConsumerState<_NotificationBell> {
                   color: Colors.white,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.notifications_none,
-                  color: SomaColors.ink,
+                  color: context.soma.ink,
                   size: 20,
                 ),
               ),
@@ -209,7 +209,7 @@ class _NotificationBellState extends ConsumerState<_NotificationBell> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: SomaColors.danger,
+                      color: context.soma.danger,
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(color: Colors.white, width: 1.5),
                     ),
@@ -252,7 +252,7 @@ class _GreetingChip extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: SomaColors.primary,
+            backgroundColor: context.soma.primary,
             child: Text(
               initial,
               style: SomaText.label.copyWith(color: Colors.white),

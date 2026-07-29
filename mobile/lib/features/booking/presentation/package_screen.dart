@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/utils/gh_phone.dart';
@@ -12,6 +11,7 @@ import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 import 'recipient_quick_fill.dart';
+import '../../../core/theme/palette.dart';
 
 /// Screen 06 — package size, contents and recipient.
 class PackageScreen extends ConsumerStatefulWidget {
@@ -139,7 +139,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                       child: Text(
                         '+233',
                         style: SomaText.label.copyWith(
-                          color: SomaColors.textSecondary,
+                          color: context.soma.textSecondary,
                         ),
                       ),
                     ),
@@ -217,10 +217,10 @@ class _VerificationOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -229,7 +229,7 @@ class _VerificationOption extends StatelessWidget {
               Icon(
                 _icons[method],
                 size: 22,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -243,7 +243,7 @@ class _VerificationOption extends StatelessWidget {
                 ),
               ),
               if (selected)
-                const Icon(Icons.check_circle, size: 20, color: SomaColors.primary),
+                Icon(Icons.check_circle, size: 20, color: context.soma.primary),
             ],
           ),
         ),
@@ -281,10 +281,10 @@ class _SizeOption extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
           decoration: BoxDecoration(
-            color: selected ? SomaColors.primaryTint : SomaColors.surface,
+            color: selected ? context.soma.primaryTint : context.soma.surface,
             borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             border: Border.all(
-              color: selected ? SomaColors.primary : SomaColors.border,
+              color: selected ? context.soma.primary : context.soma.border,
               width: 1.5,
             ),
           ),
@@ -295,7 +295,7 @@ class _SizeOption extends StatelessWidget {
               Icon(
                 selected ? Icons.check_circle : _icons[size],
                 size: 26,
-                color: selected ? SomaColors.primary : SomaColors.textSecondary,
+                color: selected ? context.soma.primary : context.soma.textSecondary,
               ),
               const SizedBox(height: 6),
               Text(
@@ -304,7 +304,7 @@ class _SizeOption extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: SomaText.caption.copyWith(
-                  color: SomaColors.ink,
+                  color: context.soma.ink,
                   fontWeight: FontWeight.w700,
                 ),
               ),

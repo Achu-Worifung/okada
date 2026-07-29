@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/colors.dart';
+import '../../core/theme/palette.dart';
 
 /// The rounded-square back chevron used at the top of secondary screens.
 class SomaBackButton extends StatelessWidget {
@@ -21,9 +21,9 @@ class SomaBackButton extends StatelessWidget {
           height: 44,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: SomaColors.border, width: 1.5),
+            border: Border.all(color: context.soma.border, width: 1.5),
           ),
-          child: const Icon(Icons.chevron_left, color: SomaColors.ink, size: 24),
+          child: Icon(Icons.chevron_left, color: context.soma.ink, size: 24),
         ),
       ),
     );

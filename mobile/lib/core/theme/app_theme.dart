@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../shared/widgets/soma_bottom_nav.dart';
 import 'colors.dart';
+import 'palette.dart';
 
 /// The Material themes; widgets read tokens from here or the token files.
 abstract final class SomaTheme {
@@ -16,17 +17,12 @@ abstract final class SomaTheme {
       ),
       scaffoldBackgroundColor: SomaColors.surface,
     );
-    return _shared(base);
+    return _shared(base, SomaPalette.light);
   }
 
   /// The dark counterpart. See [SomaDarkColors] for what carries over from the
-  /// light system and what deliberately doesn't.
-  ///
-  /// Not yet reachable: [SomaColors] members are compile-time constants read
-  /// directly by every screen, so the surfaces would stay light while the
-  /// scaffold went dark. Routing those reads through the theme is what turns
-  /// this on; until then shipping ThemeMode.system would look broken, which is
-  /// worse than staying light.
+  /// light system and what deliberately doesn't. Screens pick this up through
+  /// the [SomaPalette] extension registered below, read as `context.soma`.
   static ThemeData dark() {
     final base = ThemeData(
       useMaterial3: true,
@@ -42,12 +38,14 @@ abstract final class SomaTheme {
       ),
       scaffoldBackgroundColor: SomaDarkColors.bg,
     );
-    return _shared(base);
+    return _shared(base, SomaPalette.dark);
   }
 
-  static ThemeData _shared(ThemeData base) => base.copyWith(
+  static ThemeData _shared(ThemeData base, SomaPalette palette) => base.copyWith(
         textTheme: GoogleFonts.hankenGroteskTextTheme(base.textTheme),
         splashFactory: InkRipple.splashFactory,
-        navigationBarTheme: somaNavigationBarTheme(),
+        navigationBarTheme: somaNavigationBarTheme(palette),
+        // Screens read colour from here via context.soma.
+        extensions: [palette],
       );
 }

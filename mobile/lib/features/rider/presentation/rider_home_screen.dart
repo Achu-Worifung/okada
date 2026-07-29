@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -12,6 +11,7 @@ import '../../verification/presentation/verification_controller.dart';
 import '../domain/rider_offer.dart';
 import 'rider_controller.dart';
 import 'rider_offer_sheet.dart';
+import '../../../core/theme/palette.dart';
 
 /// Rider home (screens 13–16): go online to receive job offers. Incoming offers
 /// surface as a countdown sheet; accepting opens the active-job screen.
@@ -302,8 +302,8 @@ class _AvailabilityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: SomaColors.surface,
+      decoration: BoxDecoration(
+        color: context.soma.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       child: SafeArea(
@@ -348,7 +348,7 @@ class _AvailabilityCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   error!,
-                  style: SomaText.small.copyWith(color: SomaColors.danger),
+                  style: SomaText.small.copyWith(color: context.soma.danger),
                 ),
               ],
               const SizedBox(height: 16),
@@ -363,7 +363,7 @@ class _AvailabilityCard extends StatelessWidget {
                   onPressed: busy ? null : onToggle,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
-                    side: const BorderSide(color: SomaColors.border, width: 1.5),
+                    side: BorderSide(color: context.soma.border, width: 1.5),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
                     ),
@@ -371,7 +371,7 @@ class _AvailabilityCard extends StatelessWidget {
                   child: Text(
                     'Go offline',
                     style: SomaText.label.copyWith(
-                      color: SomaColors.textSecondary,
+                      color: context.soma.textSecondary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -393,7 +393,7 @@ class _StatusDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = online ? SomaColors.primary : SomaColors.textSlate;
+    final color = online ? context.soma.primary : context.soma.textSlate;
     return Container(
       width: 12,
       height: 12,
@@ -423,7 +423,7 @@ class _PillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contentColor = enabled ? SomaColors.ink : SomaColors.textSlate;
+    final contentColor = enabled ? context.soma.ink : context.soma.textSlate;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: Material(

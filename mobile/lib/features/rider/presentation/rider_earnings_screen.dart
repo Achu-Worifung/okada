@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../booking/domain/entities.dart';
@@ -12,6 +11,7 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../data/rider_api.dart';
 import 'rider_controller.dart';
 import 'withdraw_sheet.dart';
+import '../../../core/theme/palette.dart';
 
 /// The rider's lifetime earnings summary and completed-job history.
 class RiderEarningsScreen extends ConsumerWidget {
@@ -35,18 +35,18 @@ class RiderEarningsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: SomaColors.surface,
+        backgroundColor: context.soma.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: SomaColors.ink),
+          icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
         title: Text('Earnings', style: SomaText.h3),
       ),
-      backgroundColor: SomaColors.surface,
+      backgroundColor: context.soma.surface,
       body: SafeArea(
         child: RefreshIndicator(
-          color: SomaColors.primary,
+          color: context.soma.primary,
           onRefresh: () async {
             ref.invalidate(riderEarningsProvider);
             ref.invalidate(riderHistoryProvider);
@@ -116,7 +116,7 @@ class _SummaryCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: SomaColors.primary,
+        color: context.soma.primary,
         borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
       ),
       child: Column(
@@ -146,7 +146,7 @@ class _SummaryCard extends StatelessWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
                 disabledBackgroundColor: Colors.white.withValues(alpha: 0.4),
-                foregroundColor: SomaColors.primary,
+                foregroundColor: context.soma.primary,
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
@@ -154,7 +154,7 @@ class _SummaryCard extends StatelessWidget {
               ),
               child: Text(
                 'Withdraw',
-                style: SomaText.labelBold.copyWith(color: SomaColors.primary),
+                style: SomaText.labelBold.copyWith(color: context.soma.primary),
               ),
             ),
           ),
@@ -172,16 +172,16 @@ class _PayoutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, tint, label) = switch (payout.status) {
-      'success' => (SomaColors.primary, SomaColors.primaryTint, 'Paid'),
-      'failed' => (SomaColors.danger, SomaColors.dangerTint, 'Failed'),
-      _ => (SomaColors.textSlate, SomaColors.bgSoft, 'Pending'),
+      'success' => (context.soma.primary, context.soma.primaryTint, 'Paid'),
+      'failed' => (context.soma.danger, context.soma.dangerTint, 'Failed'),
+      _ => (context.soma.textSlate, context.soma.bgSoft, 'Pending'),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: SomaColors.bgSofter,
+          color: context.soma.bgSofter,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         ),
         child: Row(
@@ -231,10 +231,10 @@ class _SummaryError extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: SomaColors.dangerTint,
+          color: context.soma.dangerTint,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         ),
-        child: Text(message, style: SomaText.small.copyWith(color: SomaColors.danger)),
+        child: Text(message, style: SomaText.small.copyWith(color: context.soma.danger)),
       );
 }
 
@@ -250,7 +250,7 @@ class _HistoryTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: SomaColors.bgSofter,
+          color: context.soma.bgSofter,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         ),
         child: Row(
@@ -259,10 +259,10 @@ class _HistoryTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: SomaColors.primaryTint,
+                color: context.soma.primaryTint,
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: const Icon(Icons.check_rounded, color: SomaColors.primary, size: 20),
+              child: Icon(Icons.check_rounded, color: context.soma.primary, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -299,7 +299,7 @@ class _HistorySkeleton extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 10),
             height: 68,
             decoration: BoxDecoration(
-              color: SomaColors.bgSofter,
+              color: context.soma.bgSofter,
               borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
             ),
           ),
@@ -314,7 +314,7 @@ class _HistoryError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(message, style: SomaText.small.copyWith(color: SomaColors.danger));
+      Text(message, style: SomaText.small.copyWith(color: context.soma.danger));
 }
 
 class _HistoryEmpty extends StatelessWidget {

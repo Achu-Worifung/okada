@@ -7,8 +7,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/location/maps_loader.dart';
 import '../../core/providers/providers.dart';
-import '../../core/theme/colors.dart';
 import '../../features/booking/presentation/booking_controller.dart';
+import '../../core/theme/palette.dart';
 
 /// Real map rendered with the Google Maps SDK (key supplied via `MAP_SDK_API`).
 /// Shows the user's live location (blue dot) and optional pickup/dropoff pins,
@@ -116,7 +116,22 @@ class _SomaMapState extends ConsumerState<SomaMap>
     );
     _toNearby = Map.of(widget.nearbyRiders);
     _toRiderLoc = widget.riderLocation;
-    _buildRiderIcon();
+  }
+
+  SomaPalette? _iconPalette;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The rider marker is painted once into a bitmap rather than read per
+    // frame, so it has to be repainted when the scheme changes. This can't live
+    // in initState: reading an inherited widget there is illegal, and until the
+    // palette moved into the theme this call did exactly that.
+    final palette = context.soma;
+    if (palette != _iconPalette) {
+      _iconPalette = palette;
+      _buildRiderIcon();
+    }
   }
 
   @override
@@ -224,7 +239,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
       Paint()..color = Colors.black.withValues(alpha: 0.18),
     );
     canvas.drawCircle(center, 13, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 10, Paint()..color = SomaColors.primary);
+    canvas.drawCircle(center, 10, Paint()..color = context.soma.primary);
     final image = await recorder
         .endRecording()
         .toImage(size.toInt(), size.toInt());
@@ -373,7 +388,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
           polylineId: const PolylineId('route'),
           points: line,
           width: 4,
-          color: SomaColors.primary,
+          color: context.soma.primary,
         ),
     };
   }
