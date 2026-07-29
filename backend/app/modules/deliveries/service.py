@@ -16,12 +16,12 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
-    ValidationError,
 )
 from app.core.logging import get_logger
 from app.core.storage import FileStorage
 from app.modules.calls.base import CallTeardown, NullCallTeardown
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
+from app.modules.deliveries.proof import DeliveryProofService
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.routing import Drop, cluster_drops, haversine_km
 from app.modules.deliveries.schemas import (
@@ -56,13 +56,6 @@ _TERMINAL_STATUSES = frozenset(
 )
 
 # Proof-of-delivery photos are images only.
-_PROOF_EXTENSIONS: dict[str, str] = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
-
-
 def _email_for(sender: User) -> str:
     """Paystack requires a customer email; accounts are phone-only, so derive one."""
     digits = "".join(ch for ch in sender.phone if ch.isdigit())
@@ -119,8 +112,9 @@ class DeliveryService:
         )
         self._dispatcher = dispatcher or NullDispatcher()
         self._notifier = notifier or NullNotifier()
-        self._sms = sms_sender
-        self._storage = storage
+        self._proof = DeliveryProofService(
+            repository=repository, storage=storage, sms_sender=sms_sender
+        )
         self._call_teardown = call_teardown or NullCallTeardown()
 
     def _drops(self, payload: DeliveryCreate) -> list[Drop]:
@@ -426,7 +420,7 @@ class DeliveryService:
             raise NotFoundError("Stop not found.")
         if stop.status is StopStatus.DELIVERED:
             return delivery  # idempotent
-        self._check_stop_proof(delivery.verification_method, stop, code)
+        self._proof.check_stop_proof(delivery.verification_method, stop, code)
 
         stop.status = StopStatus.DELIVERED
         stop.delivered_at = datetime.now(UTC)
@@ -460,67 +454,10 @@ class DeliveryService:
     ) -> Delivery:
         """The assigned rider uploads the proof-of-delivery photo (before they
         can complete a PHOTO-verified delivery)."""
-        if self._storage is None:
-            raise ConflictError("File storage is not configured.")
-        ext = _PROOF_EXTENSIONS.get((content_type or "").split(";")[0].strip())
-        if ext is None:
-            raise ValidationError("Proof must be a JPG, PNG or WebP photo.")
-        if not data:
-            raise ValidationError("The uploaded photo is empty.")
-
-        delivery = await self._repository.get_with_events(delivery_id)
-        if delivery is None:
-            raise NotFoundError("Delivery not found.")
-        if delivery.rider_id != rider_id:
-            raise ForbiddenError("You are not the rider for this delivery.")
-        if delivery.status not in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):
-            raise ConflictError("The delivery isn't out for delivery yet.")
-
-        key = f"delivery_proofs/{delivery_id}{ext}"
-        delivery.proof_photo_path = await self._storage.save(key=key, data=data)
-        await self._repository.session.flush()
+        await self._proof.set_delivery_photo(
+            delivery_id, rider_id, data=data, content_type=content_type
+        )
         return await self._reload(delivery_id)
-
-    async def load_proof_photo(
-        self, delivery_id: uuid.UUID, sender_id: uuid.UUID
-    ) -> bytes:
-        """Serve the proof photo back to the delivery's sender."""
-        if self._storage is None:
-            raise NotFoundError("No proof photo.")
-        delivery = await self.get_for_sender(delivery_id, sender_id)  # owner check
-        if delivery.proof_photo_path is None:
-            raise NotFoundError("No proof photo for this delivery.")
-        return await self._storage.load(delivery.proof_photo_path)
-
-    async def load_stop_proof_photo(
-        self, delivery_id: uuid.UUID, sender_id: uuid.UUID, stop_id: uuid.UUID
-    ) -> bytes:
-        """Serve a waypoint's proof photo back to the delivery's sender."""
-        if self._storage is None:
-            raise NotFoundError("No proof photo.")
-        delivery = await self.get_for_sender(delivery_id, sender_id)  # owner check
-        stop = next((s for s in delivery.stops if s.id == stop_id), None)
-        if stop is None or stop.proof_photo_path is None:
-            raise NotFoundError("No proof photo for this stop.")
-        return await self._storage.load(stop.proof_photo_path)
-
-    def _check_stop_proof(
-        self, method: VerificationMethod, stop: DeliveryStop, code: str | None
-    ) -> None:
-        """Block a waypoint completion unless its proof is satisfied."""
-        if method is VerificationMethod.OTP:
-            if not code or code != stop.verification_code:
-                raise ValidationError(
-                    "Incorrect code for this stop. Ask the recipient for the "
-                    "code we texted them.",
-                    details={"reason": "otp_mismatch"},
-                )
-        elif method is VerificationMethod.PHOTO:
-            if stop.proof_photo_path is None:
-                raise ConflictError(
-                    "Add a proof-of-delivery photo for this stop first.",
-                    details={"reason": "proof_required"},
-                )
 
     async def set_stop_proof_photo(
         self,
@@ -532,29 +469,24 @@ class DeliveryService:
         content_type: str | None,
     ) -> Delivery:
         """The assigned rider uploads a waypoint's proof-of-delivery photo."""
-        if self._storage is None:
-            raise ConflictError("File storage is not configured.")
-        ext = _PROOF_EXTENSIONS.get((content_type or "").split(";")[0].strip())
-        if ext is None:
-            raise ValidationError("Proof must be a JPG, PNG or WebP photo.")
-        if not data:
-            raise ValidationError("The uploaded photo is empty.")
-
-        delivery = await self._repository.get_with_events(delivery_id)
-        if delivery is None:
-            raise NotFoundError("Delivery not found.")
-        if delivery.rider_id != rider_id:
-            raise ForbiddenError("You are not the rider for this delivery.")
-        if delivery.status not in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):
-            raise ConflictError("The delivery isn't out for delivery yet.")
-        stop = next((s for s in delivery.stops if s.id == stop_id), None)
-        if stop is None:
-            raise NotFoundError("Stop not found.")
-
-        key = f"delivery_proofs/{delivery_id}/stops/{stop_id}{ext}"
-        stop.proof_photo_path = await self._storage.save(key=key, data=data)
-        await self._repository.session.flush()
+        await self._proof.set_stop_photo(
+            delivery_id, rider_id, stop_id, data=data, content_type=content_type
+        )
         return await self._reload(delivery_id)
+
+    async def load_proof_photo(
+        self, delivery_id: uuid.UUID, sender_id: uuid.UUID
+    ) -> bytes:
+        """Serve the proof photo back to the delivery's sender."""
+        delivery = await self.get_for_sender(delivery_id, sender_id)  # owner check
+        return await self._proof.load_delivery_photo(delivery)
+
+    async def load_stop_proof_photo(
+        self, delivery_id: uuid.UUID, sender_id: uuid.UUID, stop_id: uuid.UUID
+    ) -> bytes:
+        """Serve a waypoint's proof photo back to the delivery's sender."""
+        delivery = await self.get_for_sender(delivery_id, sender_id)  # owner check
+        return await self._proof.load_stop_photo(delivery, stop_id)
 
     # ----- internal helpers -------------------------------------------------
 
@@ -602,7 +534,7 @@ class DeliveryService:
             )
         # Enforce the sender's chosen proof of delivery at completion.
         if payload.status is DeliveryStatus.DELIVERED:
-            self._check_proof_of_delivery(delivery, payload)
+            self._proof.check_delivery_proof(delivery, payload)
 
         delivery.status = payload.status
         if payload.status is DeliveryStatus.DELIVERED:
@@ -617,7 +549,7 @@ class DeliveryService:
         )
         # Text the recipient their handover code the moment a rider is assigned.
         if payload.status is DeliveryStatus.ACCEPTED:
-            await self._maybe_send_otp(delivery)
+            await self._proof.send_codes(delivery)
         # The trip is over — deactivate any masked call numbers so they can't be
         # reused past the delivery. Best-effort: never block the transition.
         if payload.status in _TERMINAL_STATUSES:
@@ -627,46 +559,6 @@ class DeliveryService:
                 logger.warning("call_teardown_failed", delivery_id=str(delivery.id))
         await self._notifier.notify_status(delivery)  # best-effort sender push
         return await self._reload(delivery.id)
-
-    def _check_proof_of_delivery(
-        self, delivery: Delivery, payload: DeliveryStatusUpdate
-    ) -> None:
-        """Block completion unless the sender's chosen proof is satisfied."""
-        method = delivery.verification_method
-        if method is VerificationMethod.OTP:
-            if not payload.code or payload.code != delivery.verification_code:
-                raise ValidationError(
-                    "Incorrect delivery code. Ask the recipient for the code "
-                    "we texted them.",
-                    details={"reason": "otp_mismatch"},
-                )
-        elif method is VerificationMethod.PHOTO:
-            if delivery.proof_photo_path is None:
-                raise ConflictError(
-                    "Add a proof-of-delivery photo before completing.",
-                    details={"reason": "proof_required"},
-                )
-
-    async def _maybe_send_otp(self, delivery: Delivery) -> None:
-        """Best-effort SMS of the handover code to every recipient — the final
-        drop and each waypoint. A failure here must never block the rider being
-        assigned the job."""
-        if delivery.verification_method is not VerificationMethod.OTP or self._sms is None:
-            return
-        # (recipient_phone, code) for the final drop plus each waypoint.
-        targets = [(delivery.recipient_phone, delivery.verification_code)]
-        targets += [(s.recipient_phone, s.verification_code) for s in delivery.stops]
-        for phone, code in targets:
-            if not code:
-                continue
-            try:
-                await self._sms.send(
-                    phone,
-                    f"Your Soma delivery code is {code}. "
-                    f"Give it to the rider on drop-off.",
-                )
-            except Exception as exc:  # noqa: BLE001 - best-effort, never fatal
-                logger.warning("delivery_otp_sms_failed", error=str(exc))
 
     async def _append_event(
         self,
