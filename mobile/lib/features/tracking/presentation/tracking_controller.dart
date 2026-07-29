@@ -29,6 +29,7 @@ class TrackingState {
     this.riderPosition,
     required this.connection,
     this.deliveredStopIds = const {},
+    this.activeStopId,
   });
 
   final DeliveryStatus? status;
@@ -39,18 +40,29 @@ class TrackingState {
   /// Merged with each stop's fetched status so progress shows without a refetch.
   final Set<String> deliveredStopIds;
 
+  /// The waypoint the rider is riding to now, as last reported live. Merged the
+  /// same way as [deliveredStopIds] so the active leg advances without a
+  /// refetch. Null until a stop completes, or once every stop is delivered.
+  final String? activeStopId;
+
   @override
   bool operator ==(Object other) =>
       other is TrackingState &&
       other.status == status &&
       other.riderPosition == riderPosition &&
       other.connection == connection &&
+      other.activeStopId == activeStopId &&
       other.deliveredStopIds.length == deliveredStopIds.length &&
       other.deliveredStopIds.containsAll(deliveredStopIds);
 
   @override
-  int get hashCode =>
-      Object.hash(status, riderPosition, connection, deliveredStopIds.length);
+  int get hashCode => Object.hash(
+        status,
+        riderPosition,
+        connection,
+        activeStopId,
+        deliveredStopIds.length,
+      );
 }
 
 /// Live status stream over the tracking WebSocket, hardened for spotty mobile
@@ -70,15 +82,23 @@ final trackingStatusProvider = StreamProvider.autoDispose
   DeliveryStatus? lastStatus;
   LatLng? lastPosition;
   final deliveredStops = <String>{};
+  String? activeStop;
+
+  // Every yield below is the same snapshot at a different connection health,
+  // so build it in one place rather than restating the field list six times.
+  TrackingState snapshot(TrackingConnection connection) => TrackingState(
+        status: lastStatus,
+        riderPosition: lastPosition,
+        connection: connection,
+        deliveredStopIds: {...deliveredStops},
+        activeStopId: activeStop,
+      );
 
   while (true) {
-    yield TrackingState(
-      status: lastStatus,
-      riderPosition: lastPosition,
-      connection: attempt == 0
+    yield snapshot(
+      attempt == 0
           ? TrackingConnection.connecting
           : TrackingConnection.reconnecting,
-      deliveredStopIds: {...deliveredStops},
     );
 
     try {
@@ -95,38 +115,26 @@ final trackingStatusProvider = StreamProvider.autoDispose
           final lng = (map['lng'] as num?)?.toDouble();
           if (lat != null && lng != null) {
             lastPosition = LatLng(lat, lng);
-            yield TrackingState(
-              status: lastStatus,
-              riderPosition: lastPosition,
-              connection: TrackingConnection.live,
-              deliveredStopIds: {...deliveredStops},
-            );
+            yield snapshot(TrackingConnection.live);
           }
           continue;
         }
 
         // A waypoint was delivered (multi-drop) — advance the progress list
-        // without touching the overall lifecycle status.
+        // without touching the overall lifecycle status. The same frame names
+        // the drop that just became the active leg, so the next recipient's row
+        // flips to "on the way" in the same update.
         if (map['type'] == 'stop_delivered') {
           final stopId = map['stop_id'] as String?;
           if (stopId != null) deliveredStops.add(stopId);
-          yield TrackingState(
-            status: lastStatus,
-            riderPosition: lastPosition,
-            connection: TrackingConnection.live,
-            deliveredStopIds: {...deliveredStops},
-          );
+          activeStop = map['active_stop_id'] as String?;
+          yield snapshot(TrackingConnection.live);
           continue;
         }
 
         final status = DeliveryStatus.fromString(map['status'] as String);
         lastStatus = status;
-        yield TrackingState(
-          status: status,
-          riderPosition: lastPosition,
-          connection: TrackingConnection.live,
-          deliveredStopIds: {...deliveredStops},
-        );
+        yield snapshot(TrackingConnection.live);
         // Delivered/cancelled are terminal — no further updates will arrive, so
         // stop here rather than churning through reconnect attempts.
         if (status == DeliveryStatus.delivered ||
@@ -141,12 +149,7 @@ final trackingStatusProvider = StreamProvider.autoDispose
 
     await channel?.sink.close();
     attempt++;
-    yield TrackingState(
-      status: lastStatus,
-      riderPosition: lastPosition,
-      connection: TrackingConnection.offline,
-      deliveredStopIds: {...deliveredStops},
-    );
+    yield snapshot(TrackingConnection.offline);
     await Future<void>.delayed(_reconnectDelay(attempt));
   }
 });

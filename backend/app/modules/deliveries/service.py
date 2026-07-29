@@ -69,6 +69,30 @@ def _email_for(sender: User) -> str:
     return f"{digits or sender.id.hex}@bokada.app"
 
 
+def _advance_active_stop(delivery: Delivery) -> DeliveryStop | None:
+    """Promote the earliest outstanding waypoint to IN_TRANSIT and return it.
+
+    Exactly one stop is the active leg, so any other stop still marked
+    IN_TRANSIT is demoted back to PENDING. Called when the rider picks the
+    packages up and again after each drop completes, which means the rider never
+    has to declare "I'm starting this leg" — the state follows from the trip.
+
+    Returns None once every stop is delivered; the active leg is then the
+    delivery's own final destination, which has no DeliveryStop row.
+    """
+    nxt = next(
+        (s for s in sorted(delivery.stops, key=lambda s: s.sequence)
+         if s.status is not StopStatus.DELIVERED),
+        None,
+    )
+    for stop in delivery.stops:
+        if stop.status is StopStatus.IN_TRANSIT and stop is not nxt:
+            stop.status = StopStatus.PENDING
+    if nxt is not None and nxt.status is StopStatus.PENDING:
+        nxt.status = StopStatus.IN_TRANSIT
+    return nxt
+
+
 class DeliveryService:
     def __init__(
         self,
@@ -406,9 +430,11 @@ class DeliveryService:
 
         stop.status = StopStatus.DELIVERED
         stop.delivered_at = datetime.now(UTC)
+        # This leg is done, so the next outstanding drop becomes the active one.
+        active = _advance_active_stop(delivery)
         await self._repository.session.flush()
 
-        remaining = sum(1 for s in delivery.stops if s.status is StopStatus.PENDING)
+        remaining = sum(1 for s in delivery.stops if s.status is not StopStatus.DELIVERED)
         await self._broadcaster.publish(
             delivery.id,
             {
@@ -417,6 +443,9 @@ class DeliveryService:
                 "stop_id": str(stop.id),
                 "sequence": stop.sequence,
                 "stops_remaining": remaining,
+                # So a sender watching a shared trip sees their own item flip to
+                # "on the way" the moment the previous drop completes.
+                "active_stop_id": str(active.id) if active is not None else None,
             },
         )
         return await self._reload(delivery.id)
@@ -562,8 +591,11 @@ class DeliveryService:
                 details={"from": delivery.status, "to": payload.status},
             )
         # The final destination can't be completed until every earlier stop is.
+        # Tested against DELIVERED rather than PENDING: a stop sitting at
+        # IN_TRANSIT is still outstanding, and a PENDING-only check would let the
+        # rider close the whole trip with the active leg undelivered.
         if payload.status is DeliveryStatus.DELIVERED and any(
-            s.status is StopStatus.PENDING for s in delivery.stops
+            s.status is not StopStatus.DELIVERED for s in delivery.stops
         ):
             raise ConflictError(
                 "Deliver all earlier stops before completing this delivery."
@@ -575,6 +607,10 @@ class DeliveryService:
         delivery.status = payload.status
         if payload.status is DeliveryStatus.DELIVERED:
             delivery.payment_status = PaymentStatus.PAID
+        # Once the packages are aboard, the first outstanding drop is actively
+        # being ridden to, so it stops reading as merely "waiting" to its sender.
+        if payload.status in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):
+            _advance_active_stop(delivery)
 
         await self._append_event(
             delivery, payload.status, lat=payload.lat, lng=payload.lng, note=payload.note

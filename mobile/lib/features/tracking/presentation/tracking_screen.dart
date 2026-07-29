@@ -91,6 +91,7 @@ class TrackingScreen extends ConsumerWidget {
                   status: status,
                   connection: connection,
                   deliveredStopIds: deliveredStopIds,
+                  activeStopId: live?.activeStopId,
                   onAdvance: () => _advance(ref, status),
                   onDone: () => context.go('/home'),
                 ),
@@ -183,12 +184,14 @@ class _StatusSheet extends StatelessWidget {
     required this.deliveredStopIds,
     required this.onAdvance,
     required this.onDone,
+    this.activeStopId,
   });
 
   final Delivery delivery;
   final DeliveryStatus status;
   final TrackingConnection connection;
   final Set<String> deliveredStopIds;
+  final String? activeStopId;
   final VoidCallback onAdvance;
   final VoidCallback onDone;
 
@@ -379,6 +382,7 @@ class _StatusSheet extends StatelessWidget {
                   delivery: delivery,
                   finalDelivered: delivered,
                   deliveredStopIds: deliveredStopIds,
+                  activeStopId: activeStopId,
                 ),
                 const SizedBox(height: 16),
               ],
@@ -641,11 +645,13 @@ class _StopsProgress extends StatelessWidget {
     required this.delivery,
     required this.finalDelivered,
     required this.deliveredStopIds,
+    this.activeStopId,
   });
 
   final Delivery delivery;
   final bool finalDelivered;
   final Set<String> deliveredStopIds;
+  final String? activeStopId;
 
   @override
   Widget build(BuildContext context) {
@@ -668,6 +674,11 @@ class _StopsProgress extends StatelessWidget {
               name: stop.recipientName,
               address: stop.dropoffAddress,
               delivered: stop.isDelivered || deliveredStopIds.contains(stop.id),
+              // A live frame outranks the fetched status: the id it names is
+              // the leg being ridden as of the last update.
+              inTransit: activeStopId == null
+                  ? stop.isInTransit
+                  : activeStopId == stop.id,
               photoRef: photo ? (delivery.id, stop.id) : null,
             ),
           _StopRow(
@@ -675,6 +686,12 @@ class _StopsProgress extends StatelessWidget {
             name: delivery.recipientName,
             address: delivery.dropoffAddress,
             delivered: finalDelivered,
+            // The final drop has no stop row of its own, so it's the active leg
+            // exactly when every waypoint before it is done.
+            inTransit: !finalDelivered &&
+                delivery.stops.every(
+                  (s) => s.isDelivered || deliveredStopIds.contains(s.id),
+                ),
             isFinal: true,
           ),
         ],
@@ -689,6 +706,7 @@ class _StopRow extends StatelessWidget {
     required this.name,
     required this.address,
     required this.delivered,
+    this.inTransit = false,
     this.photoRef,
     this.isFinal = false,
   });
@@ -698,6 +716,10 @@ class _StopRow extends StatelessWidget {
   final String address;
   final bool delivered;
 
+  /// The drop the rider is riding to right now. Only meaningful while not yet
+  /// [delivered]; delivered always wins.
+  final bool inTransit;
+
   /// (deliveryId, stopId) for a waypoint's proof; null for none/OTP or the
   /// final drop (whose proof shows in the big _ProofPhoto below).
   final (String, String)? photoRef;
@@ -705,45 +727,83 @@ class _StopRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 22,
-            height: 22,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: delivered ? SomaColors.primary : SomaColors.border,
-              shape: BoxShape.circle,
+    final active = inTransit && !delivered;
+    // Three states, each carrying its own shape as well as its own colour, so
+    // the row still reads without colour vision: a tick when done, a moving
+    // okada on the leg being ridden, a plain number for the ones still waiting.
+    final (Color fill, Color? ring, Widget mark) = switch ((delivered, active)) {
+      (true, _) => (
+          SomaColors.primary,
+          null,
+          const Icon(Icons.check, size: 13, color: Colors.white),
+        ),
+      (_, true) => (
+          SomaColors.primaryTint,
+          SomaColors.primary,
+          const Icon(Icons.two_wheeler, size: 13, color: SomaColors.primary),
+        ),
+      _ => (SomaColors.border, null, Text('$index', style: SomaText.small)),
+    };
+
+    return Semantics(
+      container: true,
+      label: [
+        isFinal ? '$name, final drop' : 'Drop $index, $name',
+        address,
+        if (delivered) 'delivered' else if (active) 'on the way now' else 'waiting',
+      ].join('. '),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: fill,
+                shape: BoxShape.circle,
+                border: ring == null ? null : Border.all(color: ring, width: 1.5),
+              ),
+              child: mark,
             ),
-            child: delivered
-                ? const Icon(Icons.check, size: 13, color: Colors.white)
-                : Text('$index', style: SomaText.small),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isFinal ? '$name · Final drop' : name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: SomaText.label,
-                ),
-                Text(
-                  address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: SomaText.small,
-                ),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isFinal ? '$name · Final drop' : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SomaText.label,
+                  ),
+                  Text(
+                    address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SomaText.small,
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (delivered && photoRef != null)
-            _ViewStopPhotoButton(deliveryId: photoRef!.$1, stopId: photoRef!.$2),
-        ],
+            if (delivered && photoRef != null)
+              _ViewStopPhotoButton(deliveryId: photoRef!.$1, stopId: photoRef!.$2)
+            // The trailing slot is free until a drop is done, so the active leg
+            // spells its state out in words rather than relying on the dot.
+            else if (active) ...[
+              const SizedBox(width: 8),
+              Text(
+                'On the way',
+                style: SomaText.small.copyWith(
+                  color: SomaColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

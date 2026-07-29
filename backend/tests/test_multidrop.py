@@ -143,8 +143,14 @@ async def test_multidrop_completion_flow(
             headers=auth_headers,
         )
         assert done.status_code == 200, done.text
-        remaining = [s for s in done.json()["stops"] if s["status"] == "pending"]
+        stops = done.json()["stops"]
+        remaining = [s for s in stops if s["status"] != "delivered"]
         assert len(remaining) == len(stop_ids) - (i + 1)
+        # Whatever is still outstanding, exactly one of them is the leg being
+        # ridden now — that's what tells a sender their own item is on its way.
+        assert len([s for s in stops if s["status"] == "in_transit"]) == len(
+            remaining[:1]
+        )
 
     # …then the final destination completes the delivery.
     finished = await client.post(
@@ -154,6 +160,82 @@ async def test_multidrop_completion_flow(
     )
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == "delivered"
+
+
+async def test_pickup_marks_only_the_first_stop_in_transit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Picking the packages up puts the first drop — and only it — on its way."""
+    did, created = await _assign_self_as_rider(
+        client, auth_headers, fake_redis, sessionmaker, _booking(stops=_WAYPOINTS)
+    )
+    assert all(s["status"] == "pending" for s in created["stops"])
+
+    picked = await client.post(
+        f"/api/v1/riders/deliveries/{did}/status",
+        json={"status": "picked_up"},
+        headers=auth_headers,
+    )
+    assert picked.status_code == 200, picked.text
+    stops = sorted(picked.json()["stops"], key=lambda s: s["sequence"])
+    assert [s["status"] for s in stops] == ["in_transit", "pending"]
+
+
+async def test_delivering_a_stop_advances_the_next_one(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The active leg moves along the route without the rider declaring it."""
+    did, created = await _assign_self_as_rider(
+        client, auth_headers, fake_redis, sessionmaker, _booking(stops=_WAYPOINTS)
+    )
+    first, second = (s["id"] for s in sorted(created["stops"], key=lambda s: s["sequence"]))
+    for status in ("picked_up", "in_transit"):
+        await client.post(
+            f"/api/v1/riders/deliveries/{did}/status",
+            json={"status": status},
+            headers=auth_headers,
+        )
+
+    done = await client.post(
+        f"/api/v1/riders/deliveries/{did}/stops/{first}/delivered",
+        headers=auth_headers,
+    )
+    assert done.status_code == 200, done.text
+    by_id = {s["id"]: s["status"] for s in done.json()["stops"]}
+    assert by_id[first] == "delivered"
+    assert by_id[second] == "in_transit"
+
+
+async def test_cannot_finish_while_a_stop_is_still_in_transit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """An IN_TRANSIT stop is outstanding. A PENDING-only guard would have let the
+    rider close the trip with the leg they're riding still undelivered."""
+    did, _ = await _assign_self_as_rider(
+        client, auth_headers, fake_redis, sessionmaker, _booking(stops=_WAYPOINTS)
+    )
+    for status in ("picked_up", "in_transit"):
+        await client.post(
+            f"/api/v1/riders/deliveries/{did}/status",
+            json={"status": status},
+            headers=auth_headers,
+        )
+
+    blocked = await client.post(
+        f"/api/v1/riders/deliveries/{did}/status",
+        json={"status": "delivered"},
+        headers=auth_headers,
+    )
+    assert blocked.status_code == 409
 
 
 async def test_non_rider_cannot_complete_stop(

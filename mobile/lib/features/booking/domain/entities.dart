@@ -166,6 +166,22 @@ class DropDraft {
       };
 }
 
+/// Lifecycle of one drop within a multi-stop trip. Tracked per stop because a
+/// single okada carries several packages: "out for delivery" means something
+/// different for each recipient, and only one of them is actually being ridden
+/// to at any moment.
+enum StopStatus {
+  pending,
+  inTransit,
+  delivered;
+
+  static StopStatus fromString(String value) => switch (value) {
+        'in_transit' => StopStatus.inTransit,
+        'delivered' => StopStatus.delivered,
+        _ => StopStatus.pending,
+      };
+}
+
 /// A single drop-off within a multi-stop delivery (read model).
 class DeliveryStop {
   const DeliveryStop({
@@ -187,12 +203,16 @@ class DeliveryStop {
   final double dropoffLng;
   final String recipientName;
   final String recipientPhone;
-  final String status; // 'pending' | 'delivered'
+  final StopStatus status;
 
   /// Whether this stop's proof photo is uploaded (photo verification).
   final bool proofUploaded;
 
-  bool get isDelivered => status == 'delivered';
+  bool get isDelivered => status == StopStatus.delivered;
+
+  /// This is the drop the rider is riding to right now — the one whose sender
+  /// should see "on the way" rather than "waiting".
+  bool get isInTransit => status == StopStatus.inTransit;
 
   factory DeliveryStop.fromJson(Map<String, dynamic> json) => DeliveryStop(
         id: json['id'] as String,
@@ -202,7 +222,7 @@ class DeliveryStop {
         dropoffLng: (json['dropoff_lng'] as num).toDouble(),
         recipientName: json['recipient_name'] as String,
         recipientPhone: json['recipient_phone'] as String? ?? '',
-        status: json['status'] as String,
+        status: StopStatus.fromString(json['status'] as String),
         proofUploaded: json['proof_uploaded'] as bool? ?? false,
       );
 }

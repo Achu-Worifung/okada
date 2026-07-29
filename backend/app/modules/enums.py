@@ -48,10 +48,27 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
 
 
 class StopStatus(StrEnum):
-    """State of a single drop-off within a multi-stop delivery."""
+    """State of a single drop-off within a multi-stop delivery.
 
-    PENDING = "pending"
-    DELIVERED = "delivered"
+    Tracked per stop so a sender following a shared trip can tell whether their
+    particular item is still waiting on the bike or actually on its way to them
+    — one okada carries several packages, and "out for delivery" means something
+    different for each of them.
+    """
+
+    PENDING = "pending"          # on the bike, not yet the leg being ridden
+    IN_TRANSIT = "in_transit"    # this is the drop the rider is heading to now
+    DELIVERED = "delivered"      # handed over
+
+
+# Exactly one stop is IN_TRANSIT at a time — the active leg. A stop may also go
+# straight from PENDING to DELIVERED, since a rider can complete a drop the
+# moment they arrive without the trip ever advancing that stop to the active leg.
+STOP_TRANSITIONS: dict[StopStatus, set[StopStatus]] = {
+    StopStatus.PENDING: {StopStatus.IN_TRANSIT, StopStatus.DELIVERED},
+    StopStatus.IN_TRANSIT: {StopStatus.DELIVERED},
+    StopStatus.DELIVERED: set(),
+}
 
 
 class PaymentMethod(StrEnum):
