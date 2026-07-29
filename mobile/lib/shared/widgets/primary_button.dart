@@ -31,21 +31,28 @@ class PrimaryButton extends StatelessWidget {
       enabled: enabled,
       label: busy ? '$label, in progress' : label,
       excludeSemantics: true,
-      child: Opacity(
-      opacity: enabled ? 1 : 0.6,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x4700A35C), // rgba(0,163,92,.28)
-              blurRadius: 22,
-              offset: Offset(0, 10),
-            ),
-          ],
+          // DESIGN.md spends the app's only shadow on this button, to mark it
+          // as the thing to tap. An untappable button shouldn't keep making
+          // that promise, so the glow goes with the enabled state.
+          boxShadow: enabled
+              ? const [
+                  BoxShadow(
+                    color: Color(0x4700A35C), // rgba(0,163,92,.28)
+                    blurRadius: 22,
+                    offset: Offset(0, 10),
+                  ),
+                ]
+              : null,
         ),
         child: Material(
-          color: SomaColors.primary,
+          // A flat 0.6 opacity over the whole button took the white label to
+          // roughly 2.6:1 on the faded green — below AA while still looking
+          // like live text. A dedicated disabled fill keeps the label at full
+          // strength and lets contrast be a decision rather than a side effect.
+          color: enabled ? SomaColors.primary : SomaColors.primaryDisabled,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
           child: InkWell(
             borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
@@ -97,7 +104,6 @@ class PrimaryButton extends StatelessWidget {
             ),
           ),
         ),
-      ),
       ),
     );
   }

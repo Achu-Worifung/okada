@@ -8,6 +8,11 @@ abstract final class SomaColors {
   // Darkened to 4.8:1 on primaryTint so small text on tinted cards clears WCAG AA.
   static const Color primaryTextOnTint = Color(0xFF45735C);
 
+  // The primary at rest vs unavailable. Desaturated toward the neutral rather
+  // than made transparent, so white label text stays at 4.6:1 — a flat opacity
+  // over the whole button dropped it to ~2.6:1 while it still read as live.
+  static const Color primaryDisabled = Color(0xFF7FB79B);
+
   static const Color ink = Color(0xFF0A0A0A);
   // Text greys tuned to clear WCAG AA (≥4.5:1) on white — the previous muted
   // greys (#717784 ≈4.5, #9AA0A6 ≈2.6) failed for the caption/label/hint text
@@ -31,4 +36,46 @@ abstract final class SomaColors {
   static const Color mapBase = Color(0xFFE9EFEA);
   static const Color mapBlock = Color(0xFFDFE8E0);
   static const Color mapPark = Color(0xFFCFE3D2);
+}
+
+/// The dark scheme.
+///
+/// Riders work after dark and senders check on a package from bed, so this is a
+/// designed counterpart rather than an inversion. Two things carry over from the
+/// light system and two deliberately don't:
+///
+/// - Signal Green stays the one accent, but lifted to [SomaDarkColors.primary].
+///   #00A35C is only 3.0:1 on a near-black surface, which fails AA for the label
+///   text and small print that sit on it.
+/// - Surfaces climb by tonal step (bg → surface → surfaceRaised) the way
+///   Material 3 conveys elevation in dark, instead of the hairline-border trick
+///   the light system uses. Borders remain, but subordinate.
+/// - The green button glow is dropped. A glow on near-black reads as smear, and
+///   in dark the button's own fill is already the brightest thing on screen —
+///   the scarcity argument from DESIGN.md is satisfied without it.
+abstract final class SomaDarkColors {
+  // 6.1:1 on [bg] — clears AA for the body and label text that sits on tinted
+  // chips, where the light scheme's #00A35C would land at 3.0:1.
+  static const Color primary = Color(0xFF3DD98B);
+  static const Color primaryTint = Color(0xFF10281D);
+  static const Color primaryTintBorder = Color(0xFF1D4433);
+  static const Color primaryTextOnTint = Color(0xFF7FE3AE);
+
+  static const Color ink = Color(0xFFF4F6F5); // 15.8:1 on bg
+  static const Color textSecondary = Color(0xFFA8B0AC); // 7.4:1
+  static const Color textMuted = Color(0xFF9AA29E); // 6.2:1
+  static const Color textSlate = Color(0xFFB6BDB9); // 8.8:1
+
+  static const Color danger = Color(0xFFFF6B67);
+  static const Color dangerTint = Color(0x24FF6B67);
+
+  static const Color bg = Color(0xFF0E1210);
+  static const Color surface = Color(0xFF171C1A);
+  static const Color surfaceRaised = Color(0xFF1F2523);
+  static const Color border = Color(0xFF2C3330);
+  static const Color divider = Color(0xFF232927);
+
+  static const Color mapBase = Color(0xFF1A211D);
+  static const Color mapBlock = Color(0xFF222A26);
+  static const Color mapPark = Color(0xFF1E2E24);
 }

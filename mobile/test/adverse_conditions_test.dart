@@ -90,9 +90,9 @@ void main() {
     testWidgets('the bottom nav rests at its design height at normal scale',
         (tester) async {
       await tester.pumpWidget(_wrap(const SomaBottomNav()));
-      // 64 of content plus the 1px top hairline, which sits outside the
-      // constraint. The point is that it doesn't expand past it.
-      expect(tester.getSize(find.byType(SomaBottomNav)).height, 65);
+      // Material 3's standard 80. The hairline is painted by a DecoratedBox,
+      // which doesn't reserve layout space the way a bordered Container would.
+      expect(tester.getSize(find.byType(SomaBottomNav)).height, 80);
     });
 
     testWidgets('the bottom nav grows instead of overflowing at 2x',
@@ -105,6 +105,36 @@ void main() {
         tester.getSize(find.byType(SomaBottomNav)).height,
         greaterThan(64),
       );
+    });
+  });
+
+  group('navigation announces itself', () {
+    testWidgets('the selected tab carries selected semantics', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(const SomaBottomNav(currentIndex: 1)));
+
+      // The hand-rolled Row of InkWells this replaced announced only the label,
+      // so a screen reader user could not tell which tab they were on.
+      Finder tab(String label) => find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(label),
+          );
+
+      expect(tester.getSemantics(tab('Activity')),
+          isSemantics(isSelected: true));
+      expect(tester.getSemantics(tab('Home')),
+          isSemantics(isSelected: false));
+      handle.dispose();
+    });
+
+    testWidgets('tapping a destination reports its index', (tester) async {
+      int? tapped;
+      await tester.pumpWidget(
+        _wrap(SomaBottomNav(onTap: (i) => tapped = i)),
+      );
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      expect(tapped, 2);
     });
   });
 

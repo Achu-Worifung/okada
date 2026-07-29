@@ -3,7 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
 
-/// The three-tab bottom navigation (Home / Activity / Account) from the design.
+/// The three-tab bottom navigation (Home / Activity / Account).
+///
+/// Material 3's [NavigationBar] rather than a hand-rolled row of taps. The
+/// difference that matters isn't the pill indicator: the platform component
+/// announces "Home, tab 1 of 3" and its selected state to a screen reader,
+/// makes the whole segment tappable instead of just the padded label, and
+/// grows with the system font size on its own. All three were missing before.
 class SomaBottomNav extends StatelessWidget {
   const SomaBottomNav({super.key, this.currentIndex = 0, this.onTap});
 
@@ -11,71 +17,49 @@ class SomaBottomNav extends StatelessWidget {
   final ValueChanged<int>? onTap;
 
   static const _items = [
-    (Icons.home_outlined, 'Home'),
-    (Icons.receipt_long_outlined, 'Activity'),
-    (Icons.person_outline, 'Account'),
+    (Icons.home_outlined, Icons.home, 'Home'),
+    (Icons.receipt_long_outlined, Icons.receipt_long, 'Activity'),
+    (Icons.person_outline, Icons.person, 'Account'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DecoratedBox(
       decoration: const BoxDecoration(
-        color: SomaColors.surface,
         border: Border(top: BorderSide(color: SomaColors.divider)),
       ),
-      child: SafeArea(
-        top: false,
-        // Minimum rather than fixed: the icon-over-label column has to be able
-        // to grow with the system font size instead of overflowing 64.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                _NavItem(
-                  icon: _items[i].$1,
-                  label: _items[i].$2,
-                  selected: i == currentIndex,
-                  onTap: () => onTap?.call(i),
-                ),
-            ],
-          ),
-        ),
+      child: NavigationBar(
+        selectedIndex: currentIndex,
+        onDestinationSelected: onTap,
+        backgroundColor: SomaColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: SomaColors.primaryTint,
+        // The label is always visible: icon-only navigation is a recognition
+        // failure for first-time and mixed-literacy users, who are in scope.
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: [
+          for (final (outlined, filled, label) in _items)
+            NavigationDestination(
+              icon: Icon(outlined, color: SomaColors.textMuted),
+              selectedIcon: Icon(filled, color: SomaColors.primary),
+              label: label,
+            ),
+        ],
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? SomaColors.primary : SomaColors.textMuted;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 4),
-            Text(label, style: SomaText.small.copyWith(color: color, fontWeight: FontWeight.w600)),
-          ],
+/// Shared [NavigationBar] theming so the bar reads as Soma rather than stock
+/// Material, without giving up the component's built-in behaviour.
+NavigationBarThemeData somaNavigationBarTheme() => NavigationBarThemeData(
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => SomaText.small.copyWith(
+          fontWeight: FontWeight.w600,
+          color: states.contains(WidgetState.selected)
+              ? SomaColors.primary
+              : SomaColors.textMuted,
         ),
       ),
     );
-  }
-}
