@@ -104,7 +104,43 @@ async def test_location_heartbeat_then_nearby(
     body = res.json()
     assert len(body) == 1
     assert body[0]["eta_min"] >= 1
-    assert body[0]["distance_km"] < 0.1
+    # Position is coarsened for privacy, so the reported distance is to the
+    # snapped point (within a grid cell of the true ~0 distance), not exactly 0.
+    assert body[0]["distance_km"] < 0.3
+
+
+async def test_nearby_position_is_coarsened_and_stable(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    from app.modules.riders.privacy import snap_position
+
+    await client.post(
+        "/api/v1/riders/location",
+        json={"lat": PICKUP_LAT, "lng": PICKUP_LNG},
+        headers=auth_headers,
+    )
+
+    async def fetch(from_lat: float, from_lng: float) -> dict:
+        res = await client.get(
+            "/api/v1/riders/nearby",
+            params={"lat": from_lat, "lng": from_lng, "radius_km": 5},
+            headers=auth_headers,
+        )
+        return res.json()[0]
+
+    got = await fetch(PICKUP_LAT, PICKUP_LNG)
+    # The exposed position is the snapped grid point, not the exact fix…
+    assert (got["lat"], got["lng"]) != (PICKUP_LAT, PICKUP_LNG)
+    slat, slng = snap_position(PICKUP_LAT, PICKUP_LNG)
+    assert abs(got["lat"] - slat) < 1e-9 and abs(got["lng"] - slng) < 1e-9
+    # …but stays within ~one grid cell of the truth.
+    assert abs(got["lat"] - PICKUP_LAT) < 0.003
+    assert abs(got["lng"] - PICKUP_LNG) < 0.003
+
+    # Query-independent: asking from a different point yields the SAME fuzzed
+    # position (so it can't be triangulated back to the real one).
+    other = await fetch(PICKUP_LAT + 0.03, PICKUP_LNG + 0.03)
+    assert (other["lat"], other["lng"]) == (got["lat"], got["lng"])
 
 
 async def test_nearby_orders_by_distance(
@@ -152,26 +188,10 @@ async def test_nearby_falls_back_when_routing_provider_unavailable(
     body = res.json()
     assert len(body) == 1
     assert body[0]["eta_min"] >= 1
-    assert body[0]["distance_km"] < 0.1
-
-
-async def test_nearby_snaps_position_precision(
-    client: AsyncClient, auth_headers: dict[str, str], fake_redis
-) -> None:
-    """Exact rider coordinates aren't exposed — positions are snapped to ~100m."""
-    settings = get_settings()
-    lat, lng = PICKUP_LAT + 0.0000123, PICKUP_LNG - 0.0000456
-    await _put_rider_online(fake_redis, settings, lat, lng)
-
-    res = await client.get(
-        "/api/v1/riders/nearby",
-        params={"lat": PICKUP_LAT, "lng": PICKUP_LNG, "radius_km": 3},
-        headers=auth_headers,
-    )
-    body = res.json()
-    assert len(body) == 1
-    assert body[0]["lat"] == round(lat, 3)
-    assert body[0]["lng"] == round(lng, 3)
+    # The rider sits on the caller's own point, so the only distance left is the
+    # privacy snap displacing them by up to half a grid cell on each axis
+    # (~0.14 km diagonal at the 200 m grid).
+    assert body[0]["distance_km"] < 0.3
 
 
 # ----- dispatch state machine (direct) --------------------------------------

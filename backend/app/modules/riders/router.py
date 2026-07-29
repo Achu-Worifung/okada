@@ -25,6 +25,7 @@ from app.modules.riders.deps import (
     RiderLocationStoreDep,
 )
 from app.modules.riders.location_store import eta_minutes_from_km
+from app.modules.riders.privacy import haversine_km, snap_position
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
@@ -41,11 +42,6 @@ from app.providers.maps.base import GeoPoint
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
-
-# Snap displayed positions to a ~100m grid — an ambient "riders near you" layer
-# doesn't need (and shouldn't expose) a rider's exact location.
-_POSITION_SNAP_DP = 3
-
 
 def get_rider_service(session: DbSession) -> RiderService:
     return RiderService(RiderRepository(session))
@@ -133,24 +129,30 @@ async def nearby_riders(
     if not riders:
         return []
 
+    # Expose only a coarsened, query-independent position (not the exact GEO
+    # fix), and derive everything else from *that* so nothing extra leaks.
+    # Snapping first also means the routed distance below is measured to the
+    # fuzzed point, so repeated queries can't converge on a rider's true spot.
+    snapped = [snap_position(r.lat, r.lng) for r in riders]
+
     try:
         road_km = await geo.distance_km_many(
             GeoPoint(lat=lat, lng=lng, address=""),
-            [GeoPoint(lat=r.lat, lng=r.lng, address="") for r in riders],
+            [GeoPoint(lat=slat, lng=slng, address="") for slat, slng in snapped],
         )
     except ProviderError:
         logger.warning("nearby_riders_road_distance_unavailable")
-        road_km = [r.distance_km for r in riders]
+        road_km = [haversine_km(lat, lng, slat, slng) for slat, slng in snapped]
 
     return [
         NearbyRiderRead(
             user_id=r.user_id,
-            lat=round(r.lat, _POSITION_SNAP_DP),
-            lng=round(r.lng, _POSITION_SNAP_DP),
+            lat=slat,
+            lng=slng,
             distance_km=round(d, 3),
             eta_min=eta_minutes_from_km(d),
         )
-        for r, d in zip(riders, road_km, strict=True)
+        for r, (slat, slng), d in zip(riders, snapped, road_km, strict=True)
     ]
 
 
