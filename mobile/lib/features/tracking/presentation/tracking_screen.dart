@@ -19,6 +19,8 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
 import 'tracking_controller.dart';
 import 'widgets/connection_pill.dart';
+import 'widgets/pulse_rings.dart';
+import 'widgets/status_timeline.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
 
@@ -310,7 +312,7 @@ class _StatusSheet extends StatelessWidget {
                 child: Row(
                   key: ValueKey(status),
                   children: [
-                    _PulseRings(
+                    PulseRings(
                       active: searching,
                       color: context.soma.primary,
                       size: 52,
@@ -345,7 +347,7 @@ class _StatusSheet extends StatelessWidget {
               ),
               if (!terminal) ...[
                 const SizedBox(height: 18),
-                _StatusTimeline(status: status),
+                StatusTimeline(status: status),
               ],
               const SizedBox(height: 16),
               Container(
@@ -1044,187 +1046,6 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
 /// colour-blind users and in bright daylight alike.
 /// Renders one or two expanding rings behind [child] while [active] — the
 /// "searching" radar for the find-a-rider state. Static under reduced motion.
-class _PulseRings extends StatefulWidget {
-  const _PulseRings({
-    required this.active,
-    required this.color,
-    required this.size,
-    required this.child,
-  });
-
-  final bool active;
-  final Color color;
-  final double size;
-  final Widget child;
-
-  @override
-  State<_PulseRings> createState() => _PulseRingsState();
-}
-
-class _PulseRingsState extends State<_PulseRings>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2000),
-  );
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  Widget _ring(double t) {
-    final scale = 1 + 0.6 * t;
-    return Container(
-      width: widget.size * scale,
-      height: widget.size * scale,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: widget.color.withValues(alpha: (1 - t) * 0.18),
-      ),
-    );
-  }
-
-  /// A ring painted as a zero-footprint overlay: `Positioned.fill` keeps it from
-  /// contributing to the Stack's size, and `OverflowBox` lets it grow past the
-  /// icon's bounds (with the Stack's `Clip.none`) without resizing anything.
-  Widget _ringOverlay(double t) => Positioned.fill(
-        child: Center(
-          child: OverflowBox(
-            maxWidth: double.infinity,
-            maxHeight: double.infinity,
-            child: _ring(t),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-    final on = widget.active && !reduceMotion;
-    if (!on) {
-      _c.stop();
-      return widget.child;
-    }
-    if (!_c.isAnimating) _c.repeat();
-
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, child) {
-        final t = _c.value;
-        // Only `child` is a non-positioned member, so the Stack's footprint stays
-        // fixed at the icon's size; the rings are overlays that spill out without
-        // resizing the card as they pulse.
-        return Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            _ringOverlay(t),
-            _ringOverlay((t + 0.5) % 1),
-            child!,
-          ],
-        );
-      },
-      child: widget.child,
-    );
-  }
-}
-
-class _StatusTimeline extends StatelessWidget {
-  const _StatusTimeline({required this.status});
-
-  final DeliveryStatus status;
-
-  static const _steps = [
-    DeliveryStatus.pending,
-    DeliveryStatus.accepted,
-    DeliveryStatus.pickedUp,
-    DeliveryStatus.inTransit,
-    DeliveryStatus.delivered,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final target = _steps.indexOf(status).clamp(0, _steps.length - 1).toDouble();
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
-
-    return Semantics(
-      label: 'Step ${target.toInt() + 1} of ${_steps.length}',
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: target),
-        duration: Duration(milliseconds: reduceMotion ? 1 : 400),
-        curve: Curves.easeOutCubic,
-        builder: (context, value, _) => Row(
-          children: [
-            for (var i = 0; i < _steps.length; i++) ...[
-              _TimelineDot(over: value - i),
-              if (i != _steps.length - 1)
-                Expanded(
-                  child: _TimelineConnector(fill: (value - i).clamp(0.0, 1.0)),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TimelineDot extends StatelessWidget {
-  const _TimelineDot({required this.over});
-
-  /// Animated distance past this step: >= 0 reached, >= 1 completed.
-  final double over;
-
-  @override
-  Widget build(BuildContext context) {
-    final reached = over >= -0.01;
-    final completed = over >= 1.0;
-    return Container(
-      width: 16,
-      height: 16,
-      decoration: BoxDecoration(
-        color: reached ? context.soma.primary : context.soma.border,
-        shape: BoxShape.circle,
-      ),
-      // A completed step carries a checkmark, not just colour, so progress is
-      // legible without relying on the green fill alone.
-      child: completed
-          ? const Icon(Icons.check, size: 10, color: Colors.white)
-          : null,
-    );
-  }
-}
-
-class _TimelineConnector extends StatelessWidget {
-  const _TimelineConnector({required this.fill});
-
-  final double fill;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 3,
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      decoration: BoxDecoration(
-        color: context.soma.border,
-        borderRadius: BorderRadius.circular(2),
-      ),
-      child: FractionallySizedBox(
-        alignment: Alignment.centerLeft,
-        widthFactor: fill,
-        child: Container(
-          decoration: BoxDecoration(
-            color: context.soma.primary,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Loading extends StatelessWidget {
   const _Loading();
 
