@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/colors.dart';
@@ -20,31 +21,44 @@ class RiderOfferSheet extends StatefulWidget {
 
 class _RiderOfferSheetState extends State<RiderOfferSheet>
     with SingleTickerProviderStateMixin {
-  /// Drives the countdown continuously (per-frame) instead of in one-second
-  /// jumps, so the shrinking bar animates smoothly. Remaining time is read as
-  /// `1 - value`; the integer seconds label is derived from the same source.
-  late final AnimationController _controller;
+  /// Wall-clock instant the accept window closes. The countdown is derived from
+  /// this rather than from counted frames, so it stays truthful across a
+  /// background pause — a vsync-driven animation freezes while the app is hidden
+  /// and then lies about the time left. The server hands us the *remaining*
+  /// window on the replay path, so `expiresInS` is already the time we have.
+  late final DateTime _deadline;
+
+  /// Repaint clock: fires each frame so the bar glides rather than stepping once
+  /// a second. It carries no time of its own — [_deadline] is the source truth.
+  late final Ticker _ticker;
+
+  /// Fraction of the window still remaining (1 → 0), recomputed every frame.
+  final ValueNotifier<double> _remaining = ValueNotifier<double>(1);
 
   int get _total => widget.offer.expiresInS;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: Duration(seconds: _total),
-    )..addStatusListener((status) {
-        // Window elapsed → auto-dismiss with null so dispatch moves on.
-        if (status == AnimationStatus.completed && mounted) {
-          Navigator.of(context).maybePop();
-        }
-      });
-    _controller.forward();
+    _deadline = clock.now().add(Duration(seconds: _total));
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  void _onTick(Duration _) {
+    final leftMs = _deadline.difference(clock.now()).inMilliseconds;
+    if (leftMs <= 0) {
+      _ticker.stop();
+      // Window elapsed → auto-dismiss with null so dispatch moves on.
+      if (mounted) Navigator.of(context).maybePop();
+      return;
+    }
+    _remaining.value = (leftMs / (_total * 1000)).clamp(0.0, 1.0);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ticker.dispose();
+    _remaining.dispose();
     super.dispose();
   }
 
@@ -65,10 +79,9 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  final remaining = (1 - _controller.value).clamp(0.0, 1.0);
+              ValueListenableBuilder<double>(
+                valueListenable: _remaining,
+                builder: (context, remaining, _) {
                   final secondsLeft = (remaining * _total).ceil().clamp(0, _total);
                   return Column(
                     mainAxisSize: MainAxisSize.min,
