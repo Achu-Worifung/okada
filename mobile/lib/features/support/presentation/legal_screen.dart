@@ -27,7 +27,7 @@ class LegalScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       doc.title,
-                      style: SomaText.h3,
+                      style: context.text.h3,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -39,14 +39,14 @@ class LegalScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 30),
                 children: [
-                  Text(doc.updated, style: SomaText.caption),
+                  Text(doc.updated, style: context.text.caption),
                   const SizedBox(height: 14),
-                  Text(doc.intro, style: SomaText.body),
+                  Text(doc.intro, style: context.text.body),
                   for (final section in doc.sections) ...[
                     const SizedBox(height: 24),
-                    Text(section.heading, style: SomaText.labelBold),
+                    Text(section.heading, style: context.text.labelBold),
                     const SizedBox(height: 8),
-                    Text(section.body, style: SomaText.body),
+                    Text(section.body, style: context.text.body),
                   ],
                 ],
               ),

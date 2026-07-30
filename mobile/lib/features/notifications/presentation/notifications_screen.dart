@@ -68,7 +68,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Notifications', style: SomaText.h3),
+                  Text('Notifications', style: context.text.h3),
                 ],
               ),
             ),
@@ -85,13 +85,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text("Couldn't load notifications.", style: SomaText.body),
+            Text("Couldn't load notifications.", style: context.text.body),
             const SizedBox(height: 10),
             TextButton(
               onPressed: _load,
               child: Text(
                 'Try again',
-                style: SomaText.labelBold.copyWith(color: context.soma.primary),
+                style: context.text.labelBold.copyWith(color: context.soma.primary),
               ),
             ),
           ],
@@ -113,11 +113,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               color: context.soma.textMuted,
             ),
             const SizedBox(height: 12),
-            Text('Nothing yet', style: SomaText.h3),
+            Text('Nothing yet', style: context.text.h3),
             const SizedBox(height: 6),
             Text(
               "Delivery updates and offers will land here.",
-              style: SomaText.caption,
+              style: context.text.caption,
             ),
           ],
         ),
@@ -194,12 +194,12 @@ class _NotificationTile extends StatelessWidget {
                           notification.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: unread ? SomaText.labelBold : SomaText.label,
+                          style: unread ? context.text.labelBold : context.text.label,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(_timeAgo(notification.createdAt),
-                          style: SomaText.small),
+                          style: context.text.small),
                       if (unread) ...[
                         const SizedBox(width: 6),
                         Container(
@@ -218,7 +218,7 @@ class _NotificationTile extends StatelessWidget {
                     notification.body,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.caption,
+                    style: context.text.caption,
                   ),
                 ],
               ),

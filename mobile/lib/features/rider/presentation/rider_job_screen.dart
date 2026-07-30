@@ -271,14 +271,14 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.soma.surface,
-        title: Text('Delivery code', style: SomaText.h3),
+        title: Text('Delivery code', style: context.text.h3),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Ask $recipientName for the 4-digit code we texted them.',
-              style: SomaText.caption,
+              style: context.text.caption,
             ),
             const SizedBox(height: 14),
             TextField(
@@ -286,7 +286,7 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
               autofocus: true,
               keyboardType: TextInputType.number,
               maxLength: 4,
-              style: SomaText.h3,
+              style: context.text.h3,
               textAlign: TextAlign.center,
               decoration: const InputDecoration(
                 counterText: '',
@@ -299,12 +299,12 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text('Cancel',
-                style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
+                style: context.text.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
             child: Text('Confirm',
-                style: SomaText.labelBold.copyWith(color: context.soma.primary)),
+                style: context.text.labelBold.copyWith(color: context.soma.primary)),
           ),
         ],
       ),
@@ -395,9 +395,9 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
               // On the way to the pickup the rider is the origin (blue dot), and
               // the pickup itself takes the green pin it has everywhere else.
               showOriginMarker: !headingToPickup,
-              destinationHue: headingToPickup
-                  ? BitmapDescriptor.hueGreen
-                  : BitmapDescriptor.hueRed,
+              destinationMark: headingToPickup
+                  ? SomaMapMark.origin
+                  : SomaMapMark.destination,
               // Live navigation overrides the pickup→dropoff line with the
               // route recomputed from where the rider actually is. Their own
               // position is already the map's blue dot (myLocationEnabled), so
@@ -435,7 +435,9 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                             ),
                             child: Icon(
                               delivered ? Icons.check_rounded : Icons.two_wheeler,
-                              color: delivered ? Colors.white : context.soma.primary,
+                              color: delivered
+                                  ? context.soma.onPrimary
+                                  : context.soma.primary,
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -443,13 +445,13 @@ class _RiderJobScreenState extends ConsumerState<RiderJobScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(copy.title, style: SomaText.h3),
+                                Text(copy.title, style: context.text.h3),
                                 const SizedBox(height: 2),
                                 Text(
                                   copy.subtitle,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: SomaText.caption,
+                                  style: context.text.caption,
                                 ),
                               ],
                             ),
@@ -543,13 +545,13 @@ class _JobFacts extends StatelessWidget {
                   recipientName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SomaText.label,
+                  style: context.text.label,
                 ),
               ),
               Text(
                 // Cash was retired — every booking is prepaid via Paystack.
                 'Paid',
-                style: SomaText.small,
+                style: context.text.small,
               ),
               const SizedBox(width: 12),
               // Masked calling: reach the recipient or the sender without ever
@@ -578,9 +580,9 @@ class _JobFacts extends StatelessWidget {
           Divider(height: 20, color: context.soma.border),
           Row(
             children: [
-              Text('You earn', style: SomaText.label),
+              Text('You earn', style: context.text.label),
               const Spacer(),
-              Text(money(earning), style: SomaText.titleM),
+              Text(money(earning), style: context.text.titleM),
             ],
           ),
         ],
@@ -622,10 +624,10 @@ class _ArrivalPending extends StatelessWidget {
               '$_distance to $target',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: SomaText.label,
+              style: context.text.label,
             ),
           ),
-          Text('Keep riding', style: SomaText.small),
+          Text('Keep riding', style: context.text.small),
         ],
       ),
     );
@@ -663,7 +665,7 @@ class _VerificationHint extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: SomaText.caption)),
+          Expanded(child: Text(text, style: context.text.caption)),
         ],
       ),
     );

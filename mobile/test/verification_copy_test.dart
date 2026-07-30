@@ -1,7 +1,6 @@
 // The sender picks how the handover is confirmed several screens before it
 // happens. These pin the wording and the reminder, because the whole point of
 // the choice is that the recipient knows what to expect at the door.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soma/features/booking/domain/entities.dart';
 

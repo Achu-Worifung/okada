@@ -36,7 +36,7 @@ class StopsScreen extends ConsumerWidget {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Drop-offs', style: SomaText.h3),
+                  Text('Drop-offs', style: context.text.h3),
                 ],
               ),
             ),
@@ -46,7 +46,7 @@ class StopsScreen extends ConsumerWidget {
                 children: [
                   Text(
                     'Send to more than one place? Add each recipient below.',
-                    style: SomaText.body,
+                    style: context.text.body,
                   ),
                   const SizedBox(height: 16),
                   // The primary drop from the previous step is stop 1.
@@ -125,8 +125,10 @@ class _DropRow extends StatelessWidget {
               ),
               child: Text(
                 '$index',
-                style: SomaText.small.copyWith(
-                  color: context.soma.primary,
+                style: context.text.small.copyWith(
+                  // Text on Signal Tint takes Tint Ink, not the primary — a
+                  // darker shade of the fill's own hue (the Darker-Hue Rule).
+                  color: context.soma.primaryTextOnTint,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -136,13 +138,13 @@ class _DropRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: SomaText.label),
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.label),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.caption,
+                    style: context.text.caption,
                   ),
                 ],
               ),
@@ -183,7 +185,7 @@ class _AddDropButton extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               'Add another drop-off',
-              style: SomaText.label.copyWith(color: context.soma.primary),
+              style: context.text.label.copyWith(color: context.soma.primary),
             ),
           ],
         ),
@@ -224,7 +226,7 @@ class _SplitNotice extends StatelessWidget {
                       'out as $riders separate riders.'
                   : 'All drop-offs are along one route — a single rider will '
                       'deliver them in turn.',
-              style: SomaText.caption,
+              style: context.text.caption,
             ),
           ),
         ],

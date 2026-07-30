@@ -68,13 +68,13 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
             ListTile(
               leading: Icon(Icons.camera_alt_outlined,
                   color: context.soma.primary),
-              title: Text('Take a photo', style: SomaText.label),
+              title: Text('Take a photo', style: context.text.label),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
               leading: Icon(Icons.photo_library_outlined,
                   color: context.soma.primary),
-              title: Text('Choose from gallery', style: SomaText.label),
+              title: Text('Choose from gallery', style: context.text.label),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
             const SizedBox(height: 8),
@@ -100,7 +100,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Get verified', style: SomaText.h3),
+                  Text('Get verified', style: context.text.h3),
                 ],
               ),
             ),
@@ -117,7 +117,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                   children: [
                     _StatusBanner(status: v.status),
                     const SizedBox(height: 20),
-                    Text('Your documents', style: SomaText.labelBold),
+                    Text('Your documents', style: context.text.labelBold),
                     const SizedBox(height: 4),
                     for (final type in v.required)
                       _DocumentRow(
@@ -130,7 +130,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                     Text(
                       'We use these to confirm your identity and that you can '
                       'legally ride. Reviews usually take under a day.',
-                      style: SomaText.caption,
+                      style: context.text.caption,
                     ),
                   ],
                 ),
@@ -197,9 +197,9 @@ class _StatusBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: SomaText.labelBold.copyWith(color: context.soma.ink)),
+                    style: context.text.labelBold.copyWith(color: context.soma.ink)),
                 const SizedBox(height: 3),
-                Text(body, style: SomaText.caption),
+                Text(body, style: context.text.caption),
               ],
             ),
           ),
@@ -246,7 +246,7 @@ class _DocumentRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(type.label, style: SomaText.label),
+                  Text(type.label, style: context.text.label),
                   const SizedBox(height: 2),
                   Text(
                     status == DocStatus.rejected && document?.note != null
@@ -254,7 +254,7 @@ class _DocumentRow extends StatelessWidget {
                         : type.hint,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.small.copyWith(
+                    style: context.text.small.copyWith(
                       color: status == DocStatus.rejected
                           ? context.soma.danger
                           : context.soma.textSecondary,
@@ -302,7 +302,7 @@ class _Trailing extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: SomaText.small.copyWith(color: color, fontWeight: FontWeight.w700),
+          style: context.text.small.copyWith(color: color, fontWeight: FontWeight.w700),
         ),
       ],
     );
@@ -320,12 +320,12 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text("Couldn't load verification.", style: SomaText.body),
+          Text("Couldn't load verification.", style: context.text.body),
           const SizedBox(height: 10),
           TextButton(
             onPressed: onRetry,
             child: Text('Try again',
-                style: SomaText.labelBold.copyWith(color: context.soma.primary)),
+                style: context.text.labelBold.copyWith(color: context.soma.primary)),
           ),
         ],
       ),

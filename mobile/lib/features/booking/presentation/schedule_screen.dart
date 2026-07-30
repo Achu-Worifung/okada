@@ -77,11 +77,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         children: [
                           const SomaBackButton(),
                           const SizedBox(width: 14),
-                          Text('Pickup time', style: SomaText.h3),
+                          Text('Pickup time', style: context.text.h3),
                         ],
                       ),
                       const SizedBox(height: 26),
-                      Text('When should the rider come?', style: SomaText.h2),
+                      Text('When should the rider come?', style: context.text.h2),
                       const SizedBox(height: 24),
                       _ScheduleOption(
                         icon: Icons.flash_on,
@@ -157,7 +157,9 @@ class _ScheduleOption extends StatelessWidget {
               ),
               child: Icon(
                 icon,
-                color: selected ? Colors.white : context.soma.textSecondary,
+                color: selected
+                    ? context.soma.onPrimary
+                    : context.soma.textSecondary,
               ),
             ),
             const SizedBox(width: 14),
@@ -165,9 +167,9 @@ class _ScheduleOption extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: SomaText.titleM),
+                  Text(title, style: context.text.titleM),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: SomaText.caption),
+                  Text(subtitle, style: context.text.caption),
                 ],
               ),
             ),

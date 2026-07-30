@@ -43,11 +43,11 @@ class AppTextField extends StatelessWidget {
       maxLines: maxLines,
       onChanged: onChanged,
       onTap: onTap,
-      style: SomaText.label,
+      style: context.text.label,
       textAlignVertical: singleLine ? TextAlignVertical.center : null,
       decoration: InputDecoration(
         hintText: hintText,
-        hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
+        hintStyle: context.text.label.copyWith(color: context.soma.textMuted),
         prefixIcon: prefix,
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
         contentPadding: EdgeInsets.symmetric(

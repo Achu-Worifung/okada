@@ -77,8 +77,11 @@ Voice: direct, plain, human. Short verbs. No jargon, no hype.
 ## Accessibility & Inclusion
 
 - Target **WCAG 2.1 AA**: body text ≥ 4.5:1 contrast, large text ≥ 3:1. The
-  current green primary (`#00A35C`) on white passes for large/bold; verify any
-  green-on-tint and muted-gray text against real backgrounds.
+  green primary (`#008048`) and the danger red (`#D03430`) now clear 4.5:1 in
+  both directions — as fills carrying a label, and as small text themselves.
+  Verify every colour against **every surface it lands on**, not just white: the
+  soft off-white fills cost ~0.4 of ratio, which is where the greys drifted
+  under AA before. Both schemes are covered by tests in `test/theme_test.dart`.
 - Design for **outdoor daylight legibility** — high contrast, no low-contrast
   gray-on-tinted-white body text.
 - Honor **reduced motion**: the brand leans on motion for energy, so every

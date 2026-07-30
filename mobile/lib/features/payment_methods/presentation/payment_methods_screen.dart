@@ -26,22 +26,22 @@ class PaymentMethodsScreen extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.soma.surface,
-        title: Text('Remove this account?', style: SomaText.h3),
+        title: Text('Remove this account?', style: context.text.h3),
         content: Text(
           '${method.provider.label} — ${method.phone}. You can add it back '
           'any time.',
-          style: SomaText.body,
+          style: context.text.body,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text('Cancel',
-                style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
+                style: context.text.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text('Remove',
-                style: SomaText.labelBold.copyWith(color: context.soma.danger)),
+                style: context.text.labelBold.copyWith(color: context.soma.danger)),
           ),
         ],
       ),
@@ -78,7 +78,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
           icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
-        title: Text('Payment methods', style: SomaText.h3),
+        title: Text('Payment methods', style: context.text.h3),
       ),
       backgroundColor: context.soma.surface,
       body: SafeArea(
@@ -92,7 +92,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
                   error: (e, _) => Center(
                     child: Text(
                       asApiException(e).message,
-                      style: SomaText.small.copyWith(color: context.soma.danger),
+                      style: context.text.small.copyWith(color: context.soma.danger),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -170,7 +170,7 @@ class _MethodTile extends StatelessWidget {
                           method.provider.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: SomaText.label,
+                          style: context.text.label,
                         ),
                       ),
                       if (method.isDefault) ...[
@@ -184,7 +184,7 @@ class _MethodTile extends StatelessWidget {
                           ),
                           child: Text(
                             'Default',
-                            style: SomaText.caption
+                            style: context.text.caption
                                 .copyWith(color: context.soma.primaryTextOnTint),
                           ),
                         ),
@@ -195,7 +195,7 @@ class _MethodTile extends StatelessWidget {
                   Text('${method.phone} · ${method.accountName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SomaText.caption),
+                      style: context.text.caption),
                 ],
               ),
             ),
@@ -210,12 +210,12 @@ class _MethodTile extends StatelessWidget {
                 if (onMakeDefault != null)
                   PopupMenuItem(
                     value: 'default',
-                    child: Text('Make default', style: SomaText.label),
+                    child: Text('Make default', style: context.text.label),
                   ),
                 PopupMenuItem(
                   value: 'delete',
                   child: Text('Remove',
-                      style: SomaText.label.copyWith(color: context.soma.danger)),
+                      style: context.text.label.copyWith(color: context.soma.danger)),
                 ),
               ],
             ),
@@ -238,12 +238,12 @@ class _EmptyState extends StatelessWidget {
           Icon(Icons.account_balance_wallet_outlined,
               size: 44, color: context.soma.textMuted),
           const SizedBox(height: 12),
-          Text('No payment methods yet', style: SomaText.titleM),
+          Text('No payment methods yet', style: context.text.titleM),
           const SizedBox(height: 6),
           Text(
             'Add a Mobile Money account to pay for deliveries\n'
             'and receive rider earnings.',
-            style: SomaText.caption,
+            style: context.text.caption,
             textAlign: TextAlign.center,
           ),
         ],

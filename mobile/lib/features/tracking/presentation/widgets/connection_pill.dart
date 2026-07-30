@@ -62,7 +62,7 @@ class ConnectionPill extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               label,
-              style: SomaText.small.copyWith(
+              style: context.text.small.copyWith(
                 color: fg,
                 fontWeight: FontWeight.w700,
               ),

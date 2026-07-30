@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_config.dart';
@@ -8,7 +9,9 @@ import 'core/location/maps_loader.dart';
 import 'core/notifications/local_notifications.dart';
 import 'core/providers/providers.dart';
 import 'core/router/app_router.dart';
+import 'core/storage/theme_storage.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
 import 'features/auth/presentation/auth_controller.dart';
 import 'features/notifications/presentation/notifications_controller.dart';
 
@@ -30,7 +33,15 @@ Future<void> main() async {
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
     await LocalNotifications.instance.init();
   } catch (_) {}
-  runApp(const ProviderScope(child: SomaApp()));
+  // Read the saved appearance before the first frame, so a user who picked dark
+  // never gets a white flash on the way to it.
+  final themeMode = await ThemeStorage().read();
+  runApp(
+    ProviderScope(
+      overrides: [initialThemeModeProvider.overrideWithValue(themeMode)],
+      child: const SomaApp(),
+    ),
+  );
 }
 
 class SomaApp extends ConsumerWidget {
@@ -67,8 +78,27 @@ class SomaApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: SomaTheme.light(),
       darkTheme: SomaTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
+      builder: (context, child) {
+        // The app draws its own background behind the system bars, so the bar
+        // icons have to be told which scheme they are sitting on. Left alone
+        // they stay dark-on-dark — the same failure as the body text.
+        final theme = Theme.of(context);
+        final isDark = theme.brightness == Brightness.dark;
+        final iconBrightness = isDark ? Brightness.light : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: iconBrightness,
+            // iOS reads this one, and inverts its meaning.
+            statusBarBrightness: theme.brightness,
+            systemNavigationBarColor: theme.scaffoldBackgroundColor,
+            systemNavigationBarIconBrightness: iconBrightness,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

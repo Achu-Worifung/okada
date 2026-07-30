@@ -45,7 +45,7 @@ class ActivityScreen extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(26, 16, 26, 10),
-              child: Text('Activity', style: SomaText.h1),
+              child: Text('Activity', style: context.text.h1),
             ),
             Expanded(
               child: deliveries.when(
@@ -162,7 +162,7 @@ class _DeliveryCard extends StatelessWidget {
                 children: [
                   _StatusPill(display: s),
                   const Spacer(),
-                  Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+                  Text(money(delivery.fare.totalFare), style: context.text.titleM),
                 ],
               ),
               const SizedBox(height: 14),
@@ -192,7 +192,7 @@ class _DeliveryCard extends StatelessWidget {
                           : 'To ${delivery.recipientName} · ${_formatWhen(delivery.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SomaText.caption,
+                      style: context.text.caption,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -235,7 +235,7 @@ class _StatusPill extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             display.label,
-            style: SomaText.small.copyWith(
+            style: context.text.small.copyWith(
               color: display.fg,
               fontWeight: FontWeight.w700,
             ),
@@ -286,8 +286,8 @@ class _RouteLine extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: strong
-                ? SomaText.label
-                : SomaText.caption.copyWith(color: context.soma.textSecondary),
+                ? context.text.label
+                : context.text.caption.copyWith(color: context.soma.textSecondary),
           ),
         ),
       ],
@@ -303,7 +303,7 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(left: 4, top: 8, bottom: 8),
-        child: Text(text, style: SomaText.caption),
+        child: Text(text, style: context.text.caption),
       );
 }
 
@@ -336,7 +336,7 @@ class _EmptyState extends StatelessWidget {
               const SizedBox(height: 18),
               Text(
                 'No deliveries yet',
-                style: SomaText.h2,
+                style: context.text.h2,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
@@ -344,7 +344,7 @@ class _EmptyState extends StatelessWidget {
                 'Your deliveries will show up here. Send your first package and '
                 'track it door to door.',
                 textAlign: TextAlign.center,
-                style: SomaText.body,
+                style: context.text.body,
               ),
               const SizedBox(height: 22),
               SizedBox(
@@ -391,11 +391,11 @@ class _ErrorState extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 "Couldn't load your deliveries",
-                style: SomaText.h3,
+                style: context.text.h3,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              Text(message, style: SomaText.body, textAlign: TextAlign.center),
+              Text(message, style: context.text.body, textAlign: TextAlign.center),
               const SizedBox(height: 20),
               SizedBox(
                 width: 180,

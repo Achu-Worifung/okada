@@ -14,7 +14,6 @@ dependencies:
   dio: ^5.5.0                 # HTTP client
   web_socket_channel: ^3.0.0  # live tracking stream
   flutter_secure_storage: ^9.2.2  # JWT at rest
-  google_fonts: ^6.2.1        # Hanken Grotesk (design font)
   intl: ^0.19.0
   clock: ^1.1.1               # injectable wall clock (keeps countdowns testable)
   google_maps_flutter: ^2.9.0 # Google Maps SDK (key via MAP_SDK_API)
@@ -37,3 +36,21 @@ flutter:
   uses-material-design: true
   assets:
     - lib/assets/
+  # Hanken Grotesk ships with the app rather than being fetched at runtime.
+  # google_fonts pulled ~5 files from fonts.gstatic.com on first launch: on the
+  # intermittent, expensive data this app targets that is a real cost, and a
+  # failed fetch silently dropped the entire type system to Roboto. ~286 KB
+  # bundled buys a type ramp that always renders. Licence: assets/fonts/OFL.txt.
+  fonts:
+    - family: HankenGrotesk
+      fonts:
+        - asset: assets/fonts/HankenGrotesk-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/HankenGrotesk-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/HankenGrotesk-ExtraBold.ttf
+          weight: 800

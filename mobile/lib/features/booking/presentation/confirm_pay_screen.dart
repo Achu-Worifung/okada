@@ -115,7 +115,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
           onPressed: () => context.push('/account/payment-methods/add'),
           child: Text(
             'Add Mobile Money account',
-            style: SomaText.labelBold.copyWith(color: context.soma.primary),
+            style: context.text.labelBold.copyWith(color: context.soma.primary),
           ),
         ),
       ],
@@ -136,7 +136,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Confirm and pay', style: SomaText.h3),
+                  Text('Confirm and pay', style: context.text.h3),
                 ],
               ),
             ),
@@ -149,7 +149,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                     dropoff: draft.dropoff?.address ?? '',
                   ),
                   const SizedBox(height: 22),
-                  Text('Fare', style: SomaText.labelBold),
+                  Text('Fare', style: context.text.labelBold),
                   const SizedBox(height: 12),
                   FutureBuilder<Fare>(
                     future: _quote,
@@ -167,7 +167,7 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                       if (snapshot.hasError) {
                         return Text(
                           asApiException(snapshot.error!).message,
-                          style: SomaText.body,
+                          style: context.text.body,
                         );
                       }
                       return _FareBreakdown(fare: snapshot.data!);
@@ -179,11 +179,11 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                       'Shown for the first drop-off. With '
                       '${draft.additionalDrops.length} more stop(s), the final '
                       'total is confirmed when you book.',
-                      style: SomaText.caption,
+                      style: context.text.caption,
                     ),
                   ],
                   const SizedBox(height: 22),
-                  Text('Payment', style: SomaText.labelBold),
+                  Text('Payment', style: context.text.labelBold),
                   const SizedBox(height: 12),
                   // Cash was retired — everything settles through Paystack:
                   // either a saved MoMo account debited directly, or the
@@ -245,7 +245,7 @@ class _PayError extends StatelessWidget {
                   ? "We couldn't take the payment. Check your connection and "
                       'try again.'
                   : message,
-              style: SomaText.caption.copyWith(color: danger),
+              style: context.text.caption.copyWith(color: danger),
             ),
           ),
         ],
@@ -282,8 +282,8 @@ class _RouteSummary extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: SomaText.caption),
-              Text(value, style: SomaText.label),
+              Text(label, style: context.text.caption),
+              Text(value, style: context.text.label),
             ],
           ),
         ),
@@ -327,12 +327,12 @@ class _FareBreakdown extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: bold
-                  ? SomaText.titleM
-                  : SomaText.label.copyWith(color: context.soma.textSecondary),
+                  ? context.text.titleM
+                  : context.text.label.copyWith(color: context.soma.textSecondary),
             ),
           ),
           const SizedBox(width: 12),
-          Text(value, style: bold ? SomaText.titleM : SomaText.label),
+          Text(value, style: bold ? context.text.titleM : context.text.label),
         ],
       ),
     );
@@ -394,7 +394,7 @@ class _MomoOption extends StatelessWidget {
                   '${method.provider.label} · ${method.phone}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SomaText.label,
+                  style: context.text.label,
                 ),
               ),
               Icon(
@@ -450,7 +450,7 @@ class _PaymentOption extends StatelessWidget {
                 size: 22,
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(method.label, style: SomaText.label)),
+              Expanded(child: Text(method.label, style: context.text.label)),
               Icon(
                 selected
                     ? Icons.radio_button_checked

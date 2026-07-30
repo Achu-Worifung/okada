@@ -77,9 +77,9 @@ class _ErrorScaffold extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text("Couldn't load your job", style: SomaText.h3),
+                Text("Couldn't load your job", style: context.text.h3),
                 const SizedBox(height: 8),
-                Text(message, style: SomaText.body, textAlign: TextAlign.center),
+                Text(message, style: context.text.body, textAlign: TextAlign.center),
               ],
             ),
           ),

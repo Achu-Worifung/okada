@@ -203,7 +203,7 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Set route', style: SomaText.h3),
+                  Text('Set route', style: context.text.h3),
                 ],
               ),
               const SizedBox(height: 18),
@@ -381,12 +381,12 @@ class _InputRow extends StatelessWidget {
               focusNode: focusNode,
               onChanged: onChanged,
               textAlignVertical: TextAlignVertical.center,
-              style: SomaText.label,
+              style: context.text.label,
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
+                hintStyle: context.text.label.copyWith(color: context.soma.textMuted),
               ),
             ),
           ),
@@ -441,9 +441,9 @@ class _CurrentLocationTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Use current location', style: SomaText.label),
+                  Text('Use current location', style: context.text.label),
                   const SizedBox(height: 2),
-                  Text('Set pickup to where you are', style: SomaText.caption),
+                  Text('Set pickup to where you are', style: context.text.caption),
                 ],
               ),
             ),

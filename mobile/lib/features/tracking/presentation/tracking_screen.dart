@@ -160,9 +160,16 @@ class _CloseOverlay extends StatelessWidget {
             label: 'Close tracking',
             child: Material(
               color: context.soma.surface,
-              borderRadius: BorderRadius.circular(12),
               elevation: 2,
               shadowColor: Colors.black26,
+              // The shadow is what lifts this off the map in light. On the dark
+              // map a black shadow does nothing and surface sits within a
+              // hair of mapBase, so the button would vanish — the hairline is
+              // what separates it there.
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: context.soma.border),
+              ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: onTap,
@@ -264,7 +271,7 @@ class _StatusSheet extends StatelessWidget {
 
     // Icon chip: green for delivered, red for cancelled, tinted-green in flight.
     final (Color chipBg, Color chipFg) = delivered
-        ? (context.soma.primary, Colors.white)
+        ? (context.soma.primary, context.soma.onPrimary)
         : (cancelled || expired)
             ? (context.soma.dangerTint, context.soma.danger)
             : (context.soma.primaryTint, context.soma.primary);
@@ -331,13 +338,13 @@ class _StatusSheet extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(copy.title, style: SomaText.h3),
+                          Text(copy.title, style: context.text.h3),
                           const SizedBox(height: 2),
                           Text(
                             copy.subtitle,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: SomaText.caption,
+                            style: context.text.caption,
                           ),
                         ],
                       ),
@@ -363,13 +370,13 @@ class _StatusSheet extends StatelessWidget {
                         delivery.dropoffAddress,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: SomaText.label,
+                        style: context.text.label,
                       ),
                     ),
                     const SizedBox(width: 12),
                     Text(
                       money(delivery.fare.totalFare),
-                      style: SomaText.titleM,
+                      style: context.text.titleM,
                     ),
                   ],
                 ),
@@ -429,7 +436,7 @@ class _StatusSheet extends StatelessWidget {
                     ),
                     child: Text(
                       'Advance status (demo)',
-                      style: SomaText.label.copyWith(
+                      style: context.text.label.copyWith(
                         color: context.soma.textSecondary,
                       ),
                     ),
@@ -477,9 +484,9 @@ class _HandoverNote extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(method.label, style: SomaText.labelBold),
+                  Text(method.label, style: context.text.labelBold),
                   const SizedBox(height: 2),
-                  Text(method.handoverNote, style: SomaText.small),
+                  Text(method.handoverNote, style: context.text.small),
                 ],
               ),
             ),
@@ -523,11 +530,11 @@ class _ContactRider extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Call your rider', style: SomaText.label),
+                  Text('Call your rider', style: context.text.label),
                   const SizedBox(height: 2),
                   Text(
                     'Connects through a private number.',
-                    style: SomaText.caption,
+                    style: context.text.caption,
                   ),
                 ],
               ),
@@ -609,22 +616,22 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
                   color: context.soma.primary,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.check_rounded,
-                  color: Colors.white,
+                  color: context.soma.onPrimary,
                   size: 34,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 14),
-          Text('Delivered!', style: SomaText.h1),
+          Text('Delivered!', style: context.text.h1),
           const SizedBox(height: 4),
           Text(
             'Handed to ${widget.recipientName}. Nice one — thanks for '
             'sending with Soma.',
             textAlign: TextAlign.center,
-            style: SomaText.body,
+            style: context.text.body,
           ),
         ],
       ),
@@ -654,7 +661,7 @@ class _ProofPhoto extends ConsumerWidget {
       data: (bytes) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Proof of delivery', style: SomaText.labelBold),
+          Text('Proof of delivery', style: context.text.labelBold),
           const SizedBox(height: 8),
           GestureDetector(
             onTap: () => _showProofImage(context, bytes),
@@ -721,7 +728,7 @@ class _StopsProgress extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Drop-offs ($total)', style: SomaText.labelBold),
+          Text('Drop-offs ($total)', style: context.text.labelBold),
           const SizedBox(height: 10),
           for (final stop in delivery.stops)
             _StopRow(
@@ -790,14 +797,14 @@ class _StopRow extends StatelessWidget {
       (true, _) => (
           context.soma.primary,
           null,
-          const Icon(Icons.check, size: 13, color: Colors.white),
+          Icon(Icons.check, size: 13, color: context.soma.onPrimary),
         ),
       (_, true) => (
           context.soma.primaryTint,
           context.soma.primary,
           Icon(Icons.two_wheeler, size: 13, color: context.soma.primary),
         ),
-      _ => (context.soma.border, null, Text('$index', style: SomaText.small)),
+      _ => (context.soma.border, null, Text('$index', style: context.text.small)),
     };
 
     return Semantics(
@@ -832,13 +839,13 @@ class _StopRow extends StatelessWidget {
                     isFinal ? '$name · Final drop' : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.label,
+                    style: context.text.label,
                   ),
                   Text(
                     address,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.small,
+                    style: context.text.small,
                   ),
                 ],
               ),
@@ -851,7 +858,7 @@ class _StopRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'On the way',
-                style: SomaText.small.copyWith(
+                style: context.text.small.copyWith(
                   color: context.soma.primary,
                   fontWeight: FontWeight.w700,
                 ),
@@ -892,7 +899,7 @@ class _ViewStopPhotoButton extends ConsumerWidget {
       },
       child: Text(
         'Photo',
-        style: SomaText.small
+        style: context.text.small
             .copyWith(color: context.soma.primary, fontWeight: FontWeight.w700),
       ),
     );
@@ -951,7 +958,7 @@ class _RiderRatingState extends ConsumerState<_RiderRating> {
         children: [
           Text(
             _submitted ? 'Thanks — that helps riders.' : 'Rate your rider',
-            style: SomaText.labelBold,
+            style: context.text.labelBold,
           ),
           const SizedBox(height: 10),
           Row(
@@ -1028,18 +1035,18 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.soma.surface,
-        title: Text('Cancel this delivery?', style: SomaText.h3),
+        title: Text('Cancel this delivery?', style: context.text.h3),
         content: Text(
           "Your rider will be released and the pickup called off. You won't "
           'be charged for a cancelled delivery.',
-          style: SomaText.body,
+          style: context.text.body,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(
               'Keep delivery',
-              style: SomaText.labelBold
+              style: context.text.labelBold
                   .copyWith(color: context.soma.textSecondary),
             ),
           ),
@@ -1047,7 +1054,7 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               'Cancel delivery',
-              style: SomaText.labelBold.copyWith(color: context.soma.danger),
+              style: context.text.labelBold.copyWith(color: context.soma.danger),
             ),
           ),
         ],
@@ -1085,7 +1092,7 @@ class _CancelButtonState extends ConsumerState<_CancelButton> {
             )
           : Text(
               'Cancel delivery',
-              style: SomaText.label
+              style: context.text.label
                   .copyWith(color: context.soma.danger, fontWeight: FontWeight.w700),
             ),
     );
@@ -1161,13 +1168,13 @@ class _ErrorView extends StatelessWidget {
               Text(
                 "Couldn't load your delivery",
                 textAlign: TextAlign.center,
-                style: SomaText.h3,
+                style: context.text.h3,
               ),
               const SizedBox(height: 8),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: SomaText.body,
+                style: context.text.body,
               ),
               const SizedBox(height: 24),
               PrimaryButton(label: 'Try again', onPressed: onRetry),

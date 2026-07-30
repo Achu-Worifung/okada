@@ -43,7 +43,13 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: Stack(
         children: [
-          Positioned.fill(child: SomaMap(nearbyRiders: nearby)),
+          Positioned.fill(
+            child: SomaMap(
+              nearbyRiders: nearby,
+              // Clears the notification bell, which already owns this corner.
+              recenterPadding: const EdgeInsets.only(top: 64, right: 18),
+            ),
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
@@ -113,7 +119,7 @@ class HomeScreen extends ConsumerWidget {
                                   "Where's your package going?",
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: SomaText.label.copyWith(
+                                  style: context.text.label.copyWith(
                                     color: context.soma.textSlate,
                                   ),
                                 ),
@@ -194,8 +200,8 @@ class _NotificationBellState extends ConsumerState<_NotificationBell> {
               Container(
                 width: 44,
                 height: 44,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: context.soma.surface,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -216,14 +222,16 @@ class _NotificationBellState extends ConsumerState<_NotificationBell> {
                     decoration: BoxDecoration(
                       color: context.soma.danger,
                       borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: Colors.white, width: 1.5),
+                      // Punches the badge out of the bell behind it, so it
+                      // reads as separate on either scheme's surface.
+                      border: Border.all(color: context.soma.surface, width: 1.5),
                     ),
                     constraints: const BoxConstraints(minWidth: 17),
                     child: Text(
                       unread > 9 ? '9+' : '$unread',
                       textAlign: TextAlign.center,
-                      style: SomaText.small.copyWith(
-                        color: Colors.white,
+                      style: context.text.small.copyWith(
+                        color: context.soma.onDanger,
                         fontWeight: FontWeight.w800,
                         fontSize: 10,
                       ),
@@ -249,7 +257,7 @@ class _GreetingChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.soma.surface,
         borderRadius: BorderRadius.circular(30),
       ),
       child: Row(
@@ -260,7 +268,7 @@ class _GreetingChip extends StatelessWidget {
             backgroundColor: context.soma.primary,
             child: Text(
               initial,
-              style: SomaText.label.copyWith(color: Colors.white),
+              style: context.text.label.copyWith(color: context.soma.onPrimary),
             ),
           ),
           const SizedBox(width: 10),
@@ -269,12 +277,12 @@ class _GreetingChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Good day', style: SomaText.small),
+                Text('Good day', style: context.text.small),
                 Text(
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SomaText.labelBold,
+                  style: context.text.labelBold,
                 ),
               ],
             ),

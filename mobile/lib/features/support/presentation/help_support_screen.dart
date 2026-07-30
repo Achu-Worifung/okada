@@ -98,7 +98,7 @@ class HelpSupportScreen extends StatelessWidget {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Help & Support', style: SomaText.h3),
+                  Text('Help & Support', style: context.text.h3),
                 ],
               ),
             ),
@@ -106,7 +106,7 @@ class HelpSupportScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 30),
                 children: [
-                  Text('Talk to us', style: SomaText.labelBold),
+                  Text('Talk to us', style: context.text.labelBold),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -150,7 +150,7 @@ class HelpSupportScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 28),
-                  Text('Common questions', style: SomaText.labelBold),
+                  Text('Common questions', style: context.text.labelBold),
                   const SizedBox(height: 6),
                   for (var i = 0; i < _faqs.length; i++) ...[
                     _FaqTile(
@@ -200,7 +200,7 @@ class _ContactButton extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               label,
-              style: SomaText.caption.copyWith(
+              style: context.text.caption.copyWith(
                 color: context.soma.ink,
                 fontWeight: FontWeight.w700,
               ),
@@ -237,7 +237,7 @@ class _FaqTileState extends State<_FaqTile> {
           children: [
             Row(
               children: [
-                Expanded(child: Text(widget.question, style: SomaText.label)),
+                Expanded(child: Text(widget.question, style: context.text.label)),
                 const SizedBox(width: 10),
                 AnimatedRotation(
                   turns: _open ? 0.5 : 0,
@@ -257,7 +257,7 @@ class _FaqTileState extends State<_FaqTile> {
               child: _open
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8, right: 24),
-                      child: Text(widget.answer, style: SomaText.caption),
+                      child: Text(widget.answer, style: context.text.caption),
                     )
                   : const SizedBox(width: double.infinity),
             ),

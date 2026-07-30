@@ -77,12 +77,12 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Welcome to Soma', style: SomaText.h1),
+                      Text('Welcome to Soma', style: context.text.h1),
                       const SizedBox(height: 10),
                       Text(
                         'Enter your number to sign up or log in — '
                         "we'll text you a code.",
-                        style: SomaText.body,
+                        style: context.text.body,
                       ),
                       const SizedBox(height: 30),
                       SizedBox(
@@ -112,7 +112,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                                     style: TextStyle(fontSize: 18),
                                   ),
                                   const SizedBox(width: 6),
-                                  Text('+233', style: SomaText.label),
+                                  Text('+233', style: context.text.label),
                                 ],
                               ),
                             ),
@@ -125,7 +125,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
                                 ],
-                                style: SomaText.label,
+                                style: context.text.label,
                                 textAlignVertical: TextAlignVertical.center,
                                 onChanged: (_) => setState(() {}),
                                 decoration: InputDecoration(
@@ -146,10 +146,8 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                         _typedButInvalid
                             ? 'Enter a valid Ghana number — at least 9 digits.'
                             : 'Standard SMS rates may apply.',
-                        style: SomaText.caption.copyWith(
-                          color: _typedButInvalid
-                              ? const Color(0xFFE53935)
-                              : null,
+                        style: context.text.caption.copyWith(
+                          color: _typedButInvalid ? context.soma.danger : null,
                         ),
                       ),
                       const Spacer(),
@@ -164,11 +162,11 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                         child: Text.rich(
                           TextSpan(
                             text: 'By continuing you agree to our ',
-                            style: SomaText.small,
+                            style: context.text.small,
                             children: [
                               TextSpan(
                                 text: 'Terms',
-                                style: SomaText.small.copyWith(
+                                style: context.text.small.copyWith(
                                   color: context.soma.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -178,7 +176,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                               const TextSpan(text: ' & '),
                               TextSpan(
                                 text: 'Privacy Policy',
-                                style: SomaText.small.copyWith(
+                                style: context.text.small.copyWith(
                                   color: context.soma.primary,
                                   fontWeight: FontWeight.w700,
                                 ),

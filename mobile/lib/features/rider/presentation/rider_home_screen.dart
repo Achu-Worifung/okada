@@ -225,7 +225,13 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: SomaMap(center: rider.location)),
+          Positioned.fill(
+            child: SomaMap(
+              center: rider.location,
+              // Clears the Earnings pill, which already owns this corner.
+              recenterPadding: const EdgeInsets.only(top: 64, right: 18),
+            ),
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
@@ -326,7 +332,7 @@ class _AvailabilityCard extends StatelessWidget {
                               : online
                                   ? "You're online"
                                   : "You're offline",
-                          style: SomaText.h3,
+                          style: context.text.h3,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -335,7 +341,7 @@ class _AvailabilityCard extends StatelessWidget {
                               : online
                                   ? 'Waiting for delivery requests…'
                                   : 'Go online to start receiving requests.',
-                          style: SomaText.caption,
+                          style: context.text.caption,
                         ),
                       ],
                     ),
@@ -346,7 +352,7 @@ class _AvailabilityCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   error!,
-                  style: SomaText.small.copyWith(color: context.soma.danger),
+                  style: context.text.small.copyWith(color: context.soma.danger),
                 ),
               ],
               const SizedBox(height: 16),
@@ -368,7 +374,7 @@ class _AvailabilityCard extends StatelessWidget {
                   ),
                   child: Text(
                     'Go offline',
-                    style: SomaText.label.copyWith(
+                    style: context.text.label.copyWith(
                       color: context.soma.textSecondary,
                       fontWeight: FontWeight.w700,
                     ),
@@ -425,7 +431,7 @@ class _PillButton extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: Material(
-        color: Colors.white,
+        color: context.soma.surface,
         borderRadius: BorderRadius.circular(30),
         child: InkWell(
           borderRadius: BorderRadius.circular(30),
@@ -438,7 +444,7 @@ class _PillButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: contentColor),
                 const SizedBox(width: 8),
-                Text(label, style: SomaText.labelBold.copyWith(color: contentColor)),
+                Text(label, style: context.text.labelBold.copyWith(color: contentColor)),
               ],
             ),
           ),

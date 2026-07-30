@@ -146,7 +146,7 @@ Future<void> showContactSheet(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 18, 22, 6),
-            child: Text('Contact', style: SomaText.h3),
+            child: Text('Contact', style: context.text.h3),
           ),
           for (final t in targets)
             ListTile(
@@ -154,9 +154,9 @@ Future<void> showContactSheet(
                 backgroundColor: context.soma.primaryTint,
                 child: Icon(Icons.call, color: context.soma.primary, size: 20),
               ),
-              title: Text(t.label, style: SomaText.label),
+              title: Text(t.label, style: context.text.label),
               subtitle: t.subtitle != null
-                  ? Text(t.subtitle!, style: SomaText.caption)
+                  ? Text(t.subtitle!, style: context.text.caption)
                   : null,
               onTap: () {
                 Navigator.of(sheetContext).pop();

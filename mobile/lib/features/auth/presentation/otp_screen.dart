@@ -115,16 +115,16 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Code sent — check\nyour texts', style: SomaText.h1),
+                      Text('Code sent — check\nyour texts', style: context.text.h1),
                       const SizedBox(height: 10),
                       Text.rich(
                         TextSpan(
                           text: 'Enter the 6-digit code we sent to\n',
-                          style: SomaText.body,
+                          style: context.text.body,
                           children: [
                             TextSpan(
                               text: widget.phone,
-                              style: SomaText.label.copyWith(
+                              style: context.text.label.copyWith(
                                 color: context.soma.ink,
                               ),
                             ),
@@ -144,7 +144,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                             FilteringTextInputFormatter.digitsOnly,
                           ],
                           textAlign: TextAlign.center,
-                          style: SomaText.h2.copyWith(letterSpacing: 14),
+                          style: context.text.h2.copyWith(letterSpacing: 14),
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
                             counterText: '',
@@ -158,14 +158,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                         Text(
                           'Problems receiving the code? Resend in '
                           '0:${_resendSeconds.toString().padLeft(2, '0')}',
-                          style: SomaText.caption,
+                          style: context.text.caption,
                         )
                       else
                         GestureDetector(
                           onTap: _resend,
                           child: Text(
                             'Problems receiving the code? Resend it',
-                            style: SomaText.caption.copyWith(
+                            style: context.text.caption.copyWith(
                               color: context.soma.primary,
                               fontWeight: FontWeight.w700,
                             ),

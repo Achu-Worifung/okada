@@ -25,14 +25,14 @@ class SplashScreen extends StatelessWidget {
                       color: context.soma.primary,
                       borderRadius: BorderRadius.circular(19),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.inventory_2_outlined,
-                      color: Colors.white,
+                      color: context.soma.onPrimary,
                       size: 34,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text('Soma', style: SomaText.h1),
+                  Text('Soma', style: context.text.h1),
                 ],
               ),
             ),

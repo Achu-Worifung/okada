@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/place_tile.dart';
+import 'widgets/appearance_selector.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/domain/auth_entities.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -37,18 +38,18 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.soma.surface,
-        title: Text(title, style: SomaText.h3),
-        content: Text(message, style: SomaText.body),
+        title: Text(title, style: context.text.h3),
+        content: Text(message, style: context.text.body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel', style: SomaText.labelBold.copyWith(color: context.soma.textSecondary)),
+            child: Text('Cancel', style: context.text.labelBold.copyWith(color: context.soma.textSecondary)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               confirmLabel,
-              style: SomaText.labelBold.copyWith(
+              style: context.text.labelBold.copyWith(
                 color: destructive ? context.soma.danger : context.soma.primary,
               ),
             ),
@@ -146,7 +147,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 10),
-                Text('Account', style: SomaText.h1),
+                Text('Account', style: context.text.h1),
                 const SizedBox(height: 24),
                 Center(
                   child: Column(
@@ -156,13 +157,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         backgroundColor: context.soma.primary,
                         child: Text(
                           user.displayInitial,
-                          style: SomaText.h2.copyWith(color: Colors.white),
+                          style: context.text.h2
+                              .copyWith(color: context.soma.onPrimary),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Text(user.name ?? 'Add your name', style: SomaText.h2),
+                      Text(user.name ?? 'Add your name', style: context.text.h2),
                       const SizedBox(height: 4),
-                      Text(user.phone, style: SomaText.body),
+                      Text(user.phone, style: context.text.body),
                       const SizedBox(height: 10),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -173,7 +175,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         ),
                         child: Text(
                           roleLabel,
-                          style: SomaText.labelBold.copyWith(color: context.soma.primaryTextOnTint),
+                          style: context.text.labelBold.copyWith(color: context.soma.primaryTextOnTint),
                         ),
                       ),
                     ],
@@ -199,6 +201,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   icon: Icons.swap_horiz,
                   onTap: () => _switchRole(user),
                 ),
+                const SizedBox(height: 18),
+                const _SectionLabel('Appearance'),
+                const AppearanceSelector(),
                 const SizedBox(height: 18),
                 const _SectionLabel('Support'),
                 PlaceTile(
@@ -252,7 +257,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 4),
-      child: Text(text, style: SomaText.caption),
+      child: Text(text, style: context.text.caption),
     );
   }
 }
@@ -305,14 +310,14 @@ class _DangerTile extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.label.copyWith(color: red),
+                    style: context.text.label.copyWith(color: red),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.caption,
+                    style: context.text.caption,
                   ),
                 ],
               ),

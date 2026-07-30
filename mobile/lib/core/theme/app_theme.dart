@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../shared/widgets/soma_bottom_nav.dart';
 import 'colors.dart';
 import 'palette.dart';
+import 'typography.dart';
 
 /// The Material themes; widgets read tokens from here or the token files.
 abstract final class SomaTheme {
@@ -42,7 +42,7 @@ abstract final class SomaTheme {
   }
 
   static ThemeData _shared(ThemeData base, SomaPalette palette) => base.copyWith(
-        textTheme: GoogleFonts.hankenGroteskTextTheme(base.textTheme),
+        textTheme: base.textTheme.apply(fontFamily: somaFontFamily),
         splashFactory: InkRipple.splashFactory,
         navigationBarTheme: somaNavigationBarTheme(palette),
         // Screens read colour from here via context.soma.

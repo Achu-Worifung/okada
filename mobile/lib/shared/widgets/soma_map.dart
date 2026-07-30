@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +7,13 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/location/maps_loader.dart';
 import '../../core/providers/providers.dart';
 import '../../features/booking/presentation/booking_controller.dart';
+import '../../core/theme/map_style.dart';
 import '../../core/theme/palette.dart';
+import 'map_marker_icons.dart';
+
+/// Part of [SomaMap]'s own API — callers say what a point *is*, and never reach
+/// for the marker artwork directly.
+export 'map_marker_icons.dart' show SomaMapMark;
 
 /// Real map rendered with the Google Maps SDK (key supplied via `MAP_SDK_API`).
 /// Shows the user's live location (blue dot) and optional pickup/dropoff pins,
@@ -25,7 +30,8 @@ class SomaMap extends ConsumerStatefulWidget {
     this.nearbyRiders = const {},
     this.interactive = true,
     this.showOriginMarker = true,
-    this.destinationHue = BitmapDescriptor.hueRed,
+    this.destinationMark = SomaMapMark.destination,
+    this.recenterPadding = const EdgeInsets.all(16),
   });
 
   /// Accra — default center before any point is chosen or a location is read.
@@ -39,10 +45,15 @@ class SomaMap extends ConsumerStatefulWidget {
   /// pickup, where the origin is the rider themselves — already the blue dot.
   final bool showOriginMarker;
 
-  /// Hue of the destination ([dropoff]) pin. Red for a drop-off; the rider's
-  /// leg to the pickup overrides it to green so the pickup keeps the same
-  /// colour it has everywhere else.
-  final double destinationHue;
+  /// What the [dropoff] point *is* on this leg. A drop-off takes the pin; the
+  /// rider's leg to the pickup overrides it to [SomaMapMark.origin], so the
+  /// pickup keeps the same mark it has everywhere else in the app.
+  final SomaMapMark destinationMark;
+
+  /// Where the recenter control sits, inset from the map's top-right corner
+  /// inside the safe area. Screens that already own that corner (a
+  /// notification bell, a mode pill) push it down past their own row.
+  final EdgeInsets recenterPadding;
 
   /// An explicit route polyline to draw instead of the pickup→dropoff line the
   /// map fetches itself. Live navigation supplies this: it's the road route from
@@ -93,8 +104,8 @@ class _SomaMapState extends ConsumerState<SomaMap>
   LatLng? _fromRiderLoc;
   LatLng? _toRiderLoc;
 
-  /// Brand-coloured okada dot, rendered once; null until it's ready.
-  BitmapDescriptor? _riderIcon;
+  /// The painted marks, rendered once per scheme; null until they're ready.
+  SomaMapIcons? _icons;
 
   @override
   void initState() {
@@ -119,19 +130,32 @@ class _SomaMapState extends ConsumerState<SomaMap>
   }
 
   SomaPalette? _iconPalette;
+  double? _iconPixelRatio;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The rider marker is painted once into a bitmap rather than read per
-    // frame, so it has to be repainted when the scheme changes. This can't live
-    // in initState: reading an inherited widget there is illegal, and until the
-    // palette moved into the theme this call did exactly that.
+    // The marks are painted into bitmaps rather than read per frame, so they
+    // have to be repainted when the scheme changes — and when the widget moves
+    // to a display of a different density, which is the other way a handed-off
+    // bitmap goes stale. This can't live in initState: reading an inherited
+    // widget there is illegal, and until the palette moved into the theme this
+    // call did exactly that.
     final palette = context.soma;
-    if (palette != _iconPalette) {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    if (palette != _iconPalette || pixelRatio != _iconPixelRatio) {
       _iconPalette = palette;
-      _buildRiderIcon();
+      _iconPixelRatio = pixelRatio;
+      _paintIcons(palette, pixelRatio);
     }
+  }
+
+  Future<void> _paintIcons(SomaPalette palette, double pixelRatio) async {
+    final icons = await SomaMapIcons.paint(palette, pixelRatio);
+    // A scheme flipped mid-paint would otherwise land the outgoing set on the
+    // incoming map.
+    if (!mounted || palette != _iconPalette) return;
+    setState(() => _icons = icons);
   }
 
   @override
@@ -228,29 +252,6 @@ class _SomaMapState extends ConsumerState<SomaMap>
     };
   }
 
-  Future<void> _buildRiderIcon() async {
-    const size = 40.0;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    const center = Offset(size / 2, size / 2);
-    canvas.drawCircle(
-      center.translate(0, 1),
-      13,
-      Paint()..color = Colors.black.withValues(alpha: 0.18),
-    );
-    canvas.drawCircle(center, 13, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 10, Paint()..color = context.soma.primary);
-    final image = await recorder
-        .endRecording()
-        .toImage(size.toInt(), size.toInt());
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (bytes != null && mounted) {
-      setState(
-        () => _riderIcon = BitmapDescriptor.bytes(bytes.buffer.asUint8List()),
-      );
-    }
-  }
-
   /// The road route between pickup and dropoff, fetched from the backend. Null
   /// (→ straight-line fallback) until both points exist and the fetch resolves.
   /// Also re-frames the camera to the route bounds the moment it arrives.
@@ -291,35 +292,104 @@ class _SomaMapState extends ConsumerState<SomaMap>
       routePoints = _watchRoute();
     }
 
-    // The map itself is only rebuilt while a marker is in motion; in steady
-    // state the AnimatedBuilder sits idle and no marker churn occurs.
-    return AnimatedBuilder(
-      animation: Listenable.merge([_riderCtrl, _nearbyCtrl, _riderLocCtrl]),
-      builder: (context, _) => GoogleMap(
-        initialCameraPosition: CameraPosition(
-          target: _initialTarget,
-          zoom: 14.5,
+    // Reading the theme here (not inside the builder) is what makes the tiles
+    // follow a light/dark switch: it's the dependency that rebuilds this widget,
+    // and the SDK re-applies the style when the option changes.
+    final style = SomaMapStyle.forBrightness(Theme.of(context).brightness);
+
+    return Stack(
+      children: [
+        // The map itself is only rebuilt while a marker is in motion; in steady
+        // state the AnimatedBuilder sits idle and no marker churn occurs.
+        Positioned.fill(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([
+              _riderCtrl,
+              _nearbyCtrl,
+              _riderLocCtrl,
+            ]),
+            builder: (context, _) => GoogleMap(
+              initialCameraPosition: CameraPosition(
+                target: _initialTarget,
+                zoom: 14.5,
+              ),
+              style: style,
+              onMapCreated: _onMapCreated,
+              myLocationEnabled: true,
+              // The SDK's own recenter button is a white circle it draws
+              // itself — unstyleable, and on the dark map the brightest thing
+              // on screen. Ours is below, in the app's own chrome.
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
+              compassEnabled: false,
+              mapToolbarEnabled: false,
+              tiltGesturesEnabled: false,
+              rotateGesturesEnabled: false,
+              zoomGesturesEnabled: widget.interactive,
+              scrollGesturesEnabled: widget.interactive,
+              markers: _markers,
+              polylines: _polylinesFor(routePoints),
+            ),
+          ),
         ),
-        onMapCreated: _onMapCreated,
-        myLocationEnabled: true,
-        myLocationButtonEnabled: widget.interactive,
-        zoomControlsEnabled: false,
-        compassEnabled: false,
-        mapToolbarEnabled: false,
-        tiltGesturesEnabled: false,
-        rotateGesturesEnabled: false,
-        zoomGesturesEnabled: widget.interactive,
-        scrollGesturesEnabled: widget.interactive,
-        markers: _markers,
-        polylines: _polylinesFor(routePoints),
-      ),
+        // Outside the AnimatedBuilder: a marker mid-glide shouldn't rebuild it.
+        if (widget.interactive)
+          Positioned.fill(
+            child: SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: widget.recenterPadding,
+                  child: _RecenterButton(
+                    busy: _recentering,
+                    onTap: _recenter,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
+  /// True while the device location is being read — the tap has landed but the
+  /// camera can't move yet, and a fix can take a second on a cold GPS.
+  bool _recentering = false;
+
+  Future<void> _recenter() async {
+    if (_recentering) return;
+    setState(() => _recentering = true);
+    try {
+      final here = await ref.read(locationServiceProvider).currentLocation();
+      if (!mounted) return;
+      if (here == null) {
+        // Same words the booking flow uses when it can't read a location —
+        // one failure, one sentence, everywhere.
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't get your location. Turn on location access and try again.",
+            ),
+          ),
+        );
+        return;
+      }
+      await _controller?.animateCamera(
+        CameraUpdate.newLatLngZoom(here, 15.5),
+      );
+    } finally {
+      if (mounted) setState(() => _recentering = false);
+    }
+  }
+
   Set<Marker> get _markers {
+    // Nothing is drawn until the marks are painted — one frame on open. The
+    // alternative is to fall back to the SDK's teardrops, which would flash a
+    // red pin on a screen where red means something has gone wrong.
+    final icons = _icons;
+    if (icons == null) return const {};
+
     final points = _points;
-    final nearbyIcon =
-        _riderIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange);
     return {
       for (final entry in _toNearby.entries)
         Marker(
@@ -331,33 +401,33 @@ class _SomaMapState extends ConsumerState<SomaMap>
           ),
           anchor: const Offset(0.5, 0.5),
           flat: true,
-          icon: nearbyIcon,
+          icon: icons.rider,
         ),
       if (widget.pickup != null && widget.showOriginMarker)
         Marker(
           markerId: const MarkerId('pickup'),
           position: widget.pickup!,
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueGreen,
-          ),
+          anchor: SomaMapIcons.anchorOf(SomaMapMark.origin),
+          icon: icons.origin,
         ),
       if (widget.dropoff != null)
         Marker(
           markerId: const MarkerId('dropoff'),
           position: widget.dropoff!,
-          icon: BitmapDescriptor.defaultMarkerWithHue(widget.destinationHue),
+          anchor: SomaMapIcons.anchorOf(widget.destinationMark),
+          icon: icons.of(widget.destinationMark),
         ),
       // Prefer the rider's real GPS position; fall back to the status-derived
-      // point along the route until the first location frame arrives.
+      // point along the route until the first location frame arrives. Either
+      // way it's the green pip: the assigned rider used to be a stock azure
+      // teardrop, a hair off the sender's own blue dot on the same map.
       if (_toRiderLoc != null)
         Marker(
           markerId: const MarkerId('rider'),
           position: _currentRiderLoc()!,
           anchor: const Offset(0.5, 0.5),
           flat: true,
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
-          ),
+          icon: icons.rider,
         )
       else if (widget.riderProgress != null && points.length >= 2)
         Marker(
@@ -369,9 +439,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
           ),
           anchor: const Offset(0.5, 0.5),
           flat: true,
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
-          ),
+          icon: icons.rider,
         ),
     };
   }
@@ -400,6 +468,15 @@ class _SomaMapState extends ConsumerState<SomaMap>
 
   Future<void> _onMapCreated(GoogleMapController controller) async {
     _controller = controller;
+    // A style the SDK rejects is dropped silently — the map just comes back
+    // light, which looks like "dark mode wasn't done" rather than a typo. Say so
+    // in debug; there's nothing to tell the user at runtime.
+    assert(() {
+      controller.getStyleError().then((error) {
+        if (error != null) debugPrint('SomaMap: map style rejected — $error');
+      });
+      return true;
+    }());
     // Prefer the full road route for framing; fall back to the endpoints.
     final route = _routePoints;
     final points = (route != null && route.length >= 2) ? route : _points;
@@ -426,6 +503,64 @@ class _SomaMapState extends ConsumerState<SomaMap>
     return LatLngBounds(
       southwest: LatLng(lats.reduce(min), lngs.reduce(min)),
       northeast: LatLng(lats.reduce(max), lngs.reduce(max)),
+    );
+  }
+}
+
+/// Puts the map back on the user — the app's own version of the control the SDK
+/// draws for itself, in the app's own chrome so it follows the scheme.
+///
+/// Deliberately the same object as the tracking screen's close button: solid
+/// surface, hairline border, 12px radius, one soft lift. The two are the only
+/// controls that ever float over a map, and two floating controls that don't
+/// match are one of them being wrong.
+class _RecenterButton extends StatelessWidget {
+  const _RecenterButton({required this.busy, required this.onTap});
+
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.soma;
+    return Semantics(
+      button: true,
+      label: 'Recenter the map on my location',
+      child: Material(
+        color: palette.surface,
+        elevation: 2,
+        shadowColor: Colors.black26,
+        // As on the close button: the shadow is what lifts this off the map in
+        // light, and on the dark map it does nothing and the border is what
+        // separates it from tiles that sit a hair away in tone.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: palette.border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          // Not disabled while busy — it stays tappable-looking and simply
+          // ignores a second tap, because a control that greys out for the
+          // second a GPS fix takes reads as broken.
+          onTap: onTap,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: busy
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: palette.primary,
+                      ),
+                    )
+                  : Icon(Icons.my_location, color: palette.ink, size: 21),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

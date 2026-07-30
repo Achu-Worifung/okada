@@ -80,7 +80,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Package details', style: SomaText.h3),
+                  Text('Package details', style: context.text.h3),
                 ],
               ),
             ),
@@ -88,7 +88,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
                 children: [
-                  Text('Size', style: SomaText.labelBold),
+                  Text('Size', style: context.text.labelBold),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -106,7 +106,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  Text('What are you sending?', style: SomaText.labelBold),
+                  Text('What are you sending?', style: context.text.labelBold),
                   const SizedBox(height: 10),
                   AppTextField(
                     controller: _contents,
@@ -114,7 +114,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                     maxLines: 2,
                   ),
                   const SizedBox(height: 22),
-                  Text("Who's receiving it?", style: SomaText.labelBold),
+                  Text("Who's receiving it?", style: context.text.labelBold),
                   const SizedBox(height: 10),
                   RecipientQuickFill(
                     onFill: (name, phoneDigits) => setState(() {
@@ -138,14 +138,14 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                       padding: const EdgeInsets.only(left: 16, right: 8),
                       child: Text(
                         '+233',
-                        style: SomaText.label.copyWith(
+                        style: context.text.label.copyWith(
                           color: context.soma.textSecondary,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text('Confirm delivery with', style: SomaText.labelBold),
+                  Text('Confirm delivery with', style: context.text.labelBold),
                   const SizedBox(height: 10),
                   for (final method in DeliveryVerification.values) ...[
                     _VerificationOption(
@@ -168,7 +168,7 @@ class _PackageScreenState extends ConsumerState<PackageScreen> {
                     Text(
                       "Add the recipient's name and phone number to continue.",
                       textAlign: TextAlign.center,
-                      style: SomaText.caption,
+                      style: context.text.caption,
                     ),
                     const SizedBox(height: 10),
                   ],
@@ -239,9 +239,9 @@ class _VerificationOption extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(method.label, style: SomaText.label),
+                    Text(method.label, style: context.text.label),
                     const SizedBox(height: 2),
-                    Text(method.hint, style: SomaText.small),
+                    Text(method.hint, style: context.text.small),
                   ],
                 ),
               ),
@@ -306,7 +306,7 @@ class _SizeOption extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: SomaText.caption.copyWith(
+                style: context.text.caption.copyWith(
                   color: context.soma.ink,
                   fontWeight: FontWeight.w700,
                 ),
@@ -317,7 +317,7 @@ class _SizeOption extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: SomaText.small,
+                style: context.text.small,
               ),
             ],
           ),

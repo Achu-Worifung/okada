@@ -91,11 +91,11 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                       Row(
                         children: [
                           Expanded(
-                            child: Text('New delivery request', style: SomaText.h3),
+                            child: Text('New delivery request', style: context.text.h3),
                           ),
                           Text(
                             '${secondsLeft}s',
-                            style: SomaText.h3.copyWith(color: context.soma.primary),
+                            style: context.text.h3.copyWith(color: context.soma.primary),
                           ),
                         ],
                       ),
@@ -144,9 +144,9 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                 ),
                 child: Row(
                   children: [
-                    Text('You earn', style: SomaText.label),
+                    Text('You earn', style: context.text.label),
                     const Spacer(),
-                    Text(money(offer.totalFare), style: SomaText.titleM),
+                    Text(money(offer.totalFare), style: context.text.titleM),
                   ],
                 ),
               ),
@@ -161,7 +161,7 @@ class _RiderOfferSheetState extends State<RiderOfferSheet>
                   onPressed: () => Navigator.of(context).pop(false),
                   child: Text(
                     'Decline',
-                    style: SomaText.label.copyWith(
+                    style: context.text.label.copyWith(
                       color: context.soma.textSecondary,
                       fontWeight: FontWeight.w700,
                     ),
@@ -202,18 +202,18 @@ class _Leg extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: SomaText.small),
+              Text(label, style: context.text.small),
               Text(
                 address,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: SomaText.label,
+                style: context.text.label,
               ),
             ],
           ),
         ),
         const SizedBox(width: 8),
-        Text(detail, style: SomaText.small),
+        Text(detail, style: context.text.small),
       ],
     );
   }

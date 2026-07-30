@@ -121,7 +121,7 @@ class _QuickChip extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               label,
-              style: SomaText.caption.copyWith(
+              style: context.text.caption.copyWith(
                 color: context.soma.ink,
                 fontWeight: FontWeight.w600,
               ),

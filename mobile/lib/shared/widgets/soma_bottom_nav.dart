@@ -56,7 +56,10 @@ class SomaBottomNav extends StatelessWidget {
 NavigationBarThemeData somaNavigationBarTheme(SomaPalette palette) =>
     NavigationBarThemeData(
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => SomaText.small.copyWith(
+        // This builds the theme, so it runs before any context can read it —
+        // hence the ramp is constructed from the palette directly rather than
+        // through `context.text`.
+        (states) => SomaTextTheme(palette).small.copyWith(
           fontWeight: FontWeight.w600,
           color: states.contains(WidgetState.selected)
               ? palette.primary

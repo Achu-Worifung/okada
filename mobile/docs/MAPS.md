@@ -29,15 +29,53 @@ A single reusable `GoogleMap` widget with a stable API used across the app:
 SomaMap({ LatLng? pickup, LatLng? dropoff, LatLng? center, bool interactive = true })
 ```
 
-- Shows the blue **"my location"** dot (`myLocationEnabled`) and a recenter button.
+- Shows the blue **"my location"** dot (`myLocationEnabled`) — the OS's own
+  signifier, deliberately left alone — plus **the app's own recenter button**. The
+  SDK's (`myLocationButtonEnabled`) is off: it's an unstyleable white circle, and
+  on the dark map the brightest thing on screen. Ours sits top-right inside the
+  safe area; screens that already own that corner push it down with
+  `recenterPadding` (home's notification bell, rider home's Earnings pill).
 - With **no route**, it reads the current location on open and centers there
   (falls back to `SomaMap.accra` if location is unavailable).
 - With a **pickup + dropoff**, it draws both markers and a straight route polyline,
   and fits the camera to both points.
-- `interactive: false` disables pan/zoom gestures for preview contexts.
+- `interactive: false` disables pan/zoom gestures for preview contexts, and takes
+  the recenter button with it.
 
 `LatLng` comes from `package:google_maps_flutter/google_maps_flutter.dart` — this is
 the shared coordinate type across the app.
+
+### Markers (`map_marker_icons.dart`)
+
+The marks are painted from the palette, not taken from the SDK. `SomaMapIcons.paint`
+renders three bitmaps — **origin** (flat ink ring, surface core), **destination**
+(ink pin, anchored at its tip) and **rider** (the green pip) — and `SomaMap`
+repaints them in `didChangeDependencies` whenever the scheme *or* the device pixel
+ratio changes. Both matter: a bitmap handed to the SDK doesn't repaint on its own,
+and one painted at 1x is the blurriest thing on a sharp map.
+
+Callers say what a point *is* via `destinationMark: SomaMapMark.origin |
+.destination`, not what colour it should be — the rider's leg **to** the pickup
+passes `origin`, so the pickup keeps the mark it has everywhere else. Markers are
+withheld for the one frame before the paint resolves rather than falling back to
+the SDK's teardrops, which would flash a red pin on a screen where red means
+something has gone wrong.
+
+### Tile styling (dark scheme)
+
+The tiles are the one surface Flutter doesn't paint, so they don't follow the theme
+on their own — in dark the SDK kept serving daylight tiles under a near-black status
+sheet. `SomaMap` now passes `GoogleMap.style` from
+`core/theme/map_style.dart`, which returns a JSON style built from the `map*` tokens
+in `SomaDarkColors` for dark and **null for light** (the SDK's own tiles, on purpose).
+Reading `Theme.of(context).brightness` in `build` is what makes a live Appearance
+switch restyle the map: the plugin diffs the option and re-applies it.
+
+A style the SDK rejects is dropped **silently** and the map comes back light — which
+looks like the feature was never built. `_onMapCreated` reads
+`controller.getStyleError()` behind an `assert`, so a malformed style prints in debug.
+Note that a **cloud-based map ID** (`cloudMapId`) would override this JSON entirely;
+Soma deliberately doesn't use one, so the palette stays the single source of truth.
 
 Call sites: `home_screen.dart` (full-screen, user-centered),
 `route_screen.dart` (pickup/dropoff preview), `tracking_screen.dart` (live delivery).
@@ -117,6 +155,9 @@ markers + line. A tracking screen shows the same for a live delivery.
 - Blue "my location" dot + recenter button.
 - Wired the `MAP_SDK_API` key into the Android build (Gradle → manifest placeholder).
 - Preserved pickup/dropoff markers, route polyline, and camera-fit behavior.
+- Gave the map a dark scheme: styled tiles, palette-painted markers, and the app's
+  own recenter button in place of the SDK's. Covered by `test/map_marker_test.dart`
+  and `test/map_controls_test.dart`.
 - Verified: `flutter analyze` clean; `flutter build apk --debug` succeeds; the key is
   confirmed present in the merged Android manifest.
 
@@ -133,8 +174,6 @@ markers + line. A tracking screen shows the same for a live delivery.
 - **On web the blue "my location" dot may not draw** — `myLocationEnabled` has
   limited support in `google_maps_flutter_web`. Camera centering via `geolocator`
   still works (browser location prompt).
-- **Markers use default Google pins** (green pickup / red dropoff). The previous
-  custom pin styling wasn't ported; custom bitmap markers are a later polish.
 - **The route line is a straight segment** between pickup and dropoff — no real road
   routing yet.
 

@@ -34,14 +34,14 @@ class WelcomeScreen extends StatelessWidget {
                               color: context.soma.primary,
                               borderRadius: BorderRadius.circular(9),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.inventory_2_outlined,
-                              color: Colors.white,
+                              color: context.soma.onPrimary,
                               size: 17,
                             ),
                           ),
                           const SizedBox(width: 9),
-                          Text('Soma', style: SomaText.h2),
+                          Text('Soma', style: context.text.h2),
                         ],
                       ),
                       const SizedBox(height: 26),
@@ -49,13 +49,13 @@ class WelcomeScreen extends StatelessWidget {
                       const SizedBox(height: 26),
                       Text(
                         'Send anything,\nacross the city.',
-                        style: SomaText.display,
+                        style: context.text.display,
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Book an okada rider in seconds, then watch your '
                         'package move in real time.',
-                        style: SomaText.body,
+                        style: context.text.body,
                       ),
                       const Spacer(),
                       PrimaryButton(
@@ -78,12 +78,12 @@ class WelcomeScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   'Ready to earn? ',
-                                  style: SomaText.label.copyWith(
+                                  style: context.text.label.copyWith(
                                     color: context.soma.textSecondary,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                Text('Become a rider', style: SomaText.label),
+                                Text('Become a rider', style: context.text.label),
                                 const SizedBox(width: 4),
                                 Icon(
                                   Icons.arrow_forward,

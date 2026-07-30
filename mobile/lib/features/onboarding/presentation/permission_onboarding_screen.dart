@@ -103,7 +103,7 @@ class _PermissionOnboardingScreenState
                           onPressed: _busy ? null : _advance,
                           child: Text(
                             'Not now',
-                            style: SomaText.label.copyWith(
+                            style: context.text.label.copyWith(
                               color: context.soma.textSecondary,
                             ),
                           ),
@@ -118,9 +118,9 @@ class _PermissionOnboardingScreenState
                         ),
                       ),
                       const SizedBox(height: 32),
-                      Text(_titleFor(_step), style: SomaText.h1),
+                      Text(_titleFor(_step), style: context.text.h1),
                       const SizedBox(height: 12),
-                      Text(step.body, style: SomaText.body),
+                      Text(step.body, style: context.text.body),
                       const Spacer(),
                       PrimaryButton(
                         label: step.allowLabel,

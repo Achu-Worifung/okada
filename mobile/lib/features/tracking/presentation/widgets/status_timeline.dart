@@ -63,7 +63,7 @@ class _TimelineDot extends StatelessWidget {
       // A completed step carries a checkmark, not just colour, so progress is
       // legible without relying on the green fill alone.
       child: completed
-          ? const Icon(Icons.check, size: 10, color: Colors.white)
+          ? Icon(Icons.check, size: 10, color: context.soma.onPrimary)
           : null,
     );
   }

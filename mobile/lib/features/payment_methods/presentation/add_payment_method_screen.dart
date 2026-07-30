@@ -70,7 +70,7 @@ class _AddPaymentMethodScreenState
           icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
-        title: Text('Add Mobile Money', style: SomaText.h3),
+        title: Text('Add Mobile Money', style: context.text.h3),
       ),
       backgroundColor: context.soma.surface,
       body: SafeArea(
@@ -82,7 +82,7 @@ class _AddPaymentMethodScreenState
               Expanded(
                 child: ListView(
                   children: [
-                    Text('Network', style: SomaText.labelBold),
+                    Text('Network', style: context.text.labelBold),
                     const SizedBox(height: 10),
                     for (final provider in MomoProvider.values)
                       _ProviderOption(
@@ -91,23 +91,23 @@ class _AddPaymentMethodScreenState
                         onTap: () => setState(() => _provider = provider),
                       ),
                     const SizedBox(height: 14),
-                    Text('Phone number', style: SomaText.labelBold),
+                    Text('Phone number', style: context.text.labelBold),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       onChanged: (_) => setState(() {}),
-                      style: SomaText.label,
+                      style: context.text.label,
                       decoration: _fieldDecoration('e.g. 024 123 4567'),
                     ),
                     const SizedBox(height: 14),
-                    Text('Account name', style: SomaText.labelBold),
+                    Text('Account name', style: context.text.labelBold),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       onChanged: (_) => setState(() {}),
-                      style: SomaText.label,
+                      style: context.text.label,
                       decoration:
                           _fieldDecoration('Name registered with the network'),
                     ),
@@ -115,7 +115,7 @@ class _AddPaymentMethodScreenState
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       activeThumbColor: context.soma.primary,
-                      title: Text('Use as default', style: SomaText.label),
+                      title: Text('Use as default', style: context.text.label),
                       value: _makeDefault,
                       onChanged: (v) => setState(() => _makeDefault = v),
                     ),
@@ -124,7 +124,7 @@ class _AddPaymentMethodScreenState
               ),
               if (_error != null) ...[
                 Text(_error!,
-                    style: SomaText.small.copyWith(color: context.soma.danger)),
+                    style: context.text.small.copyWith(color: context.soma.danger)),
                 const SizedBox(height: 10),
               ],
               PrimaryButton(
@@ -141,7 +141,7 @@ class _AddPaymentMethodScreenState
 
   InputDecoration _fieldDecoration(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: SomaText.label.copyWith(color: context.soma.textMuted),
+        hintStyle: context.text.label.copyWith(color: context.soma.textMuted),
         filled: true,
         fillColor: context.soma.bgSofter,
         contentPadding:
@@ -193,7 +193,7 @@ class _ProviderOption extends StatelessWidget {
                 size: 20,
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(provider.label, style: SomaText.label)),
+              Expanded(child: Text(provider.label, style: context.text.label)),
               Icon(
                 selected
                     ? Icons.radio_button_checked

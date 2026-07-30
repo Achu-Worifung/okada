@@ -89,11 +89,11 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Withdraw earnings', style: SomaText.h3),
+            Text('Withdraw earnings', style: context.text.h3),
             const SizedBox(height: 4),
             Text(
               'Up to ${money(widget.available)} — sent to your Mobile Money.',
-              style: SomaText.caption,
+              style: context.text.caption,
             ),
             const SizedBox(height: 16),
             TextField(
@@ -101,12 +101,12 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
               autofocus: true,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (_) => setState(() {}),
-              style: SomaText.h3,
+              style: context.text.h3,
               decoration: InputDecoration(
                 prefixText: 'GH₵ ',
-                prefixStyle: SomaText.h3,
+                prefixStyle: context.text.h3,
                 hintText: '0.00',
-                hintStyle: SomaText.h3.copyWith(color: context.soma.textMuted),
+                hintStyle: context.text.h3.copyWith(color: context.soma.textMuted),
                 filled: true,
                 fillColor: context.soma.bgSofter,
                 suffixIcon: TextButton(
@@ -116,7 +116,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                   },
                   child: Text(
                     'Max',
-                    style: SomaText.labelBold.copyWith(color: context.soma.primary),
+                    style: context.text.labelBold.copyWith(color: context.soma.primary),
                   ),
                 ),
                 contentPadding:
@@ -133,7 +133,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            Text('Send to', style: SomaText.labelBold),
+            Text('Send to', style: context.text.labelBold),
             const SizedBox(height: 8),
             methods.when(
               loading: () => Padding(
@@ -144,7 +144,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
               ),
               error: (e, _) => Text(
                 asApiException(e).message,
-                style: SomaText.small.copyWith(color: context.soma.danger),
+                style: context.text.small.copyWith(color: context.soma.danger),
               ),
               data: (list) {
                 if (list.isEmpty) return const _AddMethodPrompt();
@@ -165,7 +165,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!,
-                  style: SomaText.small.copyWith(color: context.soma.danger)),
+                  style: context.text.small.copyWith(color: context.soma.danger)),
             ],
             const SizedBox(height: 16),
             PrimaryButton(
@@ -222,7 +222,7 @@ class _MethodOption extends StatelessWidget {
                   '${method.provider.label} · ${method.phone}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SomaText.label,
+                  style: context.text.label,
                 ),
               ),
               Icon(
@@ -256,7 +256,7 @@ class _AddMethodPrompt extends StatelessWidget {
         children: [
           Text(
             'You need a Mobile Money account to receive your earnings.',
-            style: SomaText.caption,
+            style: context.text.caption,
           ),
           const SizedBox(height: 8),
           TextButton(
@@ -267,7 +267,7 @@ class _AddMethodPrompt extends StatelessWidget {
             },
             child: Text(
               'Add Mobile Money account',
-              style: SomaText.labelBold.copyWith(color: context.soma.primary),
+              style: context.text.labelBold.copyWith(color: context.soma.primary),
             ),
           ),
         ],

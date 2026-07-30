@@ -61,12 +61,12 @@ class _NameScreenState extends ConsumerState<NameScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 44),
-                      Text("What's your name?", style: SomaText.h1),
+                      Text("What's your name?", style: context.text.h1),
                       const SizedBox(height: 10),
                       Text(
                         'Your rider sees your first name when they '
                         'pick up your package.',
-                        style: SomaText.body,
+                        style: context.text.body,
                       ),
                       const SizedBox(height: 30),
                       AppTextField(

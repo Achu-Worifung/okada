@@ -41,7 +41,7 @@ class RiderEarningsScreen extends ConsumerWidget {
           icon: Icon(Icons.arrow_back, color: context.soma.ink),
           onPressed: () => context.pop(),
         ),
-        title: Text('Earnings', style: SomaText.h3),
+        title: Text('Earnings', style: context.text.h3),
       ),
       backgroundColor: context.soma.surface,
       body: SafeArea(
@@ -73,7 +73,7 @@ class RiderEarningsScreen extends ConsumerWidget {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Withdrawals', style: SomaText.labelBold),
+                          Text('Withdrawals', style: context.text.labelBold),
                           const SizedBox(height: 10),
                           for (final p in list) _PayoutTile(payout: p),
                           const SizedBox(height: 12),
@@ -81,7 +81,7 @@ class RiderEarningsScreen extends ConsumerWidget {
                       ),
                 orElse: () => const SizedBox.shrink(),
               ),
-              Text('Completed deliveries', style: SomaText.labelBold),
+              Text('Completed deliveries', style: context.text.labelBold),
               const SizedBox(height: 10),
               history.when(
                 loading: () => const _HistorySkeleton(),
@@ -111,7 +111,10 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = earnings;
-    final faded = Colors.white.withValues(alpha: 0.85);
+    // The card is a primary fill, so its text is the on-primary colour rather
+    // than the scheme's greys — a neutral grey over green washes out.
+    final onFill = context.soma.onPrimary;
+    final faded = onFill.withValues(alpha: 0.85);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -122,11 +125,11 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Available balance', style: SomaText.caption.copyWith(color: faded)),
+          Text('Available balance', style: context.text.caption.copyWith(color: faded)),
           const SizedBox(height: 6),
           Text(
             value == null ? '—' : money(value.availableBalance),
-            style: SomaText.h1.copyWith(color: Colors.white),
+            style: context.text.h1.copyWith(color: onFill),
           ),
           const SizedBox(height: 4),
           Text(
@@ -136,7 +139,7 @@ class _SummaryCard extends StatelessWidget {
                     '${money(value.totalWithdrawn)} withdrawn · '
                     '${value.completedDeliveries} '
                     '${value.completedDeliveries == 1 ? 'delivery' : 'deliveries'}',
-            style: SomaText.caption.copyWith(color: faded),
+            style: context.text.caption.copyWith(color: faded),
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -144,8 +147,8 @@ class _SummaryCard extends StatelessWidget {
             child: FilledButton(
               onPressed: onWithdraw,
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                disabledBackgroundColor: Colors.white.withValues(alpha: 0.4),
+                backgroundColor: onFill,
+                disabledBackgroundColor: onFill.withValues(alpha: 0.4),
                 foregroundColor: context.soma.primary,
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: RoundedRectangleBorder(
@@ -154,7 +157,7 @@ class _SummaryCard extends StatelessWidget {
               ),
               child: Text(
                 'Withdraw',
-                style: SomaText.labelBold.copyWith(color: context.soma.primary),
+                style: context.text.labelBold.copyWith(color: context.soma.primary),
               ),
             ),
           ),
@@ -200,9 +203,9 @@ class _PayoutTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(money(payout.amount), style: SomaText.label),
+                  Text(money(payout.amount), style: context.text.label),
                   const SizedBox(height: 2),
-                  Text(_formatWhen(payout.createdAt), style: SomaText.caption),
+                  Text(_formatWhen(payout.createdAt), style: context.text.caption),
                 ],
               ),
             ),
@@ -212,7 +215,7 @@ class _PayoutTile extends StatelessWidget {
                 color: tint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(label, style: SomaText.caption.copyWith(color: color)),
+              child: Text(label, style: context.text.caption.copyWith(color: color)),
             ),
           ],
         ),
@@ -234,7 +237,7 @@ class _SummaryError extends StatelessWidget {
           color: context.soma.dangerTint,
           borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
         ),
-        child: Text(message, style: SomaText.small.copyWith(color: context.soma.danger)),
+        child: Text(message, style: context.text.small.copyWith(color: context.soma.danger)),
       );
 }
 
@@ -273,14 +276,14 @@ class _HistoryTile extends StatelessWidget {
                     delivery.dropoffAddress,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SomaText.label,
+                    style: context.text.label,
                   ),
                   const SizedBox(height: 2),
-                  Text(_formatWhen(delivery.createdAt), style: SomaText.caption),
+                  Text(_formatWhen(delivery.createdAt), style: context.text.caption),
                 ],
               ),
             ),
-            Text(money(delivery.fare.totalFare), style: SomaText.titleM),
+            Text(money(delivery.fare.totalFare), style: context.text.titleM),
           ],
         ),
       ),
@@ -314,7 +317,7 @@ class _HistoryError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(message, style: SomaText.small.copyWith(color: context.soma.danger));
+      Text(message, style: context.text.small.copyWith(color: context.soma.danger));
 }
 
 class _HistoryEmpty extends StatelessWidget {
@@ -326,7 +329,7 @@ class _HistoryEmpty extends StatelessWidget {
         child: Center(
           child: Text(
             'Completed deliveries will show up here.',
-            style: SomaText.caption,
+            style: context.text.caption,
             textAlign: TextAlign.center,
           ),
         ),

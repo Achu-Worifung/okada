@@ -72,11 +72,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Edit your\nprofile', style: SomaText.h1),
+                      Text('Edit your\nprofile', style: context.text.h1),
                       const SizedBox(height: 10),
                       Text(
                         'This is the name senders and riders will see.',
-                        style: SomaText.body,
+                        style: context.text.body,
                       ),
                       const SizedBox(height: 30),
                       AppTextField(

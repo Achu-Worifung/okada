@@ -140,7 +140,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
                 children: [
                   const SomaBackButton(),
                   const SizedBox(width: 14),
-                  Text('Add drop-off', style: SomaText.h3),
+                  Text('Add drop-off', style: context.text.h3),
                 ],
               ),
             ),
@@ -217,7 +217,7 @@ class _RecipientForm extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
       children: [
-        Text("Who's receiving it?", style: SomaText.labelBold),
+        Text("Who's receiving it?", style: context.text.labelBold),
         const SizedBox(height: 10),
         RecipientQuickFill(
           includeMe: false,
@@ -243,12 +243,12 @@ class _RecipientForm extends StatelessWidget {
             padding: const EdgeInsets.only(left: 16, right: 8),
             child: Text(
               '+233',
-              style: SomaText.label.copyWith(color: context.soma.textSecondary),
+              style: context.text.label.copyWith(color: context.soma.textSecondary),
             ),
           ),
         ),
         const SizedBox(height: 22),
-        Text('Package size', style: SomaText.labelBold),
+        Text('Package size', style: context.text.labelBold),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -294,7 +294,7 @@ class _SizeChip extends StatelessWidget {
         ),
         child: Text(
           size.label,
-          style: SomaText.label.copyWith(
+          style: context.text.label.copyWith(
             color: selected ? context.soma.primary : context.soma.ink,
             fontWeight: FontWeight.w700,
           ),
