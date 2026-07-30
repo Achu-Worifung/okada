@@ -12,6 +12,8 @@ import 'rider_controller.dart';
 import 'rider_offer_sheet.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
+import '../../auth/domain/auth_entities.dart';
+import '../../auth/presentation/auth_controller.dart';
 
 /// Rider home (screens 13–16): go online to receive job offers. Incoming offers
 /// surface as a countdown sheet; accepting opens the active-job screen.
@@ -132,6 +134,21 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
         );
         return;
       }
+    }
+    // Persist the mode flip, not just the navigation. Role *is* the app's mode
+    // (see the router redirect): if we only pushed to /home the user would stay
+    // a rider everywhere that reads role — Account would still show "Rider", and
+    // a relaunch would bounce them straight back here — leaving the confusing
+    // double-toggle as the only way back. If the update fails, surface it (with
+    // retry) and stay put rather than stranding them half-switched.
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .updateProfile(role: UserRole.sender);
+    } catch (error) {
+      if (!mounted) return;
+      showErrorSnack(context, error, onRetry: _switchToSenderMode);
+      return;
     }
     if (!mounted) return;
     context.go('/home');
