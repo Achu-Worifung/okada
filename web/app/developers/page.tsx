@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CodeBlock } from "@/components/docs/code-block";
+import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout } from "@/components/docs/primitives";
 import { Icon } from "@/components/icons";
@@ -36,6 +36,69 @@ curl -X POST ${developers.apiBase}/partner/deliveries \\
     "recipient_phone": "+233209876543",
     "payment_method": "cash"
   }'`;
+
+const QUICKSTART_JS = `// 1. Price the route (optional — booking prices it anyway)
+const quote = await fetch("${developers.apiBase}/partner/quotes", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${process.env.SOMA_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    pickup_lat: 5.556, pickup_lng: -0.182,
+    dropoff_lat: 5.636, dropoff_lng: -0.153,
+  }),
+}).then((r) => r.json());
+
+// 2. Book it
+const delivery = await fetch("${developers.apiBase}/partner/deliveries", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${process.env.SOMA_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    pickup_address: "Osu, Accra",
+    pickup_lat: 5.556, pickup_lng: -0.182,
+    dropoff_address: "East Legon, Accra",
+    dropoff_lat: 5.636, dropoff_lng: -0.153,
+    package_size: "small",
+    recipient_name: "Ama",
+    recipient_phone: "+233209876543",
+    payment_method: "cash",
+  }),
+}).then((r) => r.json());`;
+
+const QUICKSTART_PY = `import os
+import requests
+
+auth = {"Authorization": f"Bearer {os.environ['SOMA_API_KEY']}"}
+
+# 1. Price the route (optional — booking prices it anyway)
+quote = requests.post(
+    "${developers.apiBase}/partner/quotes",
+    headers=auth,
+    json={
+        "pickup_lat": 5.5560, "pickup_lng": -0.1820,
+        "dropoff_lat": 5.6360, "dropoff_lng": -0.1530,
+    },
+).json()
+
+# 2. Book it
+delivery = requests.post(
+    "${developers.apiBase}/partner/deliveries",
+    headers=auth,
+    json={
+        "pickup_address": "Osu, Accra",
+        "pickup_lat": 5.5560, "pickup_lng": -0.1820,
+        "dropoff_address": "East Legon, Accra",
+        "dropoff_lat": 5.6360, "dropoff_lng": -0.1530,
+        "package_size": "small",
+        "recipient_name": "Ama",
+        "recipient_phone": "+233209876543",
+        "payment_method": "cash",
+    },
+).json()`;
 
 export default function DevelopersPage() {
   return (
@@ -117,7 +180,13 @@ export default function DevelopersPage() {
         With <code>SOMA_API_KEY</code> in your server&rsquo;s environment, this is
         the whole integration:
       </p>
-      <CodeBlock code={QUICKSTART} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: QUICKSTART },
+          { label: "JavaScript", lang: "javascript", code: QUICKSTART_JS },
+          { label: "Python", lang: "python", code: QUICKSTART_PY },
+        ]}
+      />
 
       <Callout title="Everything is server-side">
         A key books deliveries and spends real money. Keep it on your server, out

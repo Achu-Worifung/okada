@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
+import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { authentication, developers } from "@/content/developers";
@@ -16,6 +17,18 @@ Content-Type: application/json`;
 
 const CURL = `curl ${developers.apiBase}/partner/deliveries \\
   -H "Authorization: Bearer $SOMA_API_KEY"`;
+
+const AUTH_JS = `const res = await fetch("${developers.apiBase}/partner/deliveries", {
+  headers: { Authorization: \`Bearer \${process.env.SOMA_API_KEY}\` },
+});`;
+
+const AUTH_PY = `import os
+import requests
+
+res = requests.get(
+    "${developers.apiBase}/partner/deliveries",
+    headers={"Authorization": f"Bearer {os.environ['SOMA_API_KEY']}"},
+)`;
 
 const LIMITED = `HTTP/1.1 429 Too Many Requests
 Retry-After: 60
@@ -38,7 +51,13 @@ export default function AuthenticationPage() {
       <h2>{authentication.sections[0].heading}</h2>
       <p>{authentication.sections[0].body}</p>
       <CodeBlock code={HEADER} lang="http" title="Request headers" />
-      <CodeBlock code={CURL} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: CURL },
+          { label: "JavaScript", lang: "javascript", code: AUTH_JS },
+          { label: "Python", lang: "python", code: AUTH_PY },
+        ]}
+      />
 
       <h2>Anatomy of a key</h2>
       <RefTable

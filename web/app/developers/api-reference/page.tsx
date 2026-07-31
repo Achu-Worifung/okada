@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
+import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, EndpointList, RefTable } from "@/components/docs/primitives";
 import { developers, reference } from "@/content/developers";
@@ -44,6 +45,48 @@ const BOOK_REQUEST = `curl -X POST ${developers.apiBase}/partner/deliveries \\
     "verification_method": "otp"
   }'`;
 
+const BOOK_JS = `const res = await fetch("${developers.apiBase}/partner/deliveries", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${process.env.SOMA_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    pickup_address: "Osu, Accra",
+    pickup_lat: 5.556, pickup_lng: -0.182,
+    dropoff_address: "East Legon, Accra",
+    dropoff_lat: 5.636, dropoff_lng: -0.153,
+    package_size: "small",
+    package_description: "Two shirts, boxed",
+    recipient_name: "Ama",
+    recipient_phone: "+233209876543",
+    payment_method: "cash",
+    verification_method: "otp",
+  }),
+});
+const delivery = await res.json();`;
+
+const BOOK_PY = `import os
+import requests
+
+res = requests.post(
+    "${developers.apiBase}/partner/deliveries",
+    headers={"Authorization": f"Bearer {os.environ['SOMA_API_KEY']}"},
+    json={
+        "pickup_address": "Osu, Accra",
+        "pickup_lat": 5.5560, "pickup_lng": -0.1820,
+        "dropoff_address": "East Legon, Accra",
+        "dropoff_lat": 5.6360, "dropoff_lng": -0.1530,
+        "package_size": "small",
+        "package_description": "Two shirts, boxed",
+        "recipient_name": "Ama",
+        "recipient_phone": "+233209876543",
+        "payment_method": "cash",
+        "verification_method": "otp",
+    },
+)
+delivery = res.json()`;
+
 const BOOK_RESPONSE = `{
   "id": "8f3b2c1e-...",
   "status": "pending",
@@ -70,6 +113,24 @@ const BOOK_RESPONSE = `{
 const LIST = `curl "${developers.apiBase}/partner/deliveries?limit=20&offset=0" \\
   -H "Authorization: Bearer $SOMA_API_KEY"`;
 
+const LIST_JS = `const url = new URL("${developers.apiBase}/partner/deliveries");
+url.search = new URLSearchParams({ limit: "20", offset: "0" }).toString();
+
+const res = await fetch(url, {
+  headers: { Authorization: \`Bearer \${process.env.SOMA_API_KEY}\` },
+});
+const deliveries = await res.json();`;
+
+const LIST_PY = `import os
+import requests
+
+res = requests.get(
+    "${developers.apiBase}/partner/deliveries",
+    headers={"Authorization": f"Bearer {os.environ['SOMA_API_KEY']}"},
+    params={"limit": 20, "offset": 0},
+)
+deliveries = res.json()`;
+
 export default function ApiReferencePage() {
   return (
     <DocsShell
@@ -92,7 +153,13 @@ export default function ApiReferencePage() {
         The one call that matters. Soma prices the route, charges it to the
         payment method you name, and starts looking for a rider immediately.
       </p>
-      <CodeBlock code={BOOK_REQUEST} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: BOOK_REQUEST },
+          { label: "JavaScript", lang: "javascript", code: BOOK_JS },
+          { label: "Python", lang: "python", code: BOOK_PY },
+        ]}
+      />
       <CodeBlock code={BOOK_RESPONSE} lang="json" title="201 response" />
 
       <h3>Request fields</h3>
@@ -123,7 +190,13 @@ export default function ApiReferencePage() {
         account&rsquo;s deliveries newest-first. Both are the same records the
         dashboard shows.
       </p>
-      <CodeBlock code={LIST} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: LIST },
+          { label: "JavaScript", lang: "javascript", code: LIST_JS },
+          { label: "Python", lang: "python", code: LIST_PY },
+        ]}
+      />
 
       <h3>Statuses</h3>
       <p>
