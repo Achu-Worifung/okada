@@ -162,6 +162,25 @@ async def test_deliveries_status_filter_and_search(
     assert miss.json()["total"] == 0
 
 
+async def test_deliveries_search_by_sender_counts_consistently(
+    client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
+) -> None:
+    # A search that matches only via the sender join must be reflected in the
+    # page total too — otherwise total=0 while items has a row and the UI can't
+    # paginate. (Regression: count query used to omit the sender/rider joins.)
+    await client.patch(
+        "/api/v1/users/me", headers=auth_headers, json={"name": "Yaa Sender"}
+    )
+    await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+
+    resp = await client.get(
+        "/api/v1/admin/deliveries", params={"q": "Yaa Sender"}, headers=_ADMIN
+    )
+    assert resp.status_code == 200, resp.text
+    page = resp.json()
+    assert page["total"] == len(page["items"]) == 1
+
+
 async def test_delivery_detail_has_timeline(
     client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
 ) -> None:

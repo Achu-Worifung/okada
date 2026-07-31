@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from app.core.exceptions import NotFoundError
 from app.modules.admin.repository import ACTIVE_STATUSES, AdminRepository
@@ -19,11 +20,28 @@ from app.modules.admin.schemas import (
     AdminOverview,
 )
 from app.modules.deliveries.models import Delivery
-from app.modules.enums import DeliveryStatus, UserRole, VerificationStatus
+from app.modules.enums import (
+    DeliveryStatus,
+    DocumentStatus,
+    DocumentType,
+    UserRole,
+    VerificationStatus,
+)
 from app.modules.riders.models import Rider
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
 from app.modules.verification.service import derive_status
+
+
+class _DocStatus(NamedTuple):
+    """The slice of a document ``derive_status`` reads — its type and status.
+
+    Lets the overview derive the review backlog from a narrow projection rather
+    than fully-hydrated ``RiderDocument`` rows, while reusing that one helper.
+    """
+
+    type: DocumentType
+    status: DocumentStatus
 
 
 def _start_of_today() -> datetime:
@@ -56,11 +74,14 @@ class AdminService:
         roles = await self._repo.user_role_counts()
         online_riders = await self._repo.online_rider_count()
 
-        # Derive the verification backlog from every document on file.
-        docs = await self._repo.all_documents()
-        by_user: dict[uuid.UUID, list[RiderDocument]] = {}
-        for doc in docs:
-            by_user.setdefault(doc.user_id, []).append(doc)
+        # Derive the verification backlog from every document on file. We read a
+        # narrow (user_id, type, status) projection and feed it through the same
+        # ``derive_status`` the rest of the app uses, so the definition of the
+        # backlog stays in one place.
+        rows = await self._repo.document_status_rows()
+        by_user: dict[uuid.UUID, list[_DocStatus]] = {}
+        for user_id, doc_type, status in rows:
+            by_user.setdefault(user_id, []).append(_DocStatus(doc_type, status))
         pending = action_needed = 0
         for user_docs in by_user.values():
             state = derive_status(user_docs)
