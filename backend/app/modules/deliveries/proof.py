@@ -46,10 +46,12 @@ class DeliveryProofService:
         repository: DeliveryRepository,
         storage: FileStorage | None = None,
         sms_sender: SmsSender | None = None,
+        web_base_url: str = "https://soma.gh",
     ) -> None:
         self._repository = repository
         self._storage = storage
         self._sms = sms_sender
+        self._web_base_url = web_base_url.rstrip("/")
 
     # ----- photo upload -----------------------------------------------------
 
@@ -145,25 +147,34 @@ class DeliveryProofService:
 
     # ----- handover codes ---------------------------------------------------
 
-    async def send_codes(self, delivery: Delivery) -> None:
-        """Best-effort SMS of the handover PIN to every recipient — the final
-        drop and each waypoint. A failure here must never block the rider being
+    async def notify_recipients(self, delivery: Delivery) -> None:
+        """Best-effort SMS to every recipient — the final drop and each waypoint
+        — the moment a rider is assigned: a link to follow the delivery live on
+        the web, plus the handover PIN when the sender chose OTP verification.
+
+        The recipient isn't assumed to have the app, so the tracking link is how
+        they see the rider and progress; the PIN rides along in the same message
+        when there is one. A failure here must never block the rider being
         assigned the job."""
-        if delivery.verification_method is not VerificationMethod.OTP or self._sms is None:
+        if self._sms is None:
             return
+        link = f"{self._web_base_url}/track?id={delivery.id}"
+        is_otp = delivery.verification_method is VerificationMethod.OTP
         targets = [(delivery.recipient_phone, delivery.verification_code)]
         targets += [(s.recipient_phone, s.verification_code) for s in delivery.stops]
         for phone, code in targets:
-            if not code:
+            if not phone:
                 continue
-            try:
-                await self._sms.send(
-                    phone,
-                    f"Your Soma delivery PIN is {code}. "
-                    f"Give it to the rider on drop-off.",
+            message = f"Your Soma delivery is on the way. Track it live: {link}"
+            if is_otp and code:
+                message += (
+                    f" Your handover PIN is {code} — give it to the rider "
+                    f"on drop-off."
                 )
+            try:
+                await self._sms.send(phone, message)
             except Exception as exc:  # noqa: BLE001 - best-effort, never fatal
-                logger.warning("delivery_otp_sms_failed", error=str(exc))
+                logger.warning("recipient_sms_failed", error=str(exc))
 
     # ----- internals --------------------------------------------------------
 

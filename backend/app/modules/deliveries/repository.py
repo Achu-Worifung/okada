@@ -9,6 +9,8 @@ from sqlalchemy.orm import selectinload
 from app.core.repository import BaseRepository
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.enums import DeliveryStatus
+from app.modules.riders.models import Rider
+from app.modules.users.models import User
 
 # A rider is actively carrying out a delivery in these states.
 _ACTIVE_STATUSES = (
@@ -75,6 +77,31 @@ class DeliveryRepository(BaseRepository[Delivery]):
         )
         count, total = result.one()
         return int(count), float(total)
+
+    async def get_rider_summary(
+        self, rider_id: uuid.UUID
+    ) -> tuple[str | None, str | None, float | None] | None:
+        """(name, vehicle, average rating) for an assigned rider — the public
+        tracking card's rider details. None if the user id has no account.
+
+        The rating is averaged over every rated delivery this rider completed,
+        so it reflects the rider, not the trip being tracked."""
+        result = await self.session.execute(
+            select(User.name, Rider.vehicle, func.avg(Delivery.rating))
+            .select_from(User)
+            .outerjoin(Rider, Rider.user_id == User.id)
+            .outerjoin(
+                Delivery,
+                (Delivery.rider_id == User.id) & (Delivery.rating.isnot(None)),
+            )
+            .where(User.id == rider_id)
+            .group_by(User.name, Rider.vehicle)
+        )
+        row = result.first()
+        if row is None:
+            return None
+        name, vehicle, avg_rating = row
+        return name, vehicle, (round(float(avg_rating), 1) if avg_rating is not None else None)
 
     async def add_event(self, event: DeliveryEvent) -> DeliveryEvent:
         self.session.add(event)

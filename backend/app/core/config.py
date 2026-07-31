@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
     api_v1_prefix: str = "/api/v1"
+    # Public base URL of the marketing/web site, used to build the recipient
+    # tracking links texted on rider assignment (``{web_base_url}/track?id=...``).
+    # No trailing slash. Point this at the deployed site in production.
+    web_base_url: str = "https://soma.gh"
     # NoDecode: skip pydantic-settings' automatic JSON decode so the
     # comma-separated string form is handled by _split_origins below.
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])

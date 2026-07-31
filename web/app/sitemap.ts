@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
         changeFrequency: "monthly" as const,
         priority: item.href === "/developers" ? 0.8 : 0.6,
       })),
+    { url: `${site.url}/track`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${site.url}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     { url: `${site.url}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     { url: `${site.url}/contact`, lastModified: now, changeFrequency: "yearly", priority: 0.5 },

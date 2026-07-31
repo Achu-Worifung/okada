@@ -103,6 +103,7 @@ class DeliveryService:
         storage: FileStorage | None = None,
         call_teardown: CallTeardown | None = None,
         webhook_emitter: WebhookEmitter | None = None,
+        web_base_url: str = "https://soma.gh",
     ) -> None:
         self._repository = repository
         self._pricing = pricing
@@ -115,7 +116,10 @@ class DeliveryService:
         self._dispatcher = dispatcher or NullDispatcher()
         self._notifier = notifier or NullNotifier()
         self._proof = DeliveryProofService(
-            repository=repository, storage=storage, sms_sender=sms_sender
+            repository=repository,
+            storage=storage,
+            sms_sender=sms_sender,
+            web_base_url=web_base_url,
         )
         self._call_teardown = call_teardown or NullCallTeardown()
         self._webhook = webhook_emitter or NullWebhookEmitter()
@@ -568,9 +572,10 @@ class DeliveryService:
         await self._append_event(
             delivery, payload.status, lat=payload.lat, lng=payload.lng, note=payload.note
         )
-        # Text the recipient their handover code the moment a rider is assigned.
+        # Text every recipient a live tracking link (and the handover PIN, when
+        # the delivery uses OTP) the moment a rider is assigned.
         if payload.status is DeliveryStatus.ACCEPTED:
-            await self._proof.send_codes(delivery)
+            await self._proof.notify_recipients(delivery)
         # The trip is over — deactivate any masked call numbers so they can't be
         # reused past the delivery. Best-effort: never block the transition.
         if payload.status in _TERMINAL_STATUSES:

@@ -155,6 +155,85 @@ export type Delivery = {
   created_at: string;
 };
 
+/* --------------------------------------------------------- public tracking ---
+   The PII-redacted view a tracking-link holder sees. Mirrors the backend's
+   PublicTrackingRead (app/modules/tracking/schemas.py). No token required —
+   the delivery id is itself the unguessable tracking reference.
+   -------------------------------------------------------------------------- */
+
+export type DeliveryStatus =
+  | "pending"
+  | "accepted"
+  | "picked_up"
+  | "in_transit"
+  | "delivered"
+  | "cancelled"
+  | "expired";
+
+export type StopStatus = "pending" | "in_transit" | "delivered";
+
+export type TrackingEvent = {
+  status: DeliveryStatus;
+  note: string | null;
+  lat: number | null;
+  lng: number | null;
+  created_at: string;
+};
+
+export type TrackingStop = {
+  sequence: number;
+  dropoff_address: string;
+  recipient_name: string;
+  status: StopStatus;
+  delivered_at: string | null;
+  /** Cumulative minutes until the rider reaches this drop; null when not live. */
+  eta_min: number | null;
+};
+
+export type TrackingRider = {
+  name: string | null;
+  vehicle: string | null;
+  rating: number | null;
+};
+
+export type PublicTracking = {
+  reference: string;
+  status: DeliveryStatus;
+  package_size: "small" | "medium" | "large";
+  pickup_address: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  dropoff_address: string;
+  dropoff_lat: number;
+  dropoff_lng: number;
+  recipient_name: string;
+  scheduled_at: string | null;
+  created_at: string;
+  /** Minutes to the final drop (this delivery's recipient); null when not live. */
+  eta_min: number | null;
+  rider: TrackingRider | null;
+  events: TrackingEvent[];
+  stops: TrackingStop[];
+};
+
+/** A delivery id, tolerant of a pasted "SOMA-xxxxxxxx" reference or a full
+ *  tracking URL — we pull the last id/hex-looking token out of whatever the
+ *  user pastes. Returns the trimmed candidate; the API validates the rest. */
+export function normalizeTrackingInput(raw: string): string {
+  const trimmed = raw.trim();
+  // A pasted tracking URL — take the id segment.
+  const urlMatch = trimmed.match(/track\/([^/?#]+)/i);
+  if (urlMatch) return urlMatch[1];
+  return trimmed;
+}
+
+export const trackingApi = {
+  get: (deliveryId: string) =>
+    apiRequest<PublicTracking>(
+      `/track/${encodeURIComponent(deliveryId)}/public`,
+    ),
+};
+
 export const developerApi = {
   register: (body: { email: string; password: string; company: string }) =>
     apiRequest<AuthResponse>("/developer/register", { method: "POST", body }),
