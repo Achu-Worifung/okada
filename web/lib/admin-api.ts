@@ -1,0 +1,267 @@
+/**
+ * Browser client for the Soma admin console.
+ *
+ * The admin surface is authenticated by the shared `X-Admin-Key` secret (the
+ * same one the backend's verification/partner-key admin uses), not a JWT — so
+ * this is a thin sibling of `lib/api.ts` that swaps the header. The key lives in
+ * this browser's localStorage and is only ever sent straight to the Soma API;
+ * the Next server never sees it, so `/admin` stays static like the rest of the
+ * site.
+ */
+
+import { ApiError, API_BASE_URL } from "@/lib/api";
+
+export { ApiError, API_BASE_URL };
+
+const KEY_STORE = "soma.admin.key";
+
+export function readAdminKey(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(KEY_STORE);
+  } catch {
+    return null;
+  }
+}
+
+export function writeAdminKey(key: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (key === null) window.localStorage.removeItem(KEY_STORE);
+    else window.localStorage.setItem(KEY_STORE, key);
+  } catch {
+    /* storage can be blocked; the console still works, it just won't persist */
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  params?: Record<string, string | number | undefined | null>;
+};
+
+function withQuery(path: string, params?: RequestOptions["params"]): string {
+  if (!params) return path;
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(name, String(value));
+    }
+  }
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+/** One admin request, unwrapping the backend's `{error:{code,message}}` envelope. */
+export async function adminRequest<T>(
+  key: string,
+  path: string,
+  { method = "GET", body, params }: RequestOptions = {},
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${withQuery(path, params)}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        "X-Admin-Key": key,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(
+      `Could not reach the API at ${API_BASE_URL}. Check that the backend is running.`,
+      0,
+      "network_error",
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const envelope = (payload as { error?: { code?: string; message?: string } } | null)
+      ?.error;
+    throw new ApiError(
+      envelope?.message ?? `Request failed (${response.status}).`,
+      response.status,
+      envelope?.code ?? "http_error",
+    );
+  }
+
+  return payload as T;
+}
+
+/* ---------------------------------------------------------------- types ---
+   Mirrors of app/modules/admin/schemas.py — only the fields the console reads.
+   -------------------------------------------------------------------------- */
+
+export type DeliveryStatus =
+  | "pending"
+  | "accepted"
+  | "picked_up"
+  | "in_transit"
+  | "delivered"
+  | "cancelled"
+  | "expired";
+
+export type VerificationStatus =
+  | "incomplete"
+  | "pending"
+  | "action_needed"
+  | "approved";
+
+export type DocumentStatus = "pending" | "approved" | "rejected";
+
+export type AdminOverview = {
+  total_deliveries: number;
+  pending_deliveries: number;
+  active_deliveries: number;
+  delivered_deliveries: number;
+  cancelled_deliveries: number;
+  expired_deliveries: number;
+  deliveries_today: number;
+  status_breakdown: Record<string, number>;
+  revenue_total: number;
+  revenue_today: number;
+  average_fare: number;
+  total_users: number;
+  total_senders: number;
+  total_riders: number;
+  online_riders: number;
+  pending_verifications: number;
+  action_needed_drivers: number;
+};
+
+export type AdminDelivery = {
+  id: string;
+  status: DeliveryStatus;
+  order_group_id: string | null;
+  pickup_address: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  dropoff_address: string;
+  dropoff_lat: number;
+  dropoff_lng: number;
+  stop_count: number;
+  package_size: string;
+  recipient_name: string;
+  recipient_phone: string;
+  scheduled_at: string | null;
+  total_fare: number;
+  payment_method: string;
+  payment_status: string;
+  rating: number | null;
+  sender_id: string;
+  sender_name: string | null;
+  sender_phone: string | null;
+  rider_id: string | null;
+  rider_name: string | null;
+  rider_phone: string | null;
+  created_at: string;
+};
+
+export type AdminDeliveryEvent = {
+  status: DeliveryStatus;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  created_at: string;
+};
+
+export type AdminDeliveryDetail = AdminDelivery & {
+  base_fare: number;
+  distance_km: number;
+  distance_fee: number;
+  service_fee: number;
+  package_description: string | null;
+  events: AdminDeliveryEvent[];
+};
+
+export type AdminDeliveryPage = {
+  total: number;
+  items: AdminDelivery[];
+};
+
+export type AdminDriverDocument = {
+  id: string;
+  type: string;
+  status: DocumentStatus;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminDriver = {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  avatar_initial: string | null;
+  joined_at: string;
+  is_online: boolean;
+  vehicle: string | null;
+  verification_status: VerificationStatus;
+  completed_deliveries: number;
+  total_earned: number;
+  documents: AdminDriverDocument[];
+};
+
+export type AdminDriverPage = {
+  total: number;
+  items: AdminDriver[];
+};
+
+/**
+ * Fetch a driver document's file as an object URL for an `<img>`/`<iframe>`.
+ *
+ * The file endpoint is header-authenticated (`X-Admin-Key`), which a bare
+ * `<img src>` can't send — so we fetch the bytes with the header and hand back a
+ * blob URL. Revoke it with {@link URL.revokeObjectURL} when the viewer closes.
+ */
+export async function fetchDocumentObjectUrl(
+  key: string,
+  documentId: string,
+): Promise<string> {
+  const response = await fetch(
+    `${API_BASE_URL}/admin/drivers/documents/${documentId}/file`,
+    { headers: { "X-Admin-Key": key } },
+  );
+  if (!response.ok) {
+    throw new ApiError(
+      `Could not load the document (${response.status}).`,
+      response.status,
+      "document_error",
+    );
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+export const adminApi = {
+  overview: (key: string) => adminRequest<AdminOverview>(key, "/admin/overview"),
+
+  deliveries: (
+    key: string,
+    params: { status?: string; q?: string; limit?: number; offset?: number },
+  ) => adminRequest<AdminDeliveryPage>(key, "/admin/deliveries", { params }),
+
+  delivery: (key: string, id: string) =>
+    adminRequest<AdminDeliveryDetail>(key, `/admin/deliveries/${id}`),
+
+  drivers: (key: string, params: { q?: string; limit?: number; offset?: number }) =>
+    adminRequest<AdminDriverPage>(key, "/admin/drivers", { params }),
+
+  driver: (key: string, userId: string) =>
+    adminRequest<AdminDriver>(key, `/admin/drivers/${userId}`),
+
+  reviewDocument: (
+    key: string,
+    documentId: string,
+    body: { status: DocumentStatus; note?: string | null },
+  ) =>
+    adminRequest<AdminDriverDocument>(
+      key,
+      `/admin/drivers/documents/${documentId}/review`,
+      { method: "POST", body },
+    ),
+};

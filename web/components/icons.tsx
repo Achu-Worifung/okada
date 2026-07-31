@@ -112,6 +112,33 @@ const paths: Record<IconName, React.ReactNode> = {
       <path d="M5.5 16.8 9.4 8.6h5.2l3.9 8.2M14.6 8.6l1.3-2.9h2.6M8.4 8.6h5.6" />
     </>
   ),
+  grid: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.4" />
+      <path d="M3.5 19.5c0-3 2.5-4.8 5.5-4.8s5.5 1.8 5.5 4.8" />
+      <path d="M16 5.1a3.4 3.4 0 0 1 0 6.6M17.5 14.9c2.3.5 3.9 2.2 3.9 4.6" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+      <path d="M20 4v4h-4" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m20 20-4.8-4.8" />
+    </>
+  ),
   whatsapp: (
     <>
       <path d="M20.6 11.9a8.6 8.6 0 0 1-12.8 7.5L3.4 20.6l1.3-4.3A8.6 8.6 0 1 1 20.6 11.9Z" />

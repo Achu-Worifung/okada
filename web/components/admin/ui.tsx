@@ -1,0 +1,357 @@
+"use client";
+
+import { useId } from "react";
+import { Icon } from "@/components/icons";
+import type { IconName } from "@/content/site";
+import type {
+  DeliveryStatus,
+  VerificationStatus,
+} from "@/lib/admin-api";
+
+/** Admin-console primitives, layered on the shared Soma tokens. The developer
+ *  dashboard's Button/Field/Notice are reused directly; these add the
+ *  operations-view chrome (stat cards, tabs, chips, tables). */
+
+export function StatCard({
+  icon,
+  label,
+  value,
+  sub,
+  tone = "neutral",
+}: {
+  icon: IconName;
+  label: string;
+  value: string | number;
+  sub?: string;
+  tone?: "neutral" | "signal" | "warn";
+}) {
+  const accent = {
+    neutral: "text-slate",
+    signal: "text-signal",
+    warn: "text-[#a3211e]",
+  }[tone];
+  return (
+    <div className="rounded-card border border-border bg-surface p-5">
+      <div className="flex items-center justify-between">
+        <p className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
+          {label}
+        </p>
+        <Icon name={icon} size={18} strokeWidth={2} className={accent} />
+      </div>
+      <p className="mt-3 text-h3 font-extrabold tracking-[-0.02em] text-ink">
+        {value}
+      </p>
+      {sub && <p className="mt-1 text-micro text-secondary">{sub}</p>}
+    </div>
+  );
+}
+
+/** The status-language of the whole console: one colour per delivery state. */
+const DELIVERY_TONE: Record<
+  DeliveryStatus,
+  { dot: string; text: string; bg: string }
+> = {
+  pending: { dot: "bg-[#c8871b]", text: "text-[#8a5e13]", bg: "bg-[#fbf1de]" },
+  accepted: { dot: "bg-signal", text: "text-tint-ink", bg: "bg-tint" },
+  picked_up: { dot: "bg-signal", text: "text-tint-ink", bg: "bg-tint" },
+  in_transit: { dot: "bg-signal", text: "text-tint-ink", bg: "bg-tint" },
+  delivered: { dot: "bg-slate", text: "text-slate", bg: "bg-soft" },
+  cancelled: { dot: "bg-[#c0605d]", text: "text-[#a3211e]", bg: "bg-[#fdf3f2]" },
+  expired: { dot: "bg-[#c0605d]", text: "text-[#a3211e]", bg: "bg-[#fdf3f2]" },
+};
+
+const ACTIVE: DeliveryStatus[] = ["accepted", "picked_up", "in_transit"];
+
+export function DeliveryStatusPill({ status }: { status: DeliveryStatus }) {
+  const tone = DELIVERY_TONE[status] ?? DELIVERY_TONE.pending;
+  const live = ACTIVE.includes(status);
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-micro font-bold ${tone.bg} ${tone.text}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 rounded-full ${tone.dot} ${live ? "animate-pulse" : ""}`}
+      />
+      {status.replace(/_/g, " ")}
+    </span>
+  );
+}
+
+const VERIFY_TONE: Record<
+  VerificationStatus,
+  { text: string; bg: string; label: string }
+> = {
+  approved: { text: "text-tint-ink", bg: "bg-tint", label: "Approved" },
+  pending: { text: "text-[#8a5e13]", bg: "bg-[#fbf1de]", label: "Awaiting review" },
+  action_needed: {
+    text: "text-[#a3211e]",
+    bg: "bg-[#fdf3f2]",
+    label: "Action needed",
+  },
+  incomplete: { text: "text-slate", bg: "bg-soft", label: "Incomplete" },
+};
+
+export function VerificationPill({ status }: { status: VerificationStatus }) {
+  const tone = VERIFY_TONE[status] ?? VERIFY_TONE.incomplete;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-micro font-bold ${tone.bg} ${tone.text}`}
+    >
+      {tone.label}
+    </span>
+  );
+}
+
+/** A pill-group tab bar. */
+export function Tabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: { id: T; label: string; icon: IconName; badge?: number }[];
+  active: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Admin sections"
+      className="flex flex-wrap gap-1 rounded-field bg-soft p-1"
+    >
+      {tabs.map((tab) => {
+        const on = active === tab.id;
+        return (
+          <button
+            key={tab.id}
+            role="tab"
+            type="button"
+            aria-selected={on}
+            onClick={() => onChange(tab.id)}
+            className={`inline-flex h-10 items-center gap-2 rounded-[10px] px-4 text-small font-bold transition-colors duration-150 ${
+              on ? "bg-surface text-ink shadow-sm" : "text-secondary hover:text-ink"
+            }`}
+          >
+            <Icon name={tab.icon} size={17} strokeWidth={2} />
+            {tab.label}
+            {tab.badge !== undefined && tab.badge > 0 && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-signal px-1.5 text-[0.6875rem] font-extrabold text-white">
+                {tab.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const id = useId();
+  return (
+    <div className="relative flex-1 sm:max-w-xs">
+      <Icon
+        name="search"
+        size={17}
+        strokeWidth={2}
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+      />
+      <input
+        id={id}
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-11 w-full rounded-field border border-border bg-surface pl-10 pr-3.5 text-small text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none"
+      />
+    </div>
+  );
+}
+
+/** A small segmented filter (status / verification). */
+export function FilterChips<T extends string>({
+  options,
+  active,
+  onChange,
+}: {
+  options: { id: T; label: string }[];
+  active: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((option) => {
+        const on = active === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            aria-pressed={on}
+            className={`h-9 rounded-full border px-3.5 text-micro font-bold transition-colors duration-150 ${
+              on
+                ? "border-signal bg-tint text-tint-ink"
+                : "border-border text-secondary hover:border-slate hover:text-ink"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A live/paused auto-refresh toggle with the last-updated time. */
+export function RefreshBar({
+  live,
+  onToggle,
+  onRefresh,
+  updatedAt,
+  busy,
+}: {
+  live: boolean;
+  onToggle: () => void;
+  onRefresh: () => void;
+  updatedAt: Date | null;
+  busy: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      {updatedAt && (
+        <span className="hidden text-micro text-muted sm:inline">
+          Updated {updatedAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onRefresh}
+        aria-label="Refresh now"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-field border border-border text-secondary transition-colors duration-150 hover:border-slate hover:text-ink"
+      >
+        <Icon
+          name="refresh"
+          size={16}
+          strokeWidth={2.2}
+          className={busy ? "animate-spin" : ""}
+        />
+      </button>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={live}
+        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-micro font-bold transition-colors duration-150 ${
+          live
+            ? "border-signal bg-tint text-tint-ink"
+            : "border-border text-secondary hover:border-slate"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-signal" : "bg-muted"}`}
+        />
+        {live ? "Live" : "Paused"}
+      </button>
+    </div>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  body,
+}: {
+  icon: IconName;
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className="rounded-card border border-dashed border-border px-6 py-14 text-center">
+      <Icon name={icon} size={26} strokeWidth={1.6} className="mx-auto text-muted" />
+      <p className="mt-3 text-body font-extrabold text-ink">{title}</p>
+      <p className="measure mx-auto mt-1.5 text-small text-secondary">{body}</p>
+    </div>
+  );
+}
+
+/** Pagination footer shared by both tables. */
+export function Pager({
+  offset,
+  limit,
+  total,
+  onOffset,
+}: {
+  offset: number;
+  limit: number;
+  total: number;
+  onOffset: (offset: number) => void;
+}) {
+  if (total === 0) return null;
+  const from = offset + 1;
+  const to = Math.min(offset + limit, total);
+  const canPrev = offset > 0;
+  const canNext = to < total;
+  return (
+    <div className="mt-5 flex items-center justify-between">
+      <p className="text-micro text-muted">
+        {from}–{to} of {total}
+      </p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={!canPrev}
+          onClick={() => onOffset(Math.max(0, offset - limit))}
+          className="inline-flex h-9 items-center gap-1 rounded-field border border-border px-3 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
+        >
+          <Icon name="chevronLeft" size={15} strokeWidth={2.2} />
+          Prev
+        </button>
+        <button
+          type="button"
+          disabled={!canNext}
+          onClick={() => onOffset(offset + limit)}
+          className="inline-flex h-9 items-center gap-1 rounded-field border border-border px-3 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
+        >
+          Next
+          <Icon name="chevronRight" size={15} strokeWidth={2.2} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Short relative time ("3m ago"), falling back to an absolute date. */
+export function relativeTime(iso: string | null): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const diff = Date.now() - date.getTime();
+  const mins = Math.round(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function money(value: number): string {
+  return `GHS ${value.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}

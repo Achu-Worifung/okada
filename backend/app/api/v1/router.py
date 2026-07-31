@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.modules.admin.router import router as admin_router
 from app.modules.api_keys.admin_router import admin_router as api_keys_admin_router
 from app.modules.api_keys.partner_router import router as partner_router
 from app.modules.auth.router import router as auth_router
@@ -43,3 +44,4 @@ api_router.include_router(verification_admin_router)
 api_router.include_router(partner_router)
 api_router.include_router(developers_router)
 api_router.include_router(api_keys_admin_router)
+api_router.include_router(admin_router)
