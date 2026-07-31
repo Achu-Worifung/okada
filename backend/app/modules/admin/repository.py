@@ -1,0 +1,238 @@
+"""Cross-cutting read queries for the admin console.
+
+Unlike the per-module repositories, these deliberately reach across aggregates
+(a delivery *and* its two users, a rider *and* their documents *and* their
+earnings) — that join is exactly what a platform-wide operator view is for. Kept
+here rather than in the feature repositories so no owner-scoped path can
+accidentally grow an unscoped query.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import aliased, selectinload
+
+from app.modules.deliveries.models import Delivery, DeliveryStop
+from app.modules.enums import DeliveryStatus, UserRole
+from app.modules.riders.models import Rider
+from app.modules.users.models import User
+from app.modules.verification.models import RiderDocument
+
+# A rider is actively carrying out a delivery in these states.
+ACTIVE_STATUSES = (
+    DeliveryStatus.ACCEPTED,
+    DeliveryStatus.PICKED_UP,
+    DeliveryStatus.IN_TRANSIT,
+)
+
+
+class AdminRepository:
+    def __init__(self, session) -> None:  # AsyncSession
+        self.session = session
+
+    # --- Metrics ----------------------------------------------------------
+
+    async def delivery_status_counts(self) -> dict[DeliveryStatus, int]:
+        result = await self.session.execute(
+            select(Delivery.status, func.count(Delivery.id)).group_by(Delivery.status)
+        )
+        return {status: int(count) for status, count in result.all()}
+
+    async def deliveries_since(self, since: datetime) -> int:
+        result = await self.session.execute(
+            select(func.count(Delivery.id)).where(Delivery.created_at >= since)
+        )
+        return int(result.scalar_one())
+
+    async def revenue(self, *, since: datetime | None = None) -> tuple[float, int]:
+        """(total fare, count) over *delivered* orders, optionally since a time."""
+        stmt = select(
+            func.coalesce(func.sum(Delivery.total_fare), 0.0),
+            func.count(Delivery.id),
+        ).where(Delivery.status == DeliveryStatus.DELIVERED)
+        if since is not None:
+            stmt = stmt.where(Delivery.created_at >= since)
+        total, count = (await self.session.execute(stmt)).one()
+        return float(total), int(count)
+
+    async def user_role_counts(self) -> dict[UserRole, int]:
+        result = await self.session.execute(
+            select(User.role, func.count(User.id)).group_by(User.role)
+        )
+        return {role: int(count) for role, count in result.all()}
+
+    async def online_rider_count(self) -> int:
+        result = await self.session.execute(
+            select(func.count(Rider.id)).where(Rider.is_online.is_(True))
+        )
+        return int(result.scalar_one())
+
+    # --- Live orders ------------------------------------------------------
+
+    async def count_deliveries(
+        self, *, status: DeliveryStatus | None, query: str | None
+    ) -> int:
+        stmt = select(func.count(Delivery.id))
+        stmt = self._apply_delivery_filters(stmt, status=status, query=query)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def list_deliveries(
+        self,
+        *,
+        status: DeliveryStatus | None,
+        query: str | None,
+        limit: int,
+        offset: int,
+    ) -> list[tuple[Delivery, User | None, User | None, int]]:
+        """Orders newest-first, each with its sender, rider and stop count."""
+        sender = aliased(User)
+        rider = aliased(User)
+        stop_count = (
+            select(func.count(DeliveryStop.id))
+            .where(DeliveryStop.delivery_id == Delivery.id)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(Delivery, sender, rider, stop_count)
+            .join(sender, Delivery.sender_id == sender.id, isouter=True)
+            .join(rider, Delivery.rider_id == rider.id, isouter=True)
+            .order_by(Delivery.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        stmt = self._apply_delivery_filters(
+            stmt, status=status, query=query, sender=sender, rider=rider
+        )
+        result = await self.session.execute(stmt)
+        return [(d, s, r, int(c)) for d, s, r, c in result.all()]
+
+    async def get_delivery(
+        self, delivery_id: uuid.UUID
+    ) -> tuple[Delivery, User | None, User | None, int] | None:
+        delivery = (
+            await self.session.execute(
+                select(Delivery)
+                .where(Delivery.id == delivery_id)
+                .options(
+                    selectinload(Delivery.events), selectinload(Delivery.stops)
+                )
+            )
+        ).scalar_one_or_none()
+        if delivery is None:
+            return None
+        sender = await self.session.get(User, delivery.sender_id)
+        rider = (
+            await self.session.get(User, delivery.rider_id)
+            if delivery.rider_id is not None
+            else None
+        )
+        return delivery, sender, rider, len(delivery.stops)
+
+    def _apply_delivery_filters(
+        self, stmt, *, status, query, sender=None, rider=None
+    ):
+        if status is not None:
+            stmt = stmt.where(Delivery.status == status)
+        if query:
+            like = f"%{query.strip()}%"
+            conditions = [
+                Delivery.pickup_address.ilike(like),
+                Delivery.dropoff_address.ilike(like),
+                Delivery.recipient_name.ilike(like),
+                Delivery.recipient_phone.ilike(like),
+            ]
+            if sender is not None:
+                conditions += [sender.name.ilike(like), sender.phone.ilike(like)]
+            if rider is not None:
+                conditions += [rider.name.ilike(like), rider.phone.ilike(like)]
+            stmt = stmt.where(or_(*conditions))
+        return stmt
+
+    # --- Drivers ----------------------------------------------------------
+
+    async def count_drivers(self, *, query: str | None) -> int:
+        stmt = select(func.count(User.id)).where(User.role == UserRole.RIDER)
+        stmt = self._apply_driver_filter(stmt, query)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def list_drivers(
+        self, *, query: str | None, limit: int, offset: int
+    ) -> list[tuple[User, Rider | None]]:
+        stmt = (
+            select(User, Rider)
+            .join(Rider, Rider.user_id == User.id, isouter=True)
+            .where(User.role == UserRole.RIDER)
+            .order_by(User.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        stmt = self._apply_driver_filter(stmt, query)
+        result = await self.session.execute(stmt)
+        return [(u, r) for u, r in result.all()]
+
+    async def get_driver(
+        self, user_id: uuid.UUID
+    ) -> tuple[User, Rider | None] | None:
+        user = await self.session.get(User, user_id)
+        if user is None:
+            return None
+        rider = (
+            await self.session.execute(
+                select(Rider).where(Rider.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        return user, rider
+
+    def _apply_driver_filter(self, stmt, query: str | None):
+        if query:
+            like = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(User.name.ilike(like), User.phone.ilike(like))
+            )
+        return stmt
+
+    async def documents_by_user(
+        self, user_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, list[RiderDocument]]:
+        """All verification documents for the given users, grouped by user."""
+        if not user_ids:
+            return {}
+        result = await self.session.execute(
+            select(RiderDocument)
+            .where(RiderDocument.user_id.in_(user_ids))
+            .order_by(RiderDocument.created_at)
+        )
+        grouped: dict[uuid.UUID, list[RiderDocument]] = {}
+        for doc in result.scalars().all():
+            grouped.setdefault(doc.user_id, []).append(doc)
+        return grouped
+
+    async def all_documents(self) -> list[RiderDocument]:
+        """Every verification document — used to derive the review backlog."""
+        result = await self.session.execute(select(RiderDocument))
+        return list(result.scalars().all())
+
+    async def earnings_by_rider(
+        self, rider_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[int, float]]:
+        """(completed count, total fare) per rider over delivered orders."""
+        if not rider_ids:
+            return {}
+        result = await self.session.execute(
+            select(
+                Delivery.rider_id,
+                func.count(Delivery.id),
+                func.coalesce(func.sum(Delivery.total_fare), 0.0),
+            )
+            .where(
+                Delivery.rider_id.in_(rider_ids),
+                Delivery.status == DeliveryStatus.DELIVERED,
+            )
+            .group_by(Delivery.rider_id)
+        )
+        return {
+            rider_id: (int(count), float(total))
+            for rider_id, count, total in result.all()
+        }

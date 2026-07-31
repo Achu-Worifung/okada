@@ -1,0 +1,206 @@
+"""Admin console business logic — composes the cross-aggregate reads into the
+shapes the dashboard renders, and derives each driver's verification state from
+their documents (reusing the verification module's single source of truth)."""
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from app.core.exceptions import NotFoundError
+from app.modules.admin.repository import ACTIVE_STATUSES, AdminRepository
+from app.modules.admin.schemas import (
+    AdminDeliveryDetail,
+    AdminDeliveryEvent,
+    AdminDeliveryPage,
+    AdminDeliveryRead,
+    AdminDriverDocument,
+    AdminDriverPage,
+    AdminDriverRead,
+    AdminOverview,
+)
+from app.modules.deliveries.models import Delivery
+from app.modules.enums import DeliveryStatus, UserRole, VerificationStatus
+from app.modules.riders.models import Rider
+from app.modules.users.models import User
+from app.modules.verification.models import RiderDocument
+from app.modules.verification.service import derive_status
+
+
+def _start_of_today() -> datetime:
+    now = datetime.now(UTC)
+    return now - timedelta(
+        hours=now.hour, minutes=now.minute, seconds=now.second, microseconds=now.microsecond
+    )
+
+
+class AdminService:
+    def __init__(self, repository: AdminRepository) -> None:
+        self._repo = repository
+
+    # --- Overview ---------------------------------------------------------
+
+    async def overview(self) -> AdminOverview:
+        counts = await self._repo.delivery_status_counts()
+        today = _start_of_today()
+
+        def c(status: DeliveryStatus) -> int:
+            return counts.get(status, 0)
+
+        active = sum(c(s) for s in ACTIVE_STATUSES)
+        total_deliveries = sum(counts.values())
+
+        revenue_total, delivered_count = await self._repo.revenue()
+        revenue_today, _ = await self._repo.revenue(since=today)
+        deliveries_today = await self._repo.deliveries_since(today)
+
+        roles = await self._repo.user_role_counts()
+        online_riders = await self._repo.online_rider_count()
+
+        # Derive the verification backlog from every document on file.
+        docs = await self._repo.all_documents()
+        by_user: dict[uuid.UUID, list[RiderDocument]] = {}
+        for doc in docs:
+            by_user.setdefault(doc.user_id, []).append(doc)
+        pending = action_needed = 0
+        for user_docs in by_user.values():
+            state = derive_status(user_docs)
+            if state is VerificationStatus.PENDING:
+                pending += 1
+            elif state is VerificationStatus.ACTION_NEEDED:
+                action_needed += 1
+
+        return AdminOverview(
+            total_deliveries=total_deliveries,
+            pending_deliveries=c(DeliveryStatus.PENDING),
+            active_deliveries=active,
+            delivered_deliveries=c(DeliveryStatus.DELIVERED),
+            cancelled_deliveries=c(DeliveryStatus.CANCELLED),
+            expired_deliveries=c(DeliveryStatus.EXPIRED),
+            deliveries_today=deliveries_today,
+            status_breakdown={s.value: counts.get(s, 0) for s in DeliveryStatus},
+            revenue_total=round(revenue_total, 2),
+            revenue_today=round(revenue_today, 2),
+            average_fare=round(revenue_total / delivered_count, 2) if delivered_count else 0.0,
+            total_users=sum(roles.values()),
+            total_senders=roles.get(UserRole.SENDER, 0),
+            total_riders=roles.get(UserRole.RIDER, 0),
+            online_riders=online_riders,
+            pending_verifications=pending,
+            action_needed_drivers=action_needed,
+        )
+
+    # --- Live orders ------------------------------------------------------
+
+    async def list_deliveries(
+        self,
+        *,
+        status: DeliveryStatus | None,
+        query: str | None,
+        limit: int,
+        offset: int,
+    ) -> AdminDeliveryPage:
+        total = await self._repo.count_deliveries(status=status, query=query)
+        rows = await self._repo.list_deliveries(
+            status=status, query=query, limit=limit, offset=offset
+        )
+        return AdminDeliveryPage(
+            total=total,
+            items=[self._delivery_row(d, s, r, sc) for d, s, r, sc in rows],
+        )
+
+    async def get_delivery(self, delivery_id: uuid.UUID) -> AdminDeliveryDetail:
+        found = await self._repo.get_delivery(delivery_id)
+        if found is None:
+            raise NotFoundError("Delivery not found.")
+        delivery, sender, rider, stop_count = found
+        base = self._delivery_row(delivery, sender, rider, stop_count)
+        return AdminDeliveryDetail(
+            **base.model_dump(),
+            base_fare=delivery.base_fare,
+            distance_km=delivery.distance_km,
+            distance_fee=delivery.distance_fee,
+            service_fee=delivery.service_fee,
+            package_description=delivery.package_description,
+            events=[AdminDeliveryEvent.model_validate(e) for e in delivery.events],
+        )
+
+    @staticmethod
+    def _delivery_row(
+        delivery: Delivery, sender: User | None, rider: User | None, stop_count: int
+    ) -> AdminDeliveryRead:
+        return AdminDeliveryRead(
+            id=delivery.id,
+            status=delivery.status,
+            order_group_id=delivery.order_group_id,
+            pickup_address=delivery.pickup_address,
+            pickup_lat=delivery.pickup_lat,
+            pickup_lng=delivery.pickup_lng,
+            dropoff_address=delivery.dropoff_address,
+            dropoff_lat=delivery.dropoff_lat,
+            dropoff_lng=delivery.dropoff_lng,
+            stop_count=stop_count,
+            package_size=delivery.package_size,
+            recipient_name=delivery.recipient_name,
+            recipient_phone=delivery.recipient_phone,
+            scheduled_at=delivery.scheduled_at,
+            total_fare=delivery.total_fare,
+            payment_method=delivery.payment_method,
+            payment_status=delivery.payment_status,
+            rating=delivery.rating,
+            sender_id=delivery.sender_id,
+            sender_name=sender.name if sender else None,
+            sender_phone=sender.phone if sender else None,
+            rider_id=delivery.rider_id,
+            rider_name=rider.name if rider else None,
+            rider_phone=rider.phone if rider else None,
+            created_at=delivery.created_at,
+        )
+
+    # --- Drivers ----------------------------------------------------------
+
+    async def list_drivers(
+        self, *, query: str | None, limit: int, offset: int
+    ) -> AdminDriverPage:
+        total = await self._repo.count_drivers(query=query)
+        rows = await self._repo.list_drivers(query=query, limit=limit, offset=offset)
+        user_ids = [u.id for u, _ in rows]
+        docs = await self._repo.documents_by_user(user_ids)
+        earnings = await self._repo.earnings_by_rider(user_ids)
+        return AdminDriverPage(
+            total=total,
+            items=[
+                self._driver_row(u, r, docs.get(u.id, []), earnings.get(u.id))
+                for u, r in rows
+            ],
+        )
+
+    async def get_driver(self, user_id: uuid.UUID) -> AdminDriverRead:
+        found = await self._repo.get_driver(user_id)
+        if found is None or found[0].role is not UserRole.RIDER:
+            raise NotFoundError("Driver not found.")
+        user, rider = found
+        docs = (await self._repo.documents_by_user([user_id])).get(user_id, [])
+        earnings = (await self._repo.earnings_by_rider([user_id])).get(user_id)
+        return self._driver_row(user, rider, docs, earnings)
+
+    @staticmethod
+    def _driver_row(
+        user: User,
+        rider: Rider | None,
+        documents: list[RiderDocument],
+        earnings: tuple[int, float] | None,
+    ) -> AdminDriverRead:
+        completed, total = earnings or (0, 0.0)
+        return AdminDriverRead(
+            user_id=user.id,
+            name=user.name,
+            phone=user.phone,
+            avatar_initial=user.avatar_initial,
+            joined_at=user.created_at,
+            is_online=rider.is_online if rider else False,
+            vehicle=rider.vehicle if rider else None,
+            verification_status=derive_status(documents),
+            completed_deliveries=completed,
+            total_earned=round(total, 2),
+            documents=[AdminDriverDocument.model_validate(d) for d in documents],
+        )
