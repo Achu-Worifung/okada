@@ -286,3 +286,16 @@ contain a client for the app's `applicationId`; the service-account key lives in
 | `POST /riders/deliveries/{id}/status` | assigned rider | advance picked_up→delivered |
 | `POST /devices/register` | any | register an FCM token |
 | `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers (replayed on connect) + cancel notices |
+| `POST /partner/deliveries` · `GET /partner/deliveries[/{id}]` · `/cancel` | partner (API key) | programmatic booking/tracking for external businesses |
+| `POST /partner/quotes` · `GET`/`PUT /partner/webhook` | partner (API key) | fare quote · configure the status-callback URL |
+| `POST`/`GET`/`DELETE /admin/api-keys` | admin (`X-Admin-Key`) | issue / list / revoke partner keys |
+
+### Partner API (programmatic access)
+
+External businesses integrate over a key-authenticated surface (`Authorization:
+Bearer sk_live_…`) instead of the mobile phone-OTP + JWT flow. Each key maps to a
+partner service-account `User`, so partner deliveries reuse the whole delivery
+aggregate and stay owner-scoped by `sender_id`. Delivery status changes are pushed
+back to the partner as HMAC-signed **outbound webhooks** (emitted from
+`DeliveryService._transition` via a Celery task, so a partner's downtime is retried).
+Module: `app/modules/api_keys/`. Full reference: [`backend/docs/PARTNER_API.md`](backend/docs/PARTNER_API.md).
