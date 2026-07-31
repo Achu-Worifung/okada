@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 
 from app.modules.deliveries.models import Delivery, DeliveryStop
-from app.modules.enums import DeliveryStatus, UserRole
+from app.modules.enums import DeliveryStatus, DocumentStatus, DocumentType, UserRole
 from app.modules.riders.models import Rider
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
@@ -74,8 +74,19 @@ class AdminRepository:
     async def count_deliveries(
         self, *, status: DeliveryStatus | None, query: str | None
     ) -> int:
-        stmt = select(func.count(Delivery.id))
-        stmt = self._apply_delivery_filters(stmt, status=status, query=query)
+        # Must join and filter identically to ``list_deliveries`` — the search
+        # spans sender/rider names, so a count that omitted those joins would
+        # undercount the page total and break pagination.
+        sender = aliased(User)
+        rider = aliased(User)
+        stmt = (
+            select(func.count(Delivery.id))
+            .join(sender, Delivery.sender_id == sender.id, isouter=True)
+            .join(rider, Delivery.rider_id == rider.id, isouter=True)
+        )
+        stmt = self._apply_delivery_filters(
+            stmt, status=status, query=query, sender=sender, rider=rider
+        )
         return int((await self.session.execute(stmt)).scalar_one())
 
     async def list_deliveries(
@@ -209,10 +220,17 @@ class AdminRepository:
             grouped.setdefault(doc.user_id, []).append(doc)
         return grouped
 
-    async def all_documents(self) -> list[RiderDocument]:
-        """Every verification document — used to derive the review backlog."""
-        result = await self.session.execute(select(RiderDocument))
-        return list(result.scalars().all())
+    async def document_status_rows(
+        self,
+    ) -> list[tuple[uuid.UUID, DocumentType, DocumentStatus]]:
+        """Every document's ``(user_id, type, status)`` — the only columns the
+        review-backlog derivation needs. Projecting these three instead of
+        hydrating full ORM rows keeps the overview's whole-table read cheap.
+        """
+        result = await self.session.execute(
+            select(RiderDocument.user_id, RiderDocument.type, RiderDocument.status)
+        )
+        return [(uid, dtype, status) for uid, dtype, status in result.all()]
 
     async def earnings_by_rider(
         self, rider_ids: list[uuid.UUID]

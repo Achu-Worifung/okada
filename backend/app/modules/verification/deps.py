@@ -1,6 +1,7 @@
 """Dependencies for the verification module: the service and the admin guard."""
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 
 from fastapi import Depends, Header
@@ -38,7 +39,11 @@ async def require_admin(
     Disabled (always 403) unless ``ADMIN_API_KEY`` is configured, so there is
     never an accidentally-open admin surface.
     """
-    if not settings.admin_api_key or x_admin_key != settings.admin_api_key:
+    # Constant-time compare so a wrong key can't be recovered byte-by-byte from
+    # response timing. Bail first when unconfigured (no key → surface closed).
+    if not settings.admin_api_key or not secrets.compare_digest(
+        x_admin_key or "", settings.admin_api_key
+    ):
         raise ForbiddenError("Admin access required.")
 
 
