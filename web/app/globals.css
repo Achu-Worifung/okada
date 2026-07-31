@@ -495,7 +495,13 @@
   color: var(--color-ink);
 }
 
-.prose-soma a {
+/* Narrative links only. Anchors inside a .not-prose block (buttons, the
+   quickstart's "Open the dashboard" link, etc.) style themselves with
+   utilities — so they must opt out of prose's green + underline, exactly as
+   .not-prose lists opt out of prose's markers below. Without this exclusion the
+   rule's specificity beats a utility like `text-white`, and a green button ends
+   up with green text. */
+.prose-soma a:not(.not-prose a) {
   color: var(--color-signal);
   font-weight: 600;
   text-decoration: underline;
@@ -503,7 +509,7 @@
   text-decoration-thickness: 1.5px;
 }
 
-.prose-soma a:hover {
+.prose-soma a:not(.not-prose a):hover {
   color: var(--color-tint-ink);
 }
 

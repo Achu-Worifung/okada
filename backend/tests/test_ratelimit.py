@@ -35,6 +35,11 @@ async def test_otp_request_rate_limited(
 
     blocked = await client.post("/api/v1/auth/otp/request", json={"phone": TEST_PHONE})
     assert blocked.status_code == 429
+    # A 429 carries the semantic `rate_limited` code and a Retry-After header,
+    # so a client can tell it apart from any other error and knows how long to
+    # back off.
+    assert blocked.json()["error"]["code"] == "rate_limited"
+    assert int(blocked.headers["Retry-After"]) > 0
 
 
 async def test_otp_verify_rate_limited(client: AsyncClient, limiter_on) -> None:

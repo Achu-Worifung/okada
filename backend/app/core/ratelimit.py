@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import RateLimitedError
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -80,10 +81,9 @@ def rate_limit(scope: str, limit_attr: str, window_attr: str):
             return  # fail-open / disabled
         key = f"rl:{scope}:{_client_identity(request)}"
         if not await RateLimiter(redis).allow(key, limit=limit, window_s=window_s):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many requests. Please slow down and try again shortly.",
-                headers={"Retry-After": str(window_s)},
+            raise RateLimitedError(
+                "Too many requests. Please slow down and try again shortly.",
+                retry_after=window_s,
             )
 
     return dependency

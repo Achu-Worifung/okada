@@ -109,6 +109,7 @@ export function AuthPanel({
           type="password"
           value={password}
           onChange={setPassword}
+          placeholder={signup ? "Create a strong password" : "Your password"}
           autoComplete={signup ? "new-password" : "current-password"}
           required
           maxLength={200}
