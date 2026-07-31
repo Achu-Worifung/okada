@@ -1,0 +1,77 @@
+# Soma — marketing site
+
+The public landing page for Soma. Next.js 15 (App Router) + React 19 + Tailwind
+CSS v4, TypeScript, no runtime dependencies beyond those three.
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # production build — all routes prerender to static HTML
+npm start          # serve the production build
+npm run typecheck
+```
+
+## Changing content
+
+**All copy lives in [`content/site.ts`](content/site.ts).** Headline, features,
+steps, screen captions, benefits, testimonials, FAQ, footer links, store URLs and
+contact details are typed exports; the section components lay out whatever they
+are given. Adding or removing a feature, step, quote or FAQ entry needs no JSX
+changes — the how-it-works rail even derives its column count from the array.
+
+Things you will want to change before launch:
+
+| What | Where |
+| --- | --- |
+| Domain (canonical URLs, sitemap, OG) | `site.url` in `content/site.ts` |
+| App Store / Google Play links | `site.stores` in `content/site.ts` |
+| Contact addresses and phone | `site.contactEmail`, `site.supportEmail`, `site.phone` |
+| Testimonials | `testimonials` in `content/site.ts` — **currently placeholder text** |
+| Legal copy | `app/privacy/page.tsx`, `app/terms/page.tsx` — **needs legal review** |
+| Store badge artwork | `components/store-badges.tsx` — see the note in that file |
+
+## The app screens
+
+The phone mockups in the hero and the carousel are the real Soma UI **rebuilt in
+markup** (`components/app-screens.tsx`), not exported bitmaps. They are sharp at
+any DPI, cost roughly nothing to download, can't 404, and follow the design
+tokens automatically.
+
+The frame sets `container-type: inline-size` and the screen sizes its root font
+in `cqw`, so one screen component is correct at any frame width and everything
+inside it is expressed in `em`.
+
+To swap in real screenshots later, drop PNGs into `public/screens/` and replace
+the entry in the `appScreens` map with an `<Image>`. The alt text already lives
+in `content/site.ts` as `screens.items[].alt`.
+
+## Design system
+
+Tokens in [`app/globals.css`](app/globals.css) mirror `../DESIGN.md`, the Flutter
+app's system, so the site and the product read as one brand: Signal Green
+`#008048` meaning go/live/active only, Hanken Grotesk in one family from 800 down
+to 500, flat surfaces separated by hairlines rather than shadows.
+
+The one addition is the **field** ramp — the deep green drench
+(`oklch(0.235 0.038 158)`, the brand's own hue) used for the hero, the benefits
+section and the closing CTA. The app has no need for it; a marketing surface
+does.
+
+Every colour pairing is verified for WCAG AA against **every surface it lands
+on**, not just white.
+
+## Motion
+
+No animation library. The page is fully visible by default; an inline script in
+`app/layout.tsx` opts the document in to reveal animations only when JS is
+running and `prefers-reduced-motion` is not set, and `components/scroll-reveal.tsx`
+takes over after hydration. If either step fails, the page reverts to fully
+visible rather than shipping blank. Every animation has a reduced-motion
+fallback.
+
+## Accessibility
+
+Verified in-browser: no contrast failures at 390px or 1440px on any page
+(including opened FAQ panels), tap targets ≥44px, one `h1`, labelled landmarks,
+keyboard-operable carousel, native `<details>` FAQ that works with JS disabled,
+and visible focus rings tuned for both the light and drenched surfaces.

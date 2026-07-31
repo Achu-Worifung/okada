@@ -1,0 +1,333 @@
+/**
+ * Every word on the marketing site lives here.
+ *
+ * Edit this file to change copy; no JSX needs touching. Section components
+ * read from these exports and lay out whatever they're given, so adding or
+ * removing a feature / step / quote / question just works.
+ */
+
+export const site = {
+  name: "Soma",
+  /** Used for canonical URLs, sitemap and Open Graph. Point this at the real domain. */
+  url: "https://soma.gh",
+  tagline: "Okada package delivery across Accra.",
+  description:
+    "Soma puts your package on the back of a verified okada in minutes. Fixed price before you book, live status the whole way, and payment by cash or Mobile Money.",
+  /** Replace with the real store listings once the apps are published. */
+  stores: {
+    appStore: "https://apps.apple.com/",
+    googlePlay: "https://play.google.com/store/apps",
+  },
+  contactEmail: "hello@soma.gh",
+  supportEmail: "support@soma.gh",
+  phone: "+233 30 000 0000",
+  address: "Osu, Accra, Ghana",
+} as const;
+
+export const nav = [
+  { label: "Features", href: "#features" },
+  { label: "How it works", href: "#how-it-works" },
+  { label: "The app", href: "#screens" },
+  { label: "FAQ", href: "#faq" },
+] as const;
+
+export const hero = {
+  status: "Live in Accra",
+  headline: ["Send it across town.", "Watch it the whole way."],
+  lead: "Soma puts your parcel on the back of a verified okada in minutes. You see the price before you book, the rider on the map the whole time, and you pay with cash or Mobile Money.",
+  proof: [
+    "Free to download",
+    "Every rider verified",
+    "Price fixed before you book",
+  ],
+  /** The live status rail across the bottom of the hero — the app's real delivery states. */
+  rail: [
+    { label: "Finding a rider", detail: "8s" },
+    { label: "On the way to you", detail: "4 min" },
+    { label: "In transit", detail: "21 min" },
+    { label: "Delivered", detail: "Osu → Madina" },
+  ],
+} as const;
+
+export type Feature = {
+  id: string;
+  icon: IconName;
+  title: string;
+  body: string;
+};
+
+// Not `as const`: the `satisfies Feature[]` checks below need mutable literals.
+export const features = {
+  heading: "Built for the way Accra actually moves",
+  lead: "Every part of Soma is shaped by one thing: knowing where your parcel is, and trusting the person carrying it.",
+  /** The two lead features get their own larger tiles; the rest sit in a row beneath. */
+  lead_features: [
+    {
+      id: "live",
+      icon: "route",
+      title: "Live status, not guesswork",
+      body: "Finding a rider, on the way, in transit, delivered — every change lands on your phone the moment it happens. You never have to wonder whether the app is stuck.",
+    },
+    {
+      id: "price",
+      icon: "receipt",
+      title: "The price is the price",
+      body: "Fare is worked out from the real distance and shown before you confirm. No surge, no haggling at the door, no surprise at drop-off.",
+    },
+  ] satisfies Feature[],
+  supporting: [
+    {
+      id: "pay",
+      icon: "wallet",
+      title: "Cash or Mobile Money",
+      body: "MTN, Telecel and AirtelTigo, or plain cash on delivery. Whatever your recipient actually has on them.",
+    },
+    {
+      id: "riders",
+      icon: "shield",
+      title: "Riders you can check",
+      body: "Name, photo, plate number and rating, on screen before the bike arrives. Call them from inside the app.",
+    },
+    {
+      id: "data",
+      icon: "signal",
+      title: "Works on a weak signal",
+      body: "Lean screens and small updates. Soma keeps working on one bar and doesn't burn through your bundle.",
+    },
+  ] satisfies Feature[],
+};
+
+export const howItWorks = {
+  heading: "Four steps, about a minute",
+  lead: "From opening the app to a rider on the way.",
+  steps: [
+    {
+      title: "Set pickup and drop-off",
+      body: "Type an address or drop a pin. Soma remembers the places you use most.",
+    },
+    {
+      title: "See your price",
+      body: "Pick a package size and get the fare, the distance and the arrival window up front.",
+    },
+    {
+      title: "A rider accepts",
+      body: "The nearest available okada takes the job, usually in seconds. Their details appear straight away.",
+    },
+    {
+      title: "Follow it to the door",
+      body: "Watch the bike move on the map and get a confirmation the moment it's handed over.",
+    },
+  ],
+} as const;
+
+/**
+ * Screens shown in the carousel. `screen` maps to a rendered component in
+ * components/app-screens/index.tsx — swap that mapping for <Image> if you'd
+ * rather ship real exported screenshots.
+ */
+export const screens = {
+  heading: "The whole delivery, on one screen",
+  lead: "Booking, price, rider and live position — no flicking between tabs to work out what's going on.",
+  items: [
+    {
+      screen: "home",
+      title: "Start a delivery",
+      caption: "Recent places up front, so a repeat run takes two taps.",
+      alt: "The Soma home screen. Pickup is set to Osu, Oxford Street, the destination field is empty, and three recent places are listed below: Madina Market, Accra Mall and Mum's house.",
+    },
+    {
+      screen: "route",
+      title: "Route and price",
+      caption: "Distance, arrival window and fare, before you commit to anything.",
+      alt: "The route screen. A map shows the line from Osu to Madina, 7.4 km, arriving about 24 minutes after pickup. Package size Small and pickup time Now are selected, and the fixed fare reads GHS 24.00.",
+    },
+    {
+      screen: "pay",
+      title: "Confirm and pay",
+      caption: "Mobile Money or cash, chosen per delivery.",
+      alt: "The confirm and pay screen. Pickup Osu, drop-off Madina Market for Naa Adjeley. MTN Mobile Money ending 4821 is selected over Cash, with a note for the rider, and the button reads Confirm, GHS 24.00.",
+    },
+    {
+      screen: "tracking",
+      title: "Live tracking",
+      caption: "The rider's position and the current state of the delivery.",
+      alt: "The live tracking screen. The rider's green marker is moving along the route on the map. The delivery is In transit, arriving 10:47, with Rider found and Picked up already complete and Delivered still to come. Yaw Ofori, plate GR 4821-22, rated 4.9, can be called from the screen.",
+    },
+    {
+      screen: "delivered",
+      title: "Delivered",
+      caption: "Handover confirmed, receipt saved, rider rated.",
+      alt: "The delivered screen. A green tick confirms the package was handed to Naa Adjeley at 10:46 at Madina Market. The receipt shows Osu to Madina, 27 minutes, GHS 24.00 paid by Mobile Money, and the rider has been rated four stars.",
+    },
+  ],
+} as const;
+
+export const benefits = {
+  heading: "The alternatives all ask you to trust something you can't see",
+  lead: "Sending a parcel across Accra usually means calling a rider you half know, putting it in a taxi and hoping, or queuing at a courier office for a next-day promise. Soma replaces all three.",
+  points: [
+    {
+      title: "You know the price before it leaves",
+      body: "Not after, and not after a negotiation at the door.",
+    },
+    {
+      title: "You know who has it",
+      body: "A named, verified rider with a plate number — not an anonymous stranger.",
+    },
+    {
+      title: "You know where it is",
+      body: "A moving pin on a map beats a phone call that goes unanswered.",
+    },
+    {
+      title: "You know when it lands",
+      body: "Confirmation the second it changes hands, with a receipt you can keep.",
+    },
+  ],
+  comparison: {
+    caption: "How Soma compares with the usual ways of sending a parcel in Accra",
+    columns: ["Soma", "Taxi drop", "Courier office"],
+    rows: [
+      { label: "Price known before it leaves", values: [true, false, true] },
+      { label: "Live position on a map", values: [true, false, false] },
+      { label: "Verified, rated rider", values: [true, false, true] },
+      { label: "Mobile Money accepted", values: [true, false, false] },
+      { label: "Arrives same hour", values: [true, true, false] },
+    ],
+  },
+} as const;
+
+/**
+ * PLACEHOLDER TESTIMONIALS — written to be realistic, not real.
+ * Replace with permissioned quotes from actual customers before launch.
+ * Avatars are generated from `name`; no image files needed.
+ */
+export const testimonials = {
+  heading: "What senders say",
+  lead: "Early users across Accra, on what changed for them.",
+  featured: {
+    quote:
+      "I sell fabric online and I used to spend half my morning arranging riders on WhatsApp. Now I book, send the tracking to the customer, and get on with cutting. They stop calling me to ask where it is, because they can see it.",
+    name: "Ama Boateng",
+    role: "Fabric seller, Makola",
+  },
+  quotes: [
+    {
+      quote:
+        "Left my laptop charger at home before a client meeting. It was at the office in twenty-six minutes and I paid with MoMo without leaving my desk.",
+      name: "Kwabena Mensah",
+      role: "Architect, Airport Residential",
+    },
+    {
+      quote:
+        "The price doesn't move. That's the part I trust. I know what it costs to send documents to Tema before I press anything.",
+      name: "Naa Adjeley Quartey",
+      role: "Office manager, Tema",
+    },
+    {
+      quote:
+        "My mother can use it, and she doesn't use apps. Two taps and she can see the bike coming with her medicine on it.",
+      name: "Selorm Agbeko",
+      role: "Pharmacy owner, Madina",
+    },
+  ],
+} as const;
+
+export const faq = {
+  heading: "Questions, answered",
+  lead: "Anything else, mail us at " + site.supportEmail + ".",
+  items: [
+    {
+      q: "Which parts of Accra does Soma cover?",
+      a: "Soma runs across Greater Accra — Osu, Labone, East Legon, Madina, Tema, Achimota, Dansoman and everywhere between. If both your pickup and drop-off are inside the zone, you can book. Enter an address in the app and it will tell you straight away.",
+    },
+    {
+      q: "How much does a delivery cost?",
+      a: "Fares are worked out from the real road distance and the package size, and the full amount is shown before you confirm. There's no surge pricing and no separate booking fee. A typical cross-town run — say Osu to Madina — sits in the GHS 20–35 range.",
+    },
+    {
+      q: "What can I send?",
+      a: "Anything a rider can carry safely on a bike: documents, phones and laptops, food, medicine, market shopping, spare parts, small appliances. Soma doesn't carry cash, live animals, or anything illegal, hazardous or fragile beyond what a bike can protect.",
+    },
+    {
+      q: "How do I pay?",
+      a: "Mobile Money — MTN, Telecel or AirtelTigo — or cash to the rider on delivery. You choose per delivery at the confirmation step, and the receipt is saved in the app either way.",
+    },
+    {
+      q: "How are riders vetted?",
+      a: "Every rider is verified with a Ghana Card, a valid licence and their registered plate before they can accept a single job. Their name, photo, plate and rating show on your screen as soon as they accept, and every delivery is rated afterwards.",
+    },
+    {
+      q: "What if something goes wrong?",
+      a: "You can cancel free of charge until a rider accepts, and reach the rider directly from the tracking screen at any point. If a delivery goes wrong, contact support from the app and we'll investigate the specific trip — every one has a full record attached.",
+    },
+    {
+      q: "Can I ride for Soma?",
+      a: "Yes. The Soma app has a rider mode. You'll need a working motorbike, a valid licence, your Ghana Card and a smartphone. Sign up in the app and choose 'I want to deliver' to start verification.",
+    },
+  ],
+} as const;
+
+export const downloadCta = {
+  heading: "Your next delivery is about a minute away",
+  lead: "Download Soma, set two addresses, and watch it go. Free to download, and you only pay for what you send.",
+  note: "Available on iPhone and Android. Ghana only, for now.",
+} as const;
+
+export const footer = {
+  blurb: "Peer-to-peer okada package delivery, built in Accra for Accra.",
+  columns: [
+    {
+      title: "Product",
+      links: [
+        { label: "Features", href: "#features" },
+        { label: "How it works", href: "#how-it-works" },
+        { label: "The app", href: "#screens" },
+        { label: "FAQ", href: "#faq" },
+      ],
+    },
+    {
+      title: "Company",
+      links: [
+        { label: "Contact", href: "/contact" },
+        { label: "Ride with Soma", href: "/contact#riders" },
+        { label: "Support", href: "/contact#support" },
+      ],
+    },
+    {
+      title: "Legal",
+      links: [
+        { label: "Privacy Policy", href: "/privacy" },
+        { label: "Terms of Service", href: "/terms" },
+      ],
+    },
+  ],
+  socials: [
+    { label: "WhatsApp", icon: "whatsapp", href: "https://wa.me/233300000000" },
+    { label: "Instagram", icon: "instagram", href: "https://instagram.com/" },
+    { label: "X", icon: "x", href: "https://x.com/" },
+    { label: "Facebook", icon: "facebook", href: "https://facebook.com/" },
+  ],
+  madeIn: "Made in Accra",
+} as const;
+
+export type IconName =
+  | "route"
+  | "receipt"
+  | "wallet"
+  | "shield"
+  | "signal"
+  | "pin"
+  | "package"
+  | "clock"
+  | "check"
+  | "arrowRight"
+  | "chevronDown"
+  | "chevronLeft"
+  | "chevronRight"
+  | "phone"
+  | "star"
+  | "bike"
+  | "whatsapp"
+  | "instagram"
+  | "x"
+  | "facebook";

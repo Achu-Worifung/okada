@@ -1,0 +1,541 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Soma design tokens
+   Mirrors DESIGN.md (the Flutter app's system) so the marketing surface and
+   the product read as one brand. The only additions are the "field" ramp —
+   the deep green drench this site uses for its hero, benefits and CTA, which
+   the app itself has no need for.
+   Every value below is verified for WCAG AA against every surface it lands on.
+   ========================================================================== */
+
+@theme {
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+
+  /* --- Light surfaces (DESIGN.md §2) --- */
+  --color-surface: #ffffff;
+  --color-soft: #f4f6f5;
+  --color-softer: #f2f4f3;
+  --color-border: #e6e8eb;
+  --color-divider: #f0f1f3;
+
+  /* --- Ink ramp. Verified against soft/softer, not only white. --- */
+  --color-ink: #0a0a0a; /* 19.8:1 on white          */
+  --color-secondary: #686f7c; /* 5.06:1 white · 4.66:1 soft */
+  --color-slate: #5d6470; /* 5.9:1 white  · 5.4:1 soft  */
+  --color-muted: #6a6f7b; /* 4.98:1 white · 4.64:1 soft */
+
+  /* --- Signal. Means go / live / active. Never decoration. --- */
+  --color-signal: #008048; /* 5.02:1 on white, 4.63:1 on soft */
+  --color-signal-bright: #3dd98b; /* 9.05:1 on field — the dark-scheme green */
+  --color-tint: #e7f5ee;
+  --color-tint-border: #cfeadd;
+  --color-tint-ink: #45735c; /* 4.84:1 on tint — the Darker-Hue Rule */
+  --color-danger: #d03430;
+
+  /* --- Field: the drench. oklch(0.235 0.038 158), the brand's own hue. --- */
+  --color-field: #0d2317;
+  --color-field-raise: #172f22;
+  --color-field-raise-2: #20392b;
+  --color-field-line: #2d4135;
+  --color-field-line-hi: #3d5747;
+  --color-on-field: #f2f9f4; /* 15.5:1 on field */
+  --color-on-field-secondary: #bacac0; /* 9.7:1  on field */
+  --color-on-field-muted: #9bada2; /* 7.0:1  on field */
+
+  /* --- Map backdrop. Scoped to the rendered app screens only. --- */
+  --color-map-base: #e9efea;
+  --color-map-block: #dfe8e0;
+  --color-map-park: #cfe3d2;
+  --color-map-road: #ffffff;
+
+  /* --- Radii (DESIGN.md `rounded`) --- */
+  --radius-field: 14px;
+  --radius-button: 16px;
+  --radius-card: 18px;
+  --radius-sheet: 26px;
+
+  /* --- Fluid type. Max ≤ 2.5× min so zoom and reflow stay sane. --- */
+  --text-display: clamp(2.625rem, 1.55rem + 4.6vw, 5rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+
+  --text-h2: clamp(2rem, 1.45rem + 2.4vw, 3.25rem);
+  --text-h2--line-height: 1.06;
+  --text-h2--letter-spacing: -0.03em;
+
+  --text-h3: clamp(1.3125rem, 1.19rem + 0.55vw, 1.625rem);
+  --text-h3--line-height: 1.18;
+  --text-h3--letter-spacing: -0.02em;
+
+  --text-lead: clamp(1.0625rem, 1.01rem + 0.28vw, 1.25rem);
+  --text-lead--line-height: 1.55;
+
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.5;
+
+  --text-micro: 0.8125rem;
+  --text-micro--line-height: 1.45;
+
+  /* --- Motion. Exponential ease-out only; no bounce, no elastic. --- */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* --- Semantic z-scale. Never arbitrary values. --- */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-menu: 40;
+}
+
+/* Fluid rhythm: tight groupings, generous separations. */
+:root {
+  --space-section: clamp(4.5rem, 3rem + 6vw, 8rem);
+  --space-gutter: clamp(1.25rem, 1rem + 2vw, 2.5rem);
+  --width-page: 1200px;
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    /* Sticky header clearance for every #anchor jump. */
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-kerning: normal;
+    font-synthesis-weight: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Headings are 800 and dark. Importance always moves heavier AND darker. */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* One visible focus treatment for the whole site, on both surface families. */
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .on-field :focus-visible,
+  .on-field:focus-visible {
+    outline-color: var(--color-signal-bright);
+  }
+
+  ::selection {
+    background-color: var(--color-tint);
+    color: var(--color-tint-ink);
+  }
+
+  .on-field ::selection {
+    background-color: var(--color-signal-bright);
+    color: var(--color-field);
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+/* ==========================================================================
+   Layout primitives
+   ========================================================================== */
+
+@utility page {
+  width: 100%;
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding-inline: var(--space-gutter);
+}
+
+@utility section-y {
+  padding-block: var(--space-section);
+}
+
+/* Measure cap. Body copy never runs past a comfortable line. */
+@utility measure {
+  max-width: 62ch;
+}
+
+@utility measure-tight {
+  max-width: 46ch;
+}
+
+/* ==========================================================================
+   Scroll reveal
+
+   The default is VISIBLE. Motion is opt-in and only ever applied once an
+   inline script has confirmed JS is running and reduced-motion is off, so a
+   headless render, a hidden tab, or a user who asked for less motion all get
+   the full page rather than a blank one.
+   ========================================================================== */
+
+[data-anim="on"] .reveal {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+[data-anim="on"] .reveal.is-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.62s var(--ease-out-quart),
+    transform 0.62s var(--ease-out-quart);
+  transition-delay: calc(var(--i, 0) * 65ms);
+}
+
+/* ==========================================================================
+   Keyframes
+   ========================================================================== */
+
+@keyframes soma-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* The rider pip riding the route on the hero map + the how-it-works rail. */
+@keyframes soma-travel {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes soma-rail {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* Pairs with soma-rail: same duration and easing, so the pip rides the line's
+   leading edge. Translating the full-width wrapper walks the pip from one end
+   of the track to the other; stopping a pip-width short keeps the mark inside
+   its track instead of hanging off the end (and off the page). */
+@keyframes soma-pip-x {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(calc(100% - var(--pip-size, 10px)));
+  }
+}
+
+/* How-it-works connectors.
+
+   Each segment between two steps draws in turn, once, when the section comes
+   into view — so the sequence reads as a delivery progressing and then stays
+   complete. A perpetual loop would sit mid-cycle showing "empty, full, full",
+   which reads as broken rather than sequential.
+
+   The drawn state is the default: with no JS or with reduced motion the
+   connectors are simply already green. */
+@keyframes soma-seg-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes soma-seg-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.step-fill {
+  transform-origin: top;
+}
+
+[data-anim="on"] .reveal .step-fill {
+  transform: scaleY(0);
+}
+
+[data-anim="on"] .reveal.is-in .step-fill {
+  animation: soma-seg-y 0.75s var(--ease-out-quart) forwards;
+  animation-delay: calc(var(--i, 0) * 0.16s + 0.18s);
+}
+
+/* Matches the lg: breakpoint where the steps become a row. */
+@media (min-width: 64rem) {
+  .step-fill {
+    transform-origin: left;
+  }
+
+  [data-anim="on"] .reveal .step-fill {
+    transform: scaleX(0);
+  }
+
+  [data-anim="on"] .reveal.is-in .step-fill {
+    animation-name: soma-seg-x;
+  }
+}
+
+@keyframes soma-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Rendered app screens
+
+   Each screen is real markup rendered inside a phone frame, not a bitmap.
+   The frame sets `container-type: inline-size` and a cqw-based root font
+   size, so one screen component is pixel-correct at any frame width and stays
+   crisp at any DPI. Every size inside is `em`, relative to that root.
+
+   To swap in real exported PNGs later, replace the <AppScreen> child of
+   <PhoneFrame> with an <Image>; nothing else has to change.
+   ========================================================================== */
+
+/* The container must be the WRAPPER, not the screen: an element cannot query
+   itself, and a `cqw` with no ancestor container silently falls back to the
+   viewport — which renders the whole app UI at billboard size. */
+.phone-viewport {
+  container-type: inline-size;
+}
+
+.phone-screen {
+  font-size: 4.6cqw; /* → ~14px inside a 320px-wide frame */
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  overflow: hidden;
+  position: relative;
+  height: 100%;
+}
+
+.phone-screen .ps-pad {
+  padding-inline: 1.25em;
+}
+
+.phone-screen .ps-h {
+  font-size: 1.55em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+}
+
+.phone-screen .ps-title {
+  font-size: 1.08em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.phone-screen .ps-label {
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+.phone-screen .ps-cap {
+  font-size: 0.8em;
+  color: var(--color-muted);
+  line-height: 1.35;
+}
+
+.phone-screen .ps-micro {
+  font-size: 0.72em;
+  font-weight: 600;
+}
+
+/* The one shadow in the system: the Signal Glow, under the primary button. */
+.phone-screen .ps-btn {
+  height: 3.15em;
+  border-radius: 1.15em;
+  background: var(--color-signal);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.02em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  box-shadow: 0 0.7em 1.6em rgba(0, 128, 72, 0.28);
+}
+
+.phone-screen .ps-card {
+  border: 0.11em solid var(--color-border);
+  border-radius: 1.3em;
+  background: var(--color-surface);
+}
+
+.phone-screen .ps-card-sel {
+  border-color: var(--color-signal);
+  background: var(--color-tint);
+}
+
+.phone-screen .ps-chip {
+  background: var(--color-soft);
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--color-slate);
+  flex: none;
+}
+
+/* ==========================================================================
+   FAQ — native <details>, zero JS. The body animates on open because the
+   element only enters the render tree at that moment.
+   ========================================================================== */
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.faq-item[open] .faq-chevron {
+  transform: rotate(180deg);
+}
+
+.faq-item[open] .faq-body {
+  animation: soma-fade-in 0.32s var(--ease-out-quart) both;
+}
+
+/* ==========================================================================
+   Long-form prose — the legal and contact pages
+   ========================================================================== */
+
+.prose-soma {
+  max-width: 68ch;
+  color: var(--color-secondary);
+  font-size: var(--text-body);
+  line-height: 1.7;
+}
+
+.prose-soma > * + * {
+  margin-top: 1.25rem;
+}
+
+.prose-soma h2 {
+  margin-top: 3rem;
+  font-size: var(--text-h3);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+
+.prose-soma h3 {
+  margin-top: 2rem;
+  font-size: 1.0625rem;
+  color: var(--color-ink);
+}
+
+.prose-soma ul {
+  padding-left: 1.15rem;
+  list-style: disc;
+}
+
+.prose-soma li + li {
+  margin-top: 0.5rem;
+}
+
+.prose-soma li::marker {
+  color: var(--color-signal);
+}
+
+.prose-soma strong {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.prose-soma a {
+  color: var(--color-signal);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+.prose-soma a:hover {
+  color: var(--color-tint-ink);
+}
+
+/* ==========================================================================
+   Carousel
+   ========================================================================== */
+
+.snap-rail {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.snap-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+   Reduced motion — a fallback for every animation, never a removal of content
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Park the rider pip mid-route rather than at 0% so the map still reads. */
+  .pip-travel {
+    offset-distance: 58% !important;
+  }
+}
