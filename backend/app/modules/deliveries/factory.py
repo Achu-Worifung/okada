@@ -51,4 +51,5 @@ def build_delivery_service(
         webhook_emitter=(
             CeleryWebhookEmitter() if redis_enabled() else NullWebhookEmitter()
         ),
+        web_base_url=settings.web_base_url,
     )
