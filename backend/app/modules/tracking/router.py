@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.database import get_session_factory
 from app.core.redis import get_redis, redis_enabled
-from app.core.security import decode_token
+from app.core.security import DbSession, decode_token
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.tracking.broadcaster import (
@@ -25,8 +25,27 @@ from app.modules.tracking.broadcaster import (
     get_broadcaster,
     rider_channel,
 )
+from app.modules.tracking.schemas import PublicTrackingRead
+from app.modules.tracking.service import PublicTrackingService
 
 router = APIRouter(tags=["tracking"])
+
+
+@router.get("/track/{delivery_id}/public", response_model=PublicTrackingRead)
+async def get_public_tracking(
+    delivery_id: uuid.UUID, session: DbSession
+) -> PublicTrackingRead:
+    """A PII-redacted snapshot of a delivery's progress for a tracking-link
+    holder — the sender or a recipient they shared the reference with. The
+    delivery id is the unguessable tracking token; the response carries route
+    and status but never phone numbers, fare or the handover code.
+
+    The web tracking page polls this; the mobile app uses the authenticated
+    WebSocket above for a live push instead.
+    """
+    return await PublicTrackingService(DeliveryRepository(session)).get_public(
+        delivery_id
+    )
 
 
 @router.websocket("/track/{delivery_id}")
