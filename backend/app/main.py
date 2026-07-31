@@ -14,7 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 import app.models  # noqa: F401,E402  (import side effect)
 from app.api.v1.router import api_router
 from app.core.config import get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import (
+    ServerErrorEnvelopeMiddleware,
+    register_exception_handlers,
+)
 from app.core.logging import configure_logging, get_logger
 
 
@@ -38,6 +41,11 @@ def create_app() -> FastAPI:
         description="Soma — peer-to-peer package delivery API.",
         lifespan=lifespan,
     )
+
+    # Added first, so it ends up *inside* CORSMiddleware: the last middleware
+    # added is the outermost one, and a 500 has to pass back out through CORS
+    # for a browser to be allowed to read it.
+    app.add_middleware(ServerErrorEnvelopeMiddleware)
 
     app.add_middleware(
         CORSMiddleware,

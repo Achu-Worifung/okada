@@ -15,6 +15,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.logging import get_logger
 
@@ -72,6 +73,50 @@ class ProviderError(AppError):
 
 def _envelope(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, "details": details or {}}}
+
+
+class ServerErrorEnvelopeMiddleware:
+    """Renders unhandled exceptions as the error envelope *inside* the CORS layer.
+
+    Starlette's own ``ServerErrorMiddleware`` — which is what invokes the
+    ``Exception`` handler below — always sits outside every user middleware, so
+    the 500 it builds never travels back out through ``CORSMiddleware`` and
+    carries no ``Access-Control-Allow-Origin``. A browser then blocks the
+    response outright, and the Flutter web client, handed an XHR error with no
+    status, tells the sender they may be offline rather than that the server
+    broke. Catching here, one layer in, keeps CORS on the response.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        started = False
+
+        async def _send(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send)
+        except Exception as exc:
+            # Once the status line is out we cannot replace the response; let it
+            # propagate so ServerErrorMiddleware (which also logs it) tears the
+            # connection down.
+            if started:
+                raise
+            logger.error("unhandled_exception", error=str(exc), exc_info=exc)
+            response = JSONResponse(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                content=_envelope("internal_error", "An unexpected error occurred."),
+            )
+            await response(scope, receive, send)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
