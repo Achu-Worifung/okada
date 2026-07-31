@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.redis import redis_enabled
 from app.core.storage import build_file_storage
+from app.modules.api_keys.emitter import CeleryWebhookEmitter, NullWebhookEmitter
 from app.modules.calls.factory import build_call_teardown
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.service import DeliveryService
@@ -47,4 +48,7 @@ def build_delivery_service(
         sms_sender=build_sms_sender(settings),
         storage=build_file_storage(settings),
         call_teardown=build_call_teardown(session, settings),
+        webhook_emitter=(
+            CeleryWebhookEmitter() if redis_enabled() else NullWebhookEmitter()
+        ),
     )

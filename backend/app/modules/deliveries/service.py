@@ -19,6 +19,7 @@ from app.core.exceptions import (
 )
 from app.core.logging import get_logger
 from app.core.storage import FileStorage
+from app.modules.api_keys.emitter import NullWebhookEmitter, WebhookEmitter
 from app.modules.calls.base import CallTeardown, NullCallTeardown
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.deliveries.proof import DeliveryProofService
@@ -101,6 +102,7 @@ class DeliveryService:
         sms_sender: SmsSender | None = None,
         storage: FileStorage | None = None,
         call_teardown: CallTeardown | None = None,
+        webhook_emitter: WebhookEmitter | None = None,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
@@ -116,6 +118,7 @@ class DeliveryService:
             repository=repository, storage=storage, sms_sender=sms_sender
         )
         self._call_teardown = call_teardown or NullCallTeardown()
+        self._webhook = webhook_emitter or NullWebhookEmitter()
 
     def _drops(self, payload: DeliveryCreate) -> list[Drop]:
         """Every drop in the booking (waypoints + final destination), unordered."""
@@ -508,6 +511,24 @@ class DeliveryService:
         def _enqueue(_session: object) -> None:
             dispatcher.enqueue_dispatch(delivery_id, eta=eta)
 
+    def _enqueue_webhook_after_commit(
+        self, delivery_id: uuid.UUID, status: DeliveryStatus
+    ) -> None:
+        """Emit a partner webhook once the transition is visible to other workers.
+
+        Deferred to ``after_commit`` for the same reason as dispatch: the webhook
+        task opens its own session and would otherwise race the commit. A no-op
+        when no webhook emitter is wired (dev/tests / non-Redis deployments).
+        """
+        webhook = self._webhook
+        status_value = status.value
+
+        @sa_event.listens_for(
+            self._repository.session.sync_session, "after_commit", once=True
+        )
+        def _emit(_session: object) -> None:
+            webhook.emit(delivery_id, status_value)
+
     async def _route_distance_km(self, points: list[GeoPoint]) -> float:
         """Total road distance along an ordered list of points (sum of legs)."""
         total = 0.0
@@ -558,6 +579,9 @@ class DeliveryService:
             except Exception:  # noqa: BLE001 - teardown must not fail a transition
                 logger.warning("call_teardown_failed", delivery_id=str(delivery.id))
         await self._notifier.notify_status(delivery)  # best-effort sender push
+        # Notify a partner (if this delivery was booked via the API) of the
+        # status change over their webhook — once the row is actually committed.
+        self._enqueue_webhook_after_commit(delivery.id, payload.status)
         return await self._reload(delivery.id)
 
     async def _append_event(

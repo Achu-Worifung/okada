@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     otp_request_window_s: int = 600  # 5 code requests / 10 min
     otp_verify_limit: int = 10
     otp_verify_window_s: int = 600  # 10 verify attempts / 10 min
+    # Partner API, per key. Set the limit to 0 to disable.
+    partner_rate_limit: int = 120
+    partner_rate_window_s: int = 60  # 120 requests / minute per API key
+
+    # Outbound partner webhooks (delivery status callbacks).
+    webhook_timeout_s: float = 10.0     # per POST to the partner's callback URL
+    webhook_max_retries: int = 5        # Celery retries on partner downtime
 
     # Database — async driver
     database_url: str = "postgresql+asyncpg://soma:soma@localhost:5432/soma"

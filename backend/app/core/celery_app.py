@@ -23,7 +23,7 @@ celery_app = Celery(
     "soma",
     broker=_settings.celery_broker_url,
     backend=_settings.celery_result_backend,
-    include=["app.modules.dispatch.tasks"],
+    include=["app.modules.dispatch.tasks", "app.modules.api_keys.tasks"],
 )
 
 celery_app.conf.update(
