@@ -68,6 +68,23 @@ function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/** An ETA in minutes rendered as a clock time — "4:35 PM". */
+function arrivalClock(etaMin: number): string {
+  return new Date(Date.now() + etaMin * 60_000).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** A compact "arrives ~4:35 PM · about 12 min" label. */
+function etaLabel(etaMin: number): string {
+  const mins =
+    etaMin < 60
+      ? `about ${etaMin} min`
+      : `about ${Math.floor(etaMin / 60)} hr ${etaMin % 60} min`;
+  return `~${arrivalClock(etaMin)} · ${mins}`;
+}
+
 export function TrackView() {
   const router = useRouter();
   const params = useSearchParams();
@@ -269,6 +286,19 @@ function TrackingResult({
           </div>
         </div>
 
+        {/* A single-drop delivery shows its one arrival estimate here. A
+            multi-drop trip shows a per-recipient estimate on each drop row
+            instead — a shared number would be wrong for every drop but the
+            last. */}
+        {data.eta_min != null && data.stops.length === 0 && !failed && (
+          <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-small font-semibold text-ink">
+            <span className="text-signal">
+              <Icon name="clock" size={15} />
+            </span>
+            Arrives {etaLabel(data.eta_min)}
+          </div>
+        )}
+
         {fetchedAt && !TERMINAL.includes(data.status) && (
           <p className="mt-4 text-micro text-muted">
             Live — updated {timeAgo(new Date(fetchedAt).toISOString())}. This page
@@ -432,11 +462,12 @@ function RiderCard({ rider }: { rider: NonNullable<PublicTracking["rider"]> }) {
 function StopsCard({ data }: { data: PublicTracking }) {
   const rows = [
     ...data.stops.map((s) => ({
-      key: s.sequence,
+      key: String(s.sequence),
       name: s.recipient_name,
       address: s.dropoff_address,
       delivered: s.status === "delivered",
       active: s.status === "in_transit",
+      etaMin: s.eta_min,
       final: false,
     })),
     {
@@ -447,6 +478,7 @@ function StopsCard({ data }: { data: PublicTracking }) {
       active:
         data.status === "in_transit" &&
         data.stops.every((s) => s.status === "delivered"),
+      etaMin: data.eta_min,
       final: true,
     },
   ];
@@ -477,10 +509,17 @@ function StopsCard({ data }: { data: PublicTracking }) {
               </p>
               <p className="truncate text-micro text-muted">{r.address}</p>
             </div>
-            {r.active && !r.delivered && (
-              <span className="flex-none text-micro font-bold text-signal">
-                On the way
-              </span>
+            {!r.delivered && (r.etaMin != null || r.active) && (
+              <div className="flex-none text-right">
+                {r.etaMin != null && (
+                  <p className="text-small font-bold text-ink">
+                    ~{arrivalClock(r.etaMin)}
+                  </p>
+                )}
+                {r.active && (
+                  <p className="text-micro font-bold text-signal">On the way</p>
+                )}
+              </div>
             )}
           </li>
         ))}

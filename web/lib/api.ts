@@ -186,6 +186,8 @@ export type TrackingStop = {
   recipient_name: string;
   status: StopStatus;
   delivered_at: string | null;
+  /** Cumulative minutes until the rider reaches this drop; null when not live. */
+  eta_min: number | null;
 };
 
 export type TrackingRider = {
@@ -207,6 +209,8 @@ export type PublicTracking = {
   recipient_name: string;
   scheduled_at: string | null;
   created_at: string;
+  /** Minutes to the final drop (this delivery's recipient); null when not live. */
+  eta_min: number | null;
   rider: TrackingRider | null;
   events: TrackingEvent[];
   stops: TrackingStop[];

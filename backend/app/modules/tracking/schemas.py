@@ -38,6 +38,10 @@ class PublicTrackingStop(BaseModel):
     recipient_name: str
     status: StopStatus
     delivered_at: datetime | None
+    # Minutes until the rider reaches *this* drop, cumulative along the visiting
+    # order from the rider's current position — so an earlier stop reads sooner
+    # than a later one. Null when the trip isn't live, or this drop is done.
+    eta_min: int | None = None
 
 
 class PublicRider(BaseModel):
@@ -67,6 +71,11 @@ class PublicTrackingRead(BaseModel):
     recipient_name: str
     scheduled_at: datetime | None
     created_at: datetime
+
+    # Minutes until the rider reaches the final drop (this delivery's own
+    # recipient), at the end of the visiting order. Null when the trip isn't
+    # live. For a single-drop delivery this is simply the arrival estimate.
+    eta_min: int | None = None
 
     rider: PublicRider | None
     events: list[PublicTrackingEvent]

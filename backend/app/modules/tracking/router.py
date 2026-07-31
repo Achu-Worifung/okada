@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_session_factory
+from app.core.deps import GeoProviderDep
 from app.core.redis import get_redis, redis_enabled
 from app.core.security import DbSession, decode_token
 from app.modules.deliveries.repository import DeliveryRepository
@@ -33,7 +34,7 @@ router = APIRouter(tags=["tracking"])
 
 @router.get("/track/{delivery_id}/public", response_model=PublicTrackingRead)
 async def get_public_tracking(
-    delivery_id: uuid.UUID, session: DbSession
+    delivery_id: uuid.UUID, session: DbSession, geo: GeoProviderDep
 ) -> PublicTrackingRead:
     """A PII-redacted snapshot of a delivery's progress for a tracking-link
     holder — the sender or a recipient they shared the reference with. The
@@ -43,7 +44,7 @@ async def get_public_tracking(
     The web tracking page polls this; the mobile app uses the authenticated
     WebSocket above for a live push instead.
     """
-    return await PublicTrackingService(DeliveryRepository(session)).get_public(
+    return await PublicTrackingService(DeliveryRepository(session), geo).get_public(
         delivery_id
     )
 
