@@ -49,7 +49,7 @@ const CLASS = {
   keyword: "text-code-accent font-semibold",
 } as const;
 
-function highlight(code: string, lang: Lang) {
+export function highlight(code: string, lang: Lang) {
   const keywords = KEYWORDS[lang];
   const nodes: React.ReactNode[] = [];
   let last = 0;
