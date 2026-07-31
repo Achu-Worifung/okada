@@ -1,0 +1,164 @@
+import type { Metadata } from "next";
+import { CodeBlock } from "@/components/docs/code-block";
+import { DocsShell } from "@/components/docs/docs-shell";
+import { Callout, EndpointList, RefTable } from "@/components/docs/primitives";
+import { developers, reference } from "@/content/developers";
+
+export const metadata: Metadata = {
+  title: "API reference",
+  description:
+    "Every Soma Partner API endpoint: quotes, booking, listing, cancellation and webhook configuration, with request and response bodies.",
+  alternates: { canonical: "/developers/api-reference" },
+};
+
+const QUOTE_REQUEST = `POST ${developers.apiBase}/partner/quotes
+
+{
+  "pickup_lat": 5.5560,
+  "pickup_lng": -0.1820,
+  "dropoff_lat": 5.6360,
+  "dropoff_lng": -0.1530
+}`;
+
+const QUOTE_RESPONSE = `{
+  "base_fare": 10.0,
+  "distance_km": 7.4,
+  "distance_fee": 14.36,
+  "service_fee": 2.0,
+  "total_fare": 26.36
+}`;
+
+const BOOK_REQUEST = `curl -X POST ${developers.apiBase}/partner/deliveries \\
+  -H "Authorization: Bearer $SOMA_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "pickup_address": "Osu, Accra",
+    "pickup_lat": 5.5560, "pickup_lng": -0.1820,
+    "dropoff_address": "East Legon, Accra",
+    "dropoff_lat": 5.6360, "dropoff_lng": -0.1530,
+    "package_size": "small",
+    "package_description": "Two shirts, boxed",
+    "recipient_name": "Ama",
+    "recipient_phone": "+233209876543",
+    "payment_method": "cash",
+    "verification_method": "otp"
+  }'`;
+
+const BOOK_RESPONSE = `{
+  "id": "8f3b2c1e-...",
+  "status": "pending",
+  "pickup_address": "Osu, Accra",
+  "dropoff_address": "East Legon, Accra",
+  "package_size": "small",
+  "recipient_name": "Ama",
+  "recipient_phone": "+233209876543",
+  "rider_id": null,
+  "base_fare": 10.0,
+  "distance_km": 7.4,
+  "distance_fee": 14.36,
+  "service_fee": 2.0,
+  "total_fare": 26.36,
+  "payment_method": "cash",
+  "payment_status": "pending",
+  "verification_method": "otp",
+  "created_at": "2026-07-30T10:14:03Z",
+  "events": [
+    { "status": "pending", "created_at": "2026-07-30T10:14:03Z" }
+  ]
+}`;
+
+const LIST = `curl "${developers.apiBase}/partner/deliveries?limit=20&offset=0" \\
+  -H "Authorization: Bearer $SOMA_API_KEY"`;
+
+export default function ApiReferencePage() {
+  return (
+    <DocsShell
+      current="/developers/api-reference"
+      title={reference.title}
+      intro={reference.intro}
+    >
+      <EndpointList endpoints={reference.endpoints} />
+
+      <h2>Quote a route</h2>
+      <p>
+        Optional — booking prices the delivery itself. Use it to show a customer
+        a fare before they commit.
+      </p>
+      <CodeBlock code={QUOTE_REQUEST} lang="json" title="Request" />
+      <CodeBlock code={QUOTE_RESPONSE} lang="json" title="200 response" />
+
+      <h2>Book a delivery</h2>
+      <p>
+        The one call that matters. Soma prices the route, charges it to the
+        payment method you name, and starts looking for a rider immediately.
+      </p>
+      <CodeBlock code={BOOK_REQUEST} lang="bash" title="curl" />
+      <CodeBlock code={BOOK_RESPONSE} lang="json" title="201 response" />
+
+      <h3>Request fields</h3>
+      <RefTable
+        caption="Fields accepted when booking a delivery"
+        columns={[
+          { key: "name", header: "Field", mono: true },
+          { key: "type", header: "Type" },
+          { key: "note", header: "Notes" },
+        ]}
+        rows={reference.bookingFields.map((field) => ({
+          name: field.name,
+          type: `${field.type}${field.required ? "" : " · optional"}`,
+          note: field.note,
+        }))}
+      />
+
+      <Callout title="Coordinates do the work">
+        The addresses are labels for the rider to read; the coordinates are what
+        Soma prices and navigates on. If your own data only has a text address,
+        geocode it before booking rather than sending an approximate pin — a
+        wrong pickup pin is the single most common cause of a slow collection.
+      </Callout>
+
+      <h2>Track a delivery</h2>
+      <p>
+        Fetch one by id for its current status and full event trail, or list the
+        account&rsquo;s deliveries newest-first. Both are the same records the
+        dashboard shows.
+      </p>
+      <CodeBlock code={LIST} lang="bash" title="curl" />
+
+      <h3>Statuses</h3>
+      <p>
+        A delivery moves forward only. Three of these are terminal — nothing
+        follows them.
+      </p>
+      <RefTable
+        caption="Delivery statuses and what each one means"
+        columns={[
+          { key: "status", header: "Status", mono: true },
+          { key: "meaning", header: "Meaning" },
+        ]}
+        rows={reference.statuses.map((row) => ({
+          status: row.status,
+          meaning: row.meaning,
+        }))}
+      />
+
+      <h2>Cancel a delivery</h2>
+      <p>
+        <code>POST /partner/deliveries/&#123;id&#125;/cancel</code> works until
+        the rider has the parcel in hand. Before a rider accepts it costs
+        nothing. Afterwards you are cancelling a rider already on their way, so
+        do it quickly or not at all. Past <code>picked_up</code> the call returns
+        a <code>400</code>: the parcel is on a bike across town, and the way to
+        deal with that is to call the rider from the delivery record.
+      </p>
+
+      <h2>Pagination</h2>
+      <p>
+        List endpoints take <code>limit</code> (default 20, max 100) and{" "}
+        <code>offset</code>. They return a plain JSON array — there is no
+        envelope and no cursor. Page until you get back fewer rows than you
+        asked for.
+      </p>
+    </DocsShell>
+  );
+}

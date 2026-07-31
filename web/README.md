@@ -11,6 +11,30 @@ npm start          # serve the production build
 npm run typecheck
 ```
 
+## Configuration
+
+| Variable | What it does | Default |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_BASE_URL` | REST base the developer dashboard calls | `http://localhost:8000/api/v1` |
+
+The same value the Flutter app takes as `API_BASE_URL`. It is the only
+environment variable the site has, and only `/developers/dashboard` uses it —
+every other route is static and needs no backend at all.
+
+## Developer portal
+
+`/developers` is the public rendering of `../backend/docs/PARTNER_API.md`: the
+Partner API a business integrates against. Copy lives in
+[`content/developers.ts`](content/developers.ts) alongside the marketing copy;
+the pages under `app/developers/` lay it out. **When the API changes, edit that
+file and the backend doc together** — nothing enforces that they agree.
+
+`/developers/dashboard` is the one interactive surface on the site. It is a pure
+client of the API (`lib/api.ts`): a developer registers, mints keys, points
+webhooks and reads their delivery activity, with the session token held in
+`localStorage` and never sent to the Next server. That keeps the whole site
+statically deployable — there are no route handlers and no server secrets.
+
 ## Changing content
 
 **All copy lives in [`content/site.ts`](content/site.ts).** Headline, features,

@@ -55,7 +55,7 @@ export function SiteHeader({
     >
       <div className="page flex h-20 items-center justify-between gap-6">
         <a
-          href="#top"
+          href="/#top"
           className="flex items-center gap-2.5 rounded-md py-2"
           aria-label={`${site.name} — home`}
         >
@@ -87,7 +87,7 @@ export function SiteHeader({
 
         <div className="flex items-center gap-2">
           <a
-            href="#download"
+            href="/#download"
             className={`hidden h-11 items-center rounded-button px-5 text-small font-bold transition-[transform,background-color] duration-200 ease-[var(--ease-out-quart)] active:scale-[0.97] sm:inline-flex ${
               light
                 ? "bg-signal-bright text-field hover:bg-[#5ce49f]"
@@ -147,7 +147,7 @@ export function SiteHeader({
             ))}
           </ul>
           <a
-            href="#download"
+            href="/#download"
             onClick={() => setOpen(false)}
             className="mt-4 flex h-14 items-center justify-center gap-2 rounded-button bg-signal text-body font-bold text-white shadow-[0_10px_22px_rgba(0,128,72,0.28)]"
           >

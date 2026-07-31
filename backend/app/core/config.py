@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     # Partner API, per key. Set the limit to 0 to disable.
     partner_rate_limit: int = 120
     partner_rate_window_s: int = 60  # 120 requests / minute per API key
+    # Developer-portal signup/login, per client IP — brute-force protection.
+    developer_auth_limit: int = 10
+    developer_auth_window_s: int = 300  # 10 attempts / 5 min
+
+    # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
+    # Raising it is safe: each stored hash records the count it was made with,
+    # so existing logins keep verifying. Lowered in the test suite for speed.
+    developer_password_iterations: int = 600_000
 
     # Outbound partner webhooks (delivery status callbacks).
     webhook_timeout_s: float = 10.0     # per POST to the partner's callback URL

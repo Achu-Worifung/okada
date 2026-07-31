@@ -5,7 +5,7 @@ export function SiteFooter() {
   return (
     <footer className="on-field bg-ink text-on-field">
       <div className="page py-16 lg:py-20">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)]">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.8fr)]">
           <div>
             <div className="flex items-center gap-2.5">
               <SomaMark className="text-signal-bright" />
@@ -34,7 +34,7 @@ export function SiteFooter() {
             </ul>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {footer.columns.map((column) => (
               <div key={column.title}>
                 <h2 className="text-small font-extrabold tracking-[-0.01em] text-on-field">

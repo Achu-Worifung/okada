@@ -22,24 +22,43 @@ class ApiKeyService:
         self._repository = repository
         self._users = users
 
-    async def issue(
-        self, *, label: str, webhook_url: str | None = None
-    ) -> ApiKeyIssuedResponse:
-        """Create a partner service-account + key. Returns the raw secret once."""
-        partner = User(
-            # A synthetic, unique identity for the phone-unique users table — a
-            # partner logs in with an API key, never a phone number.
-            phone=f"api_{secrets.token_hex(7)}",
-            name=label,
-            role=UserRole.SENDER,
-            avatar_initial=(label.strip()[:1].upper() or None),
+    async def create_service_account(self, label: str) -> User:
+        """The ``User`` a partner's keys authenticate as, and that owns its
+        deliveries. One per partner — the developer portal creates it at
+        signup and shares it across every key on the account."""
+        return await self._users.add(
+            User(
+                # A synthetic, unique identity for the phone-unique users table —
+                # a partner logs in with an API key, never a phone number.
+                phone=f"api_{secrets.token_hex(7)}",
+                name=label,
+                role=UserRole.SENDER,
+                avatar_initial=(label.strip()[:1].upper() or None),
+            )
         )
-        partner = await self._users.add(partner)
+
+    async def issue(
+        self,
+        *,
+        label: str,
+        webhook_url: str | None = None,
+        user_id: uuid.UUID | None = None,
+        account_id: uuid.UUID | None = None,
+    ) -> ApiKeyIssuedResponse:
+        """Mint a key. Returns the raw secret once — it is never readable again.
+
+        Pass ``user_id`` to hang the key off an existing partner service account
+        (the developer portal does, so a partner's keys share one identity);
+        omit it and a fresh service account is created for this key alone.
+        """
+        if user_id is None:
+            user_id = (await self.create_service_account(label)).id
 
         raw, prefix = generate_key()
         webhook_secret = generate_secret() if webhook_url else None
         api_key = ApiKey(
-            user_id=partner.id,
+            user_id=user_id,
+            account_id=account_id,
             label=label,
             key_prefix=prefix,
             key_hash=hash_key(raw),

@@ -24,11 +24,17 @@ export const site = {
   address: "Osu, Accra, Ghana",
 } as const;
 
+/**
+ * Primary nav. Hrefs are root-relative (`/#features`, not `#features`) so the
+ * same bar works from the docs and legal pages, where a bare fragment would
+ * point at an anchor that isn't on the page.
+ */
 export const nav = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
-  { label: "The app", href: "#screens" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Features", href: "/#features" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "The app", href: "/#screens" },
+  { label: "FAQ", href: "/#faq" },
+  { label: "Developers", href: "/developers" },
 ] as const;
 
 export const hero = {
@@ -279,10 +285,19 @@ export const footer = {
     {
       title: "Product",
       links: [
-        { label: "Features", href: "#features" },
-        { label: "How it works", href: "#how-it-works" },
-        { label: "The app", href: "#screens" },
-        { label: "FAQ", href: "#faq" },
+        { label: "Features", href: "/#features" },
+        { label: "How it works", href: "/#how-it-works" },
+        { label: "The app", href: "/#screens" },
+        { label: "FAQ", href: "/#faq" },
+      ],
+    },
+    {
+      title: "Developers",
+      links: [
+        { label: "Partner API", href: "/developers" },
+        { label: "API reference", href: "/developers/api-reference" },
+        { label: "Webhooks", href: "/developers/webhooks" },
+        { label: "Dashboard", href: "/developers/dashboard" },
       ],
     },
     {
@@ -321,6 +336,13 @@ export type IconName =
   | "clock"
   | "check"
   | "arrowRight"
+  | "plus"
+  | "copy"
+  | "key"
+  | "code"
+  | "bolt"
+  | "alert"
+  | "logout"
   | "chevronDown"
   | "chevronLeft"
   | "chevronRight"

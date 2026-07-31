@@ -40,6 +40,10 @@
   --color-field-raise-2: #20392b;
   --color-field-line: #2d4135;
   --color-field-line-hi: #3d5747;
+  /* The one extra hue in the system, and it lives only inside code samples:
+     keywords and numbers, so a curl line isn't a single undifferentiated
+     block. 10.6:1 on field. */
+  --color-code-accent: #f2c777;
   --color-on-field: #f2f9f4; /* 15.5:1 on field */
   --color-on-field-secondary: #bacac0; /* 9.7:1  on field */
   --color-on-field-muted: #9bada2; /* 7.0:1  on field */
@@ -501,6 +505,70 @@
 
 .prose-soma a:hover {
   color: var(--color-tint-ink);
+}
+
+/* ==========================================================================
+   Developer documentation
+
+   The docs reuse .prose-soma for narrative copy and opt structured blocks —
+   code samples, endpoint lists, reference tables, callouts — out of it with
+   .not-prose. Those blocks bring their own borders and rhythm, so prose's list
+   markers and paragraph spacing have to stop at their edge.
+   ========================================================================== */
+
+.prose-soma code {
+  font-family: var(--font-mono, ui-monospace, "SFMono-Regular", Menlo, monospace);
+  font-size: 0.875em;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-soft);
+  border-radius: 5px;
+  padding: 0.15em 0.4em;
+  /* An identifier is not a sentence — never break one mid-token. */
+  white-space: nowrap;
+}
+
+/* Inside a sample the <code> is the sample; the inline chrome would fight it. */
+.prose-soma pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  font-weight: 500;
+  color: inherit;
+  white-space: pre;
+}
+
+.prose-soma .not-prose,
+.prose-soma .not-prose ul,
+.prose-soma .not-prose ol {
+  list-style: none;
+  padding-left: 0;
+}
+
+.prose-soma .not-prose li + li {
+  margin-top: 0;
+}
+
+/* Structured blocks get more air than a paragraph break, in both directions. */
+.prose-soma > * + .not-prose,
+.prose-soma > .not-prose + * {
+  margin-top: 1.75rem;
+}
+
+/* A long curl line scrolls inside its own frame; the page never does. */
+.code-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-field-line-hi) transparent;
+}
+
+.code-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.code-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-field-line-hi);
+  border-radius: 999px;
 }
 
 /* ==========================================================================

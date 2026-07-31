@@ -19,6 +19,11 @@ os.environ["FCM_CREDENTIALS_FILE"] = ""
 os.environ["PAYSTACK_SECRET_KEY"] = ""
 os.environ["OTP_REQUEST_LIMIT"] = "5"
 os.environ["OTP_VERIFY_LIMIT"] = "10"
+# Developer-portal password hashing is deliberately expensive in production
+# (600k PBKDF2 rounds ≈ 0.3s each). The suite exercises signup and login often
+# enough for that to dominate its runtime, and the cost proves nothing here —
+# each hash records its own round count, so verification is unaffected.
+os.environ["DEVELOPER_PASSWORD_ITERATIONS"] = "1000"
 # Isolate uploaded files (rider verification docs) to a throwaway temp dir so
 # the suite never writes into the working tree.
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")

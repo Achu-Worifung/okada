@@ -16,21 +16,40 @@ from app.core.exceptions import UnauthorizedError
 
 _bearer = HTTPBearer(auto_error=False)
 
+# Audiences a token may be issued for. One secret signs both, so the claim is
+# what keeps them apart: a developer-portal session must never open a sender's
+# account, and a phone login must never reach the portal's key management.
+SCOPE_USER = "user"
+SCOPE_DEVELOPER = "developer"
 
-def create_access_token(*, subject: str, settings: Settings) -> str:
-    """Create a signed JWT whose ``sub`` claim is the user id."""
+
+def create_access_token(
+    *, subject: str, settings: Settings, scope: str = SCOPE_USER
+) -> str:
+    """Create a signed JWT whose ``sub`` claim is the subject id."""
     now = datetime.now(UTC)
     expire = now + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": subject, "iat": int(now.timestamp()), "exp": int(expire.timestamp())}
+    payload = {
+        "sub": subject,
+        "scope": scope,
+        "iat": int(now.timestamp()),
+        "exp": int(expire.timestamp()),
+    }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_token(token: str, settings: Settings) -> str:
-    """Return the ``sub`` (user id) from a valid token, else raise."""
+def decode_token(token: str, settings: Settings, *, scope: str = SCOPE_USER) -> str:
+    """Return the ``sub`` from a valid token issued for ``scope``, else raise.
+
+    Tokens minted before the claim existed carry no ``scope``; they are read as
+    :data:`SCOPE_USER`, so already-issued app sessions keep working.
+    """
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     except JWTError as exc:  # noqa: BLE001 - normalised to a domain error
         raise UnauthorizedError("Invalid or expired token.") from exc
+    if payload.get("scope", SCOPE_USER) != scope:
+        raise UnauthorizedError("This token is not valid for this API.")
     subject = payload.get("sub")
     if not subject:
         raise UnauthorizedError("Token missing subject.")

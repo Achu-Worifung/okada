@@ -163,6 +163,8 @@ Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO
 | `tracking` | WebSocket endpoints + broadcaster |
 | `dispatch` | matching state machine, offer store, Celery tasks, dispatcher |
 | `notifications` | FCM sender, device tokens, `Notifier` wired into delivery + dispatch |
+| `api_keys` | partner key issue/revoke, per-key rate limit, outbound webhooks |
+| `developers` | self-serve partner accounts (email+password) that own those keys |
 
 Providers live in `backend/app/providers/` (`maps`, `payments_paystack`, `sms`), each a Protocol
 with fake + live implementations chosen by config.
@@ -288,6 +290,8 @@ contain a client for the app's `applicationId`; the service-account key lives in
 | `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers (replayed on connect) + cancel notices |
 | `POST /partner/deliveries` · `GET /partner/deliveries[/{id}]` · `/cancel` | partner (API key) | programmatic booking/tracking for external businesses |
 | `POST /partner/quotes` · `GET`/`PUT /partner/webhook` | partner (API key) | fare quote · configure the status-callback URL |
+| `POST /developer/register` · `/login` | public | self-serve partner account (portal-scoped JWT) |
+| `GET`/`POST`/`DELETE /developer/keys[/{id}]` · `/{id}/webhook` | developer session | mint / revoke own keys, set callbacks |
 | `POST`/`GET`/`DELETE /admin/api-keys` | admin (`X-Admin-Key`) | issue / list / revoke partner keys |
 
 ### Partner API (programmatic access)
@@ -298,4 +302,15 @@ partner service-account `User`, so partner deliveries reuse the whole delivery
 aggregate and stay owner-scoped by `sender_id`. Delivery status changes are pushed
 back to the partner as HMAC-signed **outbound webhooks** (emitted from
 `DeliveryService._transition` via a Celery task, so a partner's downtime is retried).
-Module: `app/modules/api_keys/`. Full reference: [`backend/docs/PARTNER_API.md`](backend/docs/PARTNER_API.md).
+
+Partners onboard themselves: `app/modules/developers/` is an email+password
+account that owns keys, minting them through the same `ApiKeyService` the admin
+endpoints use. One account owns exactly one service-account `User` shared by all
+its keys, so rotating a key preserves the account's delivery history. Portal
+sessions and app sessions share a signing secret but are separated by the JWT's
+`scope` claim (`developer` vs `user`), so neither reaches the other's endpoints.
+Passwords are PBKDF2-SHA256, hashed off the event loop via `anyio.to_thread`.
+
+Modules: `app/modules/api_keys/`, `app/modules/developers/`. Full reference:
+[`backend/docs/PARTNER_API.md`](backend/docs/PARTNER_API.md), rendered publicly
+at `/developers` on the web site (`web/app/developers/`).

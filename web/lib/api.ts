@@ -1,0 +1,184 @@
+/**
+ * The browser's client for the Soma backend.
+ *
+ * Only the developer portal talks to the API — every other page on this site is
+ * static. It points at the same REST base the mobile app uses
+ * (`API_BASE_URL` there, `NEXT_PUBLIC_API_BASE_URL` here), so one running
+ * backend serves the app, the Partner API and this dashboard.
+ */
+
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+
+/** Where the session token lives. Deliberately not a cookie: it is only ever
+ *  read by this page's own JavaScript, never sent to the Next server. */
+const TOKEN_KEY = "soma.developer.token";
+
+export function readToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    // Storage can be blocked outright (private mode, embedded webview). The
+    // dashboard still works, it just won't survive a reload.
+    return null;
+  }
+}
+
+export function writeToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token === null) window.localStorage.removeItem(TOKEN_KEY);
+    else window.localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    /* see readToken */
+  }
+}
+
+/** An error the API returned in its envelope, or a failure to reach it at all. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+
+  /** A 401 means the session is gone — the caller signs the developer out. */
+  get isUnauthorized(): boolean {
+    return this.status === 401;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: unknown;
+  token?: string | null;
+};
+
+/**
+ * One request. Unwraps the backend's `{"error": {code, message}}` envelope into
+ * an {@link ApiError} so callers only ever handle one error shape.
+ */
+export async function apiRequest<T>(
+  path: string,
+  { method = "GET", body, token }: RequestOptions = {},
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(
+      `Could not reach the API at ${API_BASE_URL}. Check that the backend is running.`,
+      0,
+      "network_error",
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const envelope = (payload as { error?: { code?: string; message?: string } } | null)
+      ?.error;
+    throw new ApiError(
+      envelope?.message ?? `Request failed (${response.status}).`,
+      response.status,
+      envelope?.code ?? "http_error",
+    );
+  }
+
+  return payload as T;
+}
+
+/* ---------------------------------------------------------------- types ---
+   Mirrors of the backend's response models — see app/modules/developers and
+   app/modules/api_keys. Only the fields the dashboard renders.
+   -------------------------------------------------------------------------- */
+
+export type Developer = {
+  id: string;
+  email: string;
+  company: string;
+  created_at: string;
+  last_login_at: string | null;
+};
+
+export type AuthResponse = {
+  access_token: string;
+  token_type: string;
+  developer: Developer;
+};
+
+export type ApiKey = {
+  id: string;
+  label: string;
+  key_prefix: string;
+  webhook_url: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+};
+
+/** Returned once, at issue time. The only moment `api_key` exists anywhere. */
+export type IssuedApiKey = {
+  id: string;
+  label: string;
+  api_key: string;
+  key_prefix: string;
+  webhook_url: string | null;
+  webhook_secret: string | null;
+};
+
+export type WebhookConfig = {
+  webhook_url: string | null;
+  webhook_secret: string | null;
+};
+
+export type Delivery = {
+  id: string;
+  status: string;
+  pickup_address: string;
+  dropoff_address: string;
+  recipient_name: string;
+  total_fare: number;
+  created_at: string;
+};
+
+export const developerApi = {
+  register: (body: { email: string; password: string; company: string }) =>
+    apiRequest<AuthResponse>("/developer/register", { method: "POST", body }),
+
+  login: (body: { email: string; password: string }) =>
+    apiRequest<AuthResponse>("/developer/login", { method: "POST", body }),
+
+  me: (token: string) => apiRequest<Developer>("/developer/me", { token }),
+
+  listKeys: (token: string) => apiRequest<ApiKey[]>("/developer/keys", { token }),
+
+  createKey: (token: string, body: { label: string; webhook_url?: string | null }) =>
+    apiRequest<IssuedApiKey>("/developer/keys", { method: "POST", body, token }),
+
+  revokeKey: (token: string, id: string) =>
+    apiRequest<ApiKey>(`/developer/keys/${id}`, { method: "DELETE", token }),
+
+  setWebhook: (token: string, id: string, webhook_url: string | null) =>
+    apiRequest<WebhookConfig>(`/developer/keys/${id}/webhook`, {
+      method: "PUT",
+      body: { webhook_url },
+      token,
+    }),
+
+  listDeliveries: (token: string) =>
+    apiRequest<Delivery[]>("/developer/deliveries?limit=10", { token }),
+};

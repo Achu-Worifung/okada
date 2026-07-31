@@ -22,10 +22,42 @@ only visible to you. Keys are **shown once** at issue time — store the secret 
 Requests are rate-limited per key (default 120/min; `429` with `Retry-After` when
 exceeded).
 
+### Getting a key (self-serve)
+
+A partner signs up for a **developer account** and mints their own keys — no
+operator involved. The web dashboard at `/developers/dashboard` (see `web/`) is a
+browser client for these endpoints:
+
+```bash
+# Sign up. Returns a portal session token (JWT, scope "developer").
+curl -X POST https://<host>/api/v1/developer/register \
+  -H "Content-Type: application/json" \
+  -d '{"email": "dev@acme.gh", "password": "…", "company": "Acme Shop"}'
+
+# Mint a key with that session. The raw secret is in this response, once.
+curl -X POST https://<host>/api/v1/developer/keys \
+  -H "Authorization: Bearer <session-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"label": "Production", "webhook_url": "https://acme.example/hooks/soma"}'
+```
+
+- `POST /api/v1/developer/register` · `POST /api/v1/developer/login` — account.
+- `GET  /api/v1/developer/me` — the signed-in account.
+- `GET  /api/v1/developer/keys` · `POST` — list / mint (secret returned once).
+- `DELETE /api/v1/developer/keys/{id}` — revoke immediately.
+- `PUT  /api/v1/developer/keys/{id}/webhook` — set/clear a key's callback.
+- `GET  /api/v1/developer/deliveries` — everything booked on the account.
+
+Every key on one account shares a single partner service-account `User`, so
+rotating a key keeps the account's delivery history visible. Portal sessions and
+app (phone-OTP) sessions are separated by the token's `scope` claim: neither can
+be used on the other's endpoints.
+
 ### Getting a key (admin)
 
-Keys are minted by an operator through the admin endpoints, guarded by the shared
-`X-Admin-Key` secret (`ADMIN_API_KEY` in the backend env):
+An operator can still mint a key directly, through the admin endpoints guarded by
+the shared `X-Admin-Key` secret (`ADMIN_API_KEY` in the backend env). Keys issued
+this way have no portal account attached and each gets its own service account:
 
 ```bash
 curl -X POST https://<host>/api/v1/admin/api-keys \

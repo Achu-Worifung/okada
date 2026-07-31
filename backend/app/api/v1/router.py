@@ -8,6 +8,7 @@ from app.modules.api_keys.partner_router import router as partner_router
 from app.modules.auth.router import router as auth_router
 from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
+from app.modules.developers.router import router as developers_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payment_methods.router import router as payment_methods_router
@@ -40,4 +41,5 @@ api_router.include_router(inbox_router)
 api_router.include_router(verification_router)
 api_router.include_router(verification_admin_router)
 api_router.include_router(partner_router)
+api_router.include_router(developers_router)
 api_router.include_router(api_keys_admin_router)

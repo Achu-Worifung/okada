@@ -163,6 +163,28 @@ pushed back over the WebSocket.
 
 ---
 
+## Running the web site
+
+The marketing site, the Partner API documentation and the developer dashboard
+(`web/`) are one Next.js app. Only the dashboard talks to the backend; every
+other route prerenders to static HTML.
+
+```bash
+cd web
+npm install
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1 npm run dev  # :3000
+```
+
+- `/` — the landing page.
+- `/developers` — Partner API docs (overview, auth, reference, webhooks, errors).
+- `/developers/dashboard` — sign up, mint and revoke keys, point webhooks, see
+  what the account has booked.
+
+`NEXT_PUBLIC_API_BASE_URL` is the same REST base the Flutter app takes as
+`API_BASE_URL`, so one running backend serves all three clients.
+
+---
+
 ## Verification
 
 **Backend tests** (no DB/network/keys required — SQLite + fakes):
@@ -198,4 +220,12 @@ live; the delivery ends `delivered` / `paid`.
 | GET    | `/deliveries` · `/{id}`       | List / fetch deliveries          |
 | POST   | `/deliveries/{id}/status`     | Advance lifecycle                |
 | WS     | `/track/{id}?token=`          | Live status/location stream      |
+| POST   | `/developer/register` · `/login` | Self-serve partner account    |
+| GET    | `/developer/keys` · `POST`    | List / mint API keys             |
+| POST   | `/partner/deliveries`         | Book a delivery with an API key   |
+| GET    | `/partner/deliveries/{id}`    | Partner delivery status          |
+
+The partner surface is documented in full in
+[`backend/docs/PARTNER_API.md`](backend/docs/PARTNER_API.md) and rendered for
+the public at `/developers` on the web site.
 ```

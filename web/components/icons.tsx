@@ -66,6 +66,36 @@ const paths: Record<IconName, React.ReactNode> = {
   ),
   check: <path d="m4.6 12.4 5 5 9.8-10.8" />,
   arrowRight: <path d="M4 12h15m-6-6 6 6-6 6" />,
+  plus: <path d="M12 5.2v13.6M5.2 12h13.6" />,
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2.8" />
+      <path d="M15.2 5.9V5.2a1.9 1.9 0 0 0-1.9-1.9H5.2A1.9 1.9 0 0 0 3.3 5.2v8.1a1.9 1.9 0 0 0 1.9 1.9h.7" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="7.6" cy="16.4" r="3.9" />
+      <path d="m10.4 13.6 8.2-8.2M15.4 8.6l2.4 2.4M18.4 5.6l2.2 2.2" />
+    </>
+  ),
+  code: (
+    <path d="m8.6 8.4-4.6 3.6 4.6 3.6M15.4 8.4l4.6 3.6-4.6 3.6M13.4 4.8l-2.8 14.4" />
+  ),
+  bolt: <path d="M13.4 2.8 5.2 13.4h5.6l-.6 7.8 8.2-10.6h-5.6l.6-7.8Z" />,
+  alert: (
+    <>
+      <path d="M12 4.2 21.2 19.8H2.8L12 4.2Z" />
+      <path d="M12 10.2v4.1" />
+      <circle cx="12" cy="17.1" r=".95" fill="currentColor" stroke="none" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M14.4 4.6H6.8a2 2 0 0 0-2 2v10.8a2 2 0 0 0 2 2h7.6" />
+      <path d="M17.6 8.4 21.2 12l-3.6 3.6M20.6 12h-9.8" />
+    </>
+  ),
   chevronDown: <path d="m6 9.5 6 6 6-6" />,
   chevronLeft: <path d="m15 5.5-6 6.5 6 6.5" />,
   chevronRight: <path d="m9 5.5 6 6.5-6 6.5" />,
