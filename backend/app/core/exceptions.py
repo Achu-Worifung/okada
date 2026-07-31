@@ -33,9 +33,13 @@ class AppError(Exception):
         message: str | None = None,
         *,
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self.message = message or self.__class__.__name__
         self.details = details or {}
+        # Optional response headers (e.g. Retry-After on a 429). Most errors
+        # carry none; the handler only sets them when present.
+        self.headers = headers
         super().__init__(self.message)
 
 
@@ -69,6 +73,27 @@ class ProviderError(AppError):
 
     status_code = status.HTTP_502_BAD_GATEWAY
     code = "provider_error"
+
+
+class RateLimitedError(AppError):
+    """Too many requests inside the window. Carries a ``Retry-After`` header so
+    a client knows how long to back off, and its own ``rate_limited`` code so a
+    429 is distinguishable from any other error by code alone."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "rate_limited"
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        retry_after: int | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        headers = (
+            {"Retry-After": str(retry_after)} if retry_after is not None else None
+        )
+        super().__init__(message, details=details, headers=headers)
 
 
 def _envelope(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -127,6 +152,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=_envelope(exc.code, exc.message, exc.details),
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)

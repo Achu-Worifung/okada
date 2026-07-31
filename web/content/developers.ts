@@ -259,9 +259,9 @@ export const errors = {
     { status: "404", code: "not_found", meaning: "No such delivery on your account. A delivery belonging to another partner reads as missing, not forbidden." },
     { status: "409", code: "conflict", meaning: "The action collides with the delivery's current state." },
     { status: "422", code: "validation_error", meaning: "A field is missing or the wrong type. `details.errors` names each one." },
-    { status: "429", code: "http_error", meaning: "Rate limit exceeded. Wait the number of seconds in Retry-After, then retry." },
-    { status: "502", code: "provider_error", meaning: "A downstream provider (maps, SMS, payments) failed. Safe to retry with backoff." },
+    { status: "429", code: "rate_limited", meaning: "Rate limit exceeded. Wait the number of seconds in Retry-After, then retry." },
     { status: "500", code: "internal_error", meaning: "Our fault. Retry with backoff, and tell us if it persists." },
+    { status: "502", code: "provider_error", meaning: "A downstream provider (maps, SMS, payments) failed. Safe to retry with backoff." },
   ],
   retryAdvice:
     "Retry 429, 502 and 500 with exponential backoff and a jitter. Never retry a 4xx other than 429 — the request will fail identically every time.",

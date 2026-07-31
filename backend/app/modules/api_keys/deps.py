@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import RateLimitedError, UnauthorizedError
 from app.core.ratelimit import RateLimiter, RateLimitRedisDep
 from app.core.security import DbSession
 from app.modules.api_keys.models import ApiKey
@@ -64,10 +64,9 @@ async def get_api_partner(
             window_s=settings.partner_rate_window_s,
         )
         if not allowed:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="API rate limit exceeded. Please slow down.",
-                headers={"Retry-After": str(settings.partner_rate_window_s)},
+            raise RateLimitedError(
+                "API rate limit exceeded. Please slow down.",
+                retry_after=settings.partner_rate_window_s,
             )
 
     # Best-effort usage stamp (committed with the request's session).
