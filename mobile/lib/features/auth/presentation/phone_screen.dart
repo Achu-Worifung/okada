@@ -85,39 +85,44 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                         style: context.text.body,
                       ),
                       const SizedBox(height: 30),
-                      SizedBox(
-                        height: SomaSpacing.fieldHeight,
-                        child: Row(
-                          // Stretch both boxes to the row height so they always match.
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                      Row(
+                        // Pin both boxes to the shared field height explicitly so
+                        // they always match. (Relying on CrossAxisAlignment.stretch
+                        // is fragile under the IntrinsicHeight ancestor: the number
+                        // field's InputDecorator resolves to its own intrinsic
+                        // height there and ends up shorter than the country pill.)
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Container(
+                            height: SomaSpacing.fieldHeight,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                SomaSpacing.radiusField,
                               ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(
-                                  SomaSpacing.radiusField,
-                                ),
-                                border: Border.all(
-                                  color: context.soma.border,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text(
-                                    '🇬🇭',
-                                    style: TextStyle(fontSize: 18),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text('+233', style: context.text.label),
-                                ],
+                              border: Border.all(
+                                color: context.soma.border,
+                                width: 1.5,
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  '🇬🇭',
+                                  style: TextStyle(fontSize: 18),
+                                ),
+                                const SizedBox(width: 6),
+                                Text('+233', style: context.text.label),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SizedBox(
+                              height: SomaSpacing.fieldHeight,
                               child: TextField(
                                 controller: _controller,
                                 keyboardType: TextInputType.phone,
@@ -138,8 +143,8 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 14),
                       Text(
