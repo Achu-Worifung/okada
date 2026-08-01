@@ -46,6 +46,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Alembic revision files are auto-generated; don't lint them.
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# The repository layer intentionally uses TypeVar/Generic rather than the
+# PEP 695 type-parameter syntax; keep the rest of the UP (pyupgrade) set active.
+ignore = ["UP046"]
