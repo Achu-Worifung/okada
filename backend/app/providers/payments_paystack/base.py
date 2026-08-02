@@ -21,6 +21,18 @@ class PaystackCharge:
 
 
 @dataclass(frozen=True, slots=True)
+class ResolvedMomoAccount:
+    """A Mobile Money number confirmed to exist, with the name the network holds.
+
+    That name is authoritative and worth keeping: a debit is declined when the
+    name on the account doesn't match, and the holder is a better source for it
+    than whoever filled in the form.
+    """
+
+    account_name: str
+
+
+@dataclass(frozen=True, slots=True)
 class PaystackTransfer:
     reference: str
     status: PaystackStatus
@@ -47,6 +59,20 @@ class PaystackProvider(Protocol):
         ...
 
     async def get_status(self, reference: str) -> PaystackStatus:
+        ...
+
+    async def resolve_momo_account(
+        self, *, phone: str, provider: str
+    ) -> ResolvedMomoAccount | None:
+        """Check a Mobile Money number exists on ``provider`` before it is saved.
+
+        Returns the account when the network knows it, ``None`` when the network
+        says it does not — a typo, or a number on a different network.
+
+        Raises :class:`ProviderError` when we could not get an answer at all.
+        The distinction matters to callers: "this account is bad" is grounds for
+        refusing to save it, while "we couldn't reach Paystack" is not.
+        """
         ...
 
 

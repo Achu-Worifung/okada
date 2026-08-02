@@ -38,7 +38,8 @@ export function Dashboard() {
   const [token, setToken] = useState<string | null>(null);
   const [developer, setDeveloper] = useState<Developer | null>(null);
   const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  // null = the billing fetch failed, which is not the same as "none registered".
+  const [methods, setMethods] = useState<PaymentMethod[] | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   // Until the stored token has been read and checked we render neither the
   // signed-out nor the signed-in view — flashing the sign-in form at a
@@ -51,28 +52,37 @@ export function Dashboard() {
     setToken(null);
     setDeveloper(null);
     setKeys([]);
-    setMethods([]);
+    setMethods(null);
     setDeliveries([]);
   }, []);
 
-  /** Pull everything the console renders. Deliveries are best-effort. */
+  /**
+   * Pull everything the console renders.
+   *
+   * Only the account and its keys are load-bearing: without them there is no
+   * dashboard to draw. Billing and activity are fetched alongside but never
+   * allowed to fail the whole load — a backend that 404s one of them (an older
+   * deployment that predates the endpoint, say) would otherwise take the token
+   * down with it and sign a developer out of a perfectly good session.
+   *
+   * Their failures resolve to `null`, which the panels read as "couldn't ask"
+   * and say so. An empty array would claim something we don't know.
+   */
   const load = useCallback(
     async (active: string) => {
-      const [me, minted, billing] = await Promise.all([
+      const [me, minted] = await Promise.all([
         developerApi.me(active),
         developerApi.listKeys(active),
-        developerApi.listPaymentMethods(active),
       ]);
       setDeveloper(me);
       setKeys(minted);
+
+      const [billing, booked] = await Promise.all([
+        developerApi.listPaymentMethods(active).catch(() => null),
+        developerApi.listDeliveries(active).catch(() => null),
+      ]);
       setMethods(billing);
-      try {
-        setDeliveries(await developerApi.listDeliveries(active));
-      } catch {
-        // An empty activity list is a far smaller problem than a dashboard that
-        // won't open, so this failure never blocks the rest of the page.
-        setDeliveries([]);
-      }
+      setDeliveries(booked ?? []);
     },
     [],
   );
@@ -116,7 +126,7 @@ export function Dashboard() {
     setToken(auth.access_token);
     setDeveloper(auth.developer);
     setKeys([]);
-    setMethods([]);
+    setMethods(null);
     setDeliveries([]);
     setError(null);
   }
@@ -169,7 +179,7 @@ function Console({
   developer: Developer;
   token: string;
   keys: ApiKey[];
-  methods: PaymentMethod[];
+  methods: PaymentMethod[] | null;
   deliveries: Delivery[];
   error: string | null;
   onRefresh: () => void;
@@ -205,6 +215,20 @@ function Console({
 
       {issued && (
         <NewKeyReveal issued={issued} onDismiss={() => setIssued(null)} />
+      )}
+
+      {/* A key with nothing to bill cannot book at all — deliveries are
+          prepaid, so there is no method that works without this. Said here
+          rather than only in the billing panel below, because the reader is
+          looking at their keys when they form the belief they are ready. */}
+      {methods !== null && methods.length === 0 && active.length > 0 && (
+        <div className="mt-6">
+          <Notice tone="error">
+            This key cannot book anything yet. Deliveries are prepaid by Mobile
+            Money and no account is registered, so every booking is refused with
+            a 400. Add an account under Billing below.
+          </Notice>
+        </div>
       )}
 
       <section className="mt-10">

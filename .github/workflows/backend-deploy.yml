@@ -1,12 +1,16 @@
 name: Backend Deploy
 
-# Build and publish the backend container image when backend code lands on
-# master. The image is pushed to the GitHub Container Registry (GHCR) tagged
-# with both `latest` and the commit SHA, so any host can pull a pinned build.
+# Build the backend image and roll it out to Azure Container Apps.
 #
-# The final "roll it out to your host" step depends on where you run the
-# container (Fly.io / Render / ECS / a VM). That job is gated behind a repo
-# variable so it stays inert until you configure it — see the `deploy` job.
+# The backend is three processes off one image — the API, a Celery worker and a
+# Celery beat scheduler — so this deploys three container apps from the single
+# tag built here. Postgres and Redis are managed Azure services, passed in as
+# connection strings; nothing stateful runs in these containers.
+#
+# Everything after the build is gated on the repository variable
+# AZURE_DEPLOY_ENABLED being "true", so this file is safe to merge before any
+# Azure resources exist. See docs/DEPLOYMENT.md for what to create and which
+# secrets to set.
 on:
   push:
     branches: [master]
@@ -19,27 +23,33 @@ concurrency:
   group: backend-deploy-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  IMAGE: ghcr.io/${{ github.repository }}-backend
+permissions:
+  contents: read
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    # Skipped wholesale until Azure is configured — the image would have
+    # nowhere to go, and ACR login would fail on an empty secret.
+    if: vars.AZURE_DEPLOY_ENABLED == 'true'
     outputs:
-      image: ${{ env.IMAGE }}
-      sha_tag: ${{ github.sha }}
+      image: ${{ steps.meta.outputs.image }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - name: Log in to Azure
+        uses: azure/login@v2
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Log in to the container registry
+        run: az acr login --name "${{ secrets.AZURE_REGISTRY_NAME }}"
+
+      - name: Work out the image tag
+        id: meta
+        run: |
+          registry="${{ secrets.AZURE_REGISTRY_NAME }}.azurecr.io"
+          echo "image=${registry}/okadadrop-backend:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
@@ -49,32 +59,80 @@ jobs:
         with:
           context: ./backend
           push: true
-          tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ steps.meta.outputs.image }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Roll the freshly-built image out to your container host.
-  #
-  # This job only runs once you set the repository variable DEPLOY_ENABLED=true
-  # (Settings → Secrets and variables → Actions → Variables). Until then the
-  # pipeline stops after publishing the image, which is safe to enable now.
-  #
-  # To wire it up: add your host's deploy step below and any needed secrets.
-  # Examples (uncomment and adapt one):
-  #   - Fly.io:  uses: superfly/flyctl-actions/setup-flyctl@master
-  #              run:  flyctl deploy --image ${{ needs.build-and-push.outputs.image }}:${{ needs.build-and-push.outputs.sha_tag }}
-  #              env:  { FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }} }
-  #   - Render:  curl -fsS "$RENDER_DEPLOY_HOOK_URL"   # deploy hook pulls :latest
-  #   - ECS:     aws ecs update-service --force-new-deployment ...
   deploy:
     needs: build-and-push
-    if: vars.DEPLOY_ENABLED == 'true'
+    if: vars.AZURE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Deploy
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # The API runs the image's default command, which applies migrations and
+      # then serves. Worker and beat override it — same image, different process.
+      #
+      # Migrations run as the API container starts. With more than one API
+      # replica that is a race, and Alembic is not built to be raced: before
+      # scaling past one replica, move this to a Container Apps job that runs to
+      # completion first (see docs/DEPLOYMENT.md).
+      - name: Deploy the API
         run: |
-          echo "Image published: ${{ needs.build-and-push.outputs.image }}:${{ needs.build-and-push.outputs.sha_tag }}"
-          echo "Add your container host's deploy step here (see comments above)."
+          az containerapp update \
+            --name "${{ secrets.AZURE_CONTAINERAPP_API }}" \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ needs.build-and-push.outputs.image }}"
+
+      - name: Deploy the Celery worker
+        run: |
+          az containerapp update \
+            --name "${{ secrets.AZURE_CONTAINERAPP_WORKER }}" \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ needs.build-and-push.outputs.image }}" \
+            --command "celery" \
+            --args "-A,app.core.celery_app:celery_app,worker,--loglevel=info"
+
+      - name: Deploy the Celery beat scheduler
+        run: |
+          az containerapp update \
+            --name "${{ secrets.AZURE_CONTAINERAPP_BEAT }}" \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ needs.build-and-push.outputs.image }}" \
+            --command "celery" \
+            --args "-A,app.core.celery_app:celery_app,beat,--loglevel=info"
+
+      # A deploy that returns before the new revision is serving is a deploy you
+      # cannot trust. Fail loudly rather than reporting a green tick over a
+      # revision that never came up.
+      - name: Confirm the new revision is running
+        run: |
+          state=$(az containerapp revision list \
+            --name "${{ secrets.AZURE_CONTAINERAPP_API }}" \
+            --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" \
+            --query "[?properties.active].properties.runningState | [0]" -o tsv)
+          echo "API revision state: ${state}"
+          test "${state}" = "Running"
+
+      - name: Smoke-test the health endpoint
+        run: |
+          url="${{ secrets.AZURE_API_BASE_URL }}"
+          if [ -z "${url}" ]; then
+            echo "AZURE_API_BASE_URL not set — skipping smoke test."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -fsS -o /dev/null -w '%{http_code}' "${url}/health" || true)
+            if [ "${code}" = "200" ]; then
+              echo "Healthy."
+              exit 0
+            fi
+            echo "Attempt ${attempt}: got '${code}', retrying in 10s…"
+            sleep 10
+          done
+          echo "Backend did not come up healthy."
+          exit 1

@@ -8,6 +8,7 @@ so the HTTP plumbing lives in a shared base class.
 from __future__ import annotations
 
 import uuid
+from urllib.parse import quote
 
 import httpx
 
@@ -19,6 +20,7 @@ from app.providers.payments_paystack.base import (
     PaystackStatus,
     PaystackTransfer,
     PaystackTransfersProvider,
+    ResolvedMomoAccount,
 )
 
 logger = get_logger(__name__)
@@ -36,6 +38,20 @@ _STATUS_MAP = {
 _MOMO_CHANNEL = {"mtn": "mtn", "vodafone": "vod", "airteltigo": "atl"}
 # MomoProvider value → Paystack transfer-recipient bank code (payouts).
 _MOMO_BANK_CODE = {"mtn": "MTN", "vodafone": "VOD", "airteltigo": "ATL"}
+
+
+def _local_msisdn(phone: str) -> str:
+    """A Ghanaian number as an account number: ``0241112222``.
+
+    Accounts are held under the local form, so a lookup keyed by the E.164 one
+    fails to resolve a perfectly good wallet. That failure is the expensive
+    direction — it would refuse an account that works — so the number is put
+    into the shape the network files it under before asking.
+    """
+    digits = "".join(c for c in phone if c.isdigit())
+    if digits.startswith("233"):
+        digits = digits[3:]
+    return digits if digits.startswith("0") else f"0{digits}"
 
 
 class _PaystackHttp:
@@ -56,6 +72,32 @@ class _PaystackHttp:
 
     async def _get(self, url: str) -> dict:
         return await self._request("GET", url)
+
+    async def _get_optional(self, url: str) -> dict | None:
+        """A GET where "no" is an answer rather than a failure.
+
+        Paystack refuses a lookup it cannot satisfy with a 4xx, which
+        :meth:`_request` cannot tell apart from the API being broken. For a
+        lookup that difference is the whole point, so this returns ``None`` on a
+        refusal and still raises on everything else.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                response = await client.get(url, headers=self._headers)
+        except httpx.HTTPError as exc:
+            logger.error("paystack_error", url=url, error=str(exc))
+            raise ProviderError("Paystack request failed.") from exc
+
+        if response.is_client_error:
+            return None
+        if response.is_server_error:
+            logger.error("paystack_error", url=url, status=response.status_code)
+            raise ProviderError("Paystack request failed.")
+
+        payload = response.json() if response.content else {}
+        if not payload.get("status", False):
+            return None
+        return payload.get("data", {})
 
     async def _request(self, method: str, url: str, *, json=None) -> dict:
         try:
@@ -115,6 +157,26 @@ class PaystackTransactionsProvider(_PaystackHttp, PaystackProvider):
     async def get_status(self, reference: str) -> PaystackStatus:
         data = await self._get(f"{self._base_url}/transaction/verify/{reference}")
         return _STATUS_MAP.get(data.get("status", "pending"), PaystackStatus.PENDING)
+
+    async def resolve_momo_account(
+        self, *, phone: str, provider: str
+    ) -> ResolvedMomoAccount | None:
+        # Ghanaian mobile money resolves through the same endpoint as a bank
+        # account, with the network standing in for the bank.
+        bank_code = _MOMO_BANK_CODE.get(provider, provider.upper())
+        data = await self._get_optional(
+            f"{self._base_url}/bank/resolve"
+            f"?account_number={quote(_local_msisdn(phone))}"
+            f"&bank_code={quote(bank_code)}"
+        )
+        if data is None:
+            return None
+        name = data.get("account_name")
+        if not name:
+            # Resolved, but the network returned no holder. Nothing to verify
+            # the name against, so treat it as verified with what we were given.
+            return ResolvedMomoAccount(account_name="")
+        return ResolvedMomoAccount(account_name=name)
 
 
 class PaystackTransfersApiProvider(_PaystackHttp, PaystackTransfersProvider):

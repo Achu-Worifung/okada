@@ -24,13 +24,29 @@ _BOOKING = {
     "package_size": "small",
     "recipient_name": "Ama Mensah",
     "recipient_phone": "+233209876543",
-    "payment_method": "cash",
+    # Deliveries are prepaid; the account must have MoMo registered to book.
+    "payment_method": "paystack",
 }
 
 
 async def _register(client: AsyncClient, **overrides: str) -> dict:
     response = await client.post(
         "/api/v1/developer/register", json={**_SIGNUP, **overrides}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def _register_billing(client: AsyncClient, headers: dict[str, str]) -> dict:
+    """Give an account something to be debited. Bookings are refused without it."""
+    response = await client.post(
+        "/api/v1/developer/payment-methods",
+        json={
+            "provider": "mtn",
+            "phone": "+233241112222",
+            "account_name": "Acme Shop Ltd",
+        },
+        headers=headers,
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -160,6 +176,7 @@ async def test_key_from_the_portal_works_against_the_partner_api(
             "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
         )
     ).json()["api_key"]
+    await _register_billing(client, dev_headers)
 
     response = await client.post(
         "/api/v1/partner/deliveries",
@@ -186,6 +203,7 @@ async def test_deliveries_are_shared_across_an_account_s_keys(
         )
     ).json()["api_key"]
 
+    await _register_billing(client, dev_headers)
     booked = await client.post(
         "/api/v1/partner/deliveries",
         json=_BOOKING,
@@ -344,18 +362,17 @@ async def test_billing_registered_in_the_portal_pays_api_bookings(
 ) -> None:
     """The two surfaces are one account: register in the browser, book from the
     server, and the booking finds the account without naming it."""
-    await client.post(
-        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
-    )
+    await _register_billing(client, dev_headers)
     key = (
         await client.post(
             "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
         )
     ).json()["api_key"]
 
+    await _register_billing(client, dev_headers)
     booked = await client.post(
         "/api/v1/partner/deliveries",
-        json={**_BOOKING, "payment_method": "paystack"},
+        json=_BOOKING,
         headers={"Authorization": f"Bearer {key}"},
     )
     assert booked.status_code == 201, booked.text

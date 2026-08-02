@@ -33,7 +33,7 @@ curl -X POST ${developers.apiBase}/partner/deliveries \\
     "package_size": "small",
     "recipient_name": "Ama",
     "recipient_phone": "+233209876543",
-    "payment_method": "cash"
+    "payment_method": "paystack"
   }'`;
 
 const QUICKSTART_JS = `// 1. Price the route (optional — booking prices it anyway)
@@ -64,7 +64,7 @@ const delivery = await fetch("${developers.apiBase}/partner/deliveries", {
     package_size: "small",
     recipient_name: "Ama",
     recipient_phone: "+233209876543",
-    payment_method: "cash",
+    payment_method: "paystack",
   }),
 }).then((r) => r.json());`;
 
@@ -95,7 +95,7 @@ delivery = requests.post(
         "package_size": "small",
         "recipient_name": "Ama",
         "recipient_phone": "+233209876543",
-        "payment_method": "cash",
+        "payment_method": "paystack",
     },
 ).json()`;
 

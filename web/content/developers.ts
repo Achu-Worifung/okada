@@ -24,11 +24,17 @@ export const developers = {
  * and it lists reading only — every entry is a document that renders in
  * DocsShell and drives the "next" pager at the foot of each page.
  */
+/**
+ * The Integration guide is written and lives at app/developers/integration/,
+ * but is deliberately absent here while it is held back: docsNav drives the
+ * sidebar, the "next" pager and the sitemap, so leaving it out is what takes it
+ * out of circulation. Put the entry back between Overview and Authentication to
+ * publish it — the page itself needs no changes.
+ */
 export const docsNav = [
   { label: "Overview", href: "/developers", blurb: "What the API does and a five-minute quickstart." },
-  { label: "Integration guide", href: "/developers/integration", blurb: "How your system and ours fit together, end to end." },
   { label: "Authentication", href: "/developers/authentication", blurb: "API keys, rotation and rate limits." },
-  { label: "Paying for deliveries", href: "/developers/payments", blurb: "Cash or Mobile Money, and the account we debit." },
+  { label: "Paying for deliveries", href: "/developers/payments", blurb: "Prepaid by Mobile Money, and the account we debit." },
   { label: "API reference", href: "/developers/api-reference", blurb: "Every endpoint, with request and response bodies." },
   { label: "Webhooks", href: "/developers/webhooks", blurb: "Status callbacks and signature verification." },
   { label: "Errors", href: "/developers/errors", blurb: "The error envelope and what each code means." },
@@ -101,8 +107,8 @@ export const overview = {
         body: "Give it a label you'll recognise later — `Production`, `Staging`. The secret is shown once, at that moment, and never again. Put it in your server's environment, not in your repository.",
       },
       {
-        title: "Decide who pays",
-        body: "`cash` needs no setup — the rider collects at the door. To pay for deliveries yourself, register a Mobile Money account we debit; a `paystack` booking is refused until you have one, because there is no checkout page a server can complete.",
+        title: "Register the account we debit",
+        body: "Deliveries are prepaid by Mobile Money — riders carry no cash, so there is nothing to collect at the door. Register the MoMo account your fares should come off before you book anything: until you do, every booking is refused, because a server has no checkout page to complete.",
         href: "/developers/payments",
         hrefLabel: "Paying for deliveries",
       },
@@ -147,7 +153,7 @@ export const authentication = {
     body: `Requests are counted per key: ${developers.rateLimit}. Over the line you get a 429 with a Retry-After header telling you how many seconds until the window resets. Back off for that long rather than retrying immediately.`,
   },
   keyAnatomy: [
-    { part: "sk_live_", meaning: "Prefix. Always this — there is no test key today, so treat every key as one that dispatches real riders and moves real money. The integration guide covers how to build against that safely." },
+    { part: "sk_live_", meaning: "Prefix. Always this — there is no test key today, so treat every key as one that dispatches real riders and moves real money." },
     { part: "a1b2c3…", meaning: "256 bits of randomness. The first 14 characters are the key_prefix shown in the dashboard, so you can tell keys apart without exposing the secret." },
   ],
 } as const;
@@ -219,8 +225,8 @@ export const integration = {
         body: "You hold the signing secret, so you can sign a payload with it and POST it at your own endpoint. That tests the part most likely to be wrong — verification, parsing, your own order lookup — without booking anything.",
       },
       {
-        title: "Use cash for your first end-to-end run",
-        body: "A `cash` booking exercises the whole pipeline without debiting your MoMo account. Cancel it before a rider accepts and you have tested the round trip for nothing.",
+        title: "Your first real booking costs a real fare",
+        body: "Every booking is prepaid, so there is no free way to exercise the live pipeline — the shortest route in Accra is the cheapest test you can run. Book one, watch it through, and treat the fare as the price of knowing your integration works.",
       },
       {
         title: "Point the webhook at a tunnel while developing",
@@ -239,19 +245,18 @@ export const integration = {
 export const payments = {
   title: "Paying for deliveries",
   intro:
-    "Every delivery is paid for one of two ways: the rider collects cash at the door, or we debit a Mobile Money account you have registered. Nothing is invoiced and nothing is settled later.",
-  methods: [
-    {
-      value: "cash",
-      title: "Cash on delivery",
-      body: "The rider collects the fare from whoever receives the parcel. Nothing to register and nothing to reconcile on your side — but the money comes from your recipient, not from you, so it only suits businesses whose customers expect to pay at the door.",
-    },
-    {
-      value: "paystack",
-      title: "Mobile Money",
-      body: "We debit a MoMo account you registered, through Paystack, the moment the delivery is booked. The fare comes off your account and the recipient is asked for nothing. This is what most integrations want.",
-    },
-  ],
+    "Every delivery is prepaid by Mobile Money: we debit an account you have registered, at the moment you book. Riders never handle money, so there is nothing to collect at the door, nothing invoiced and nothing settled later.",
+  /**
+   * One method, deliberately. Riders carry no cash — see the same promise in
+   * the app's own help — so billing is a prerequisite for booking at all, not a
+   * choice made per delivery. The docs say so once, loudly, rather than leaving
+   * a reader to discover it from their first 400.
+   */
+  prepaid: {
+    heading: "There is one way to pay",
+    body: "OkadaDrop is prepaid. A delivery is charged to a Mobile Money account you registered, through Paystack, as it is booked — the recipient is never asked for anything and the rider never carries a shilling. There is no cash on delivery, no invoicing and no account terms.",
+    consequence: "This makes billing a prerequisite rather than a preference: until an account is registered, every booking you make is refused. Register one before you write the booking call, not after it starts failing.",
+  },
   /**
    * The part that catches people out, so it is stated rather than implied: the
    * app can leave the account unset because a human finishes a checkout on
@@ -259,7 +264,7 @@ export const payments = {
    */
   registration: {
     heading: "Register the account we debit",
-    body: "A Mobile Money booking has to name an account to take the money from. Register one first — from the dashboard or with a POST — and every booking after that debits it without naming anything. There is no hosted checkout on the Partner API: there is no one on your side of the request to complete it.",
+    body: "A booking has to name an account to take the money from. Register one first — from the dashboard or with a POST — and every booking after that debits it without naming anything. There is no hosted checkout on the Partner API: there is no one on your side of the request to complete it.",
     steps: [
       "Register a MoMo account on your partner account. The first one you add becomes the default.",
       "Book with `payment_method: \"paystack\"` and no `payment_method_id`. The default is debited.",
@@ -267,20 +272,25 @@ export const payments = {
     ],
   },
   fields: [
-    { name: "provider", type: "mtn | vodafone | airteltigo", note: "The network the number belongs to." },
+    { name: "provider", type: "mtn | vodafone | airteltigo", note: "The network the number belongs to. Registration fails if the number is not on it." },
     { name: "phone", type: "string", note: "The MoMo number to debit, in Ghana format." },
-    { name: "account_name", type: "string", note: "The name on the account, as the network holds it." },
+    { name: "account_name", type: "string", note: "The name on the account. Replaced by the name the network holds when it has one, since that is the copy a debit is checked against." },
     { name: "is_default", type: "boolean", note: "Debit this one when a booking names none. The first account you register becomes the default regardless." },
   ],
+  verification: {
+    heading: "Accounts are checked before they are saved",
+    body: "Registering an account resolves it with the network first. A number that does not exist, or belongs to a different network than the one you named, is refused with a 400 right there — rather than being accepted and failing at your first booking, when a rider is already on the way to a pickup. If the account resolves under a different holder's name, that name is what gets stored: it is the copy the debit is checked against, and a mismatch is the usual reason one is declined.",
+    caveat: "If the check itself cannot be completed — the payment provider being unreachable — the account is saved unverified rather than refused. An outage on our side should not stop you setting billing up. It does mean a saved account is not an absolute guarantee of a working one.",
+  },
   statuses: [
-    { status: "pending", meaning: "The debit has been requested and Paystack has not confirmed it yet. Cash deliveries stay here until the rider collects." },
-    { status: "paid", meaning: "The money is in. For MoMo this is usually within seconds of booking; for cash it is set at handover." },
-    { status: "failed", meaning: "The debit was declined — an empty wallet, a wrong number, a network outage. The delivery is still booked: cancel it or settle another way." },
+    { status: "pending", meaning: "The debit has been requested and Paystack has not confirmed it yet. Normal for a few seconds after booking." },
+    { status: "paid", meaning: "The money is in — usually within seconds of booking." },
+    { status: "failed", meaning: "The debit was declined: an empty wallet, a wrong number, a network outage. The delivery is still booked and a rider may already be riding to it." },
   ],
   rules: [
     {
       heading: "Booking is not blocked on payment",
-      body: "A delivery dispatches as soon as it is booked, in parallel with the debit. That keeps riders moving, but it means a `failed` payment can belong to a delivery already on its way — watch `payment_status` on the webhook payload rather than assuming a booked delivery is a paid one.",
+      body: "A delivery dispatches as soon as it is booked, in parallel with the debit. That keeps riders moving, but it means a `failed` payment can belong to a delivery already on its way — and since the rider collects nothing at the door, a failed debit is money you will have to chase yourself. Watch `payment_status` on the webhook payload rather than assuming a booked delivery is a paid one.",
     },
     {
       heading: "Removing an account is not a refund",
@@ -288,7 +298,7 @@ export const payments = {
     },
     {
       heading: "Cancelling does not refund you",
-      body: `A Mobile Money delivery is debited when it is booked, not when a rider accepts, so by the time you cancel the money has usually already moved. Cancellation stops the delivery; it does not return the fare, and there is no refund endpoint. Mail ${developers.supportEmail} to have one returned. Cash deliveries have nothing to refund — nobody has paid yet.`,
+      body: `A delivery is debited when it is booked, not when a rider accepts, so by the time you cancel the money has usually already moved. Cancellation stops the delivery; it does not return the fare, and there is no refund endpoint. Mail ${developers.supportEmail} to have one returned.`,
     },
   ],
 } as const;
@@ -380,8 +390,8 @@ export const reference = {
     { name: "package_size", type: "small | medium | large", required: true, note: "What a bike can carry: an envelope, a backpack, a boot-sized box." },
     { name: "recipient_name", type: "string", required: true, note: "Who the rider is handing it to." },
     { name: "recipient_phone", type: "string", required: true, note: "Ghana format, e.g. +233209876543. Used for masked calling, never shared in the clear." },
-    { name: "payment_method", type: "cash | paystack", required: true, note: "Cash collected by the rider, or a debit from a Mobile Money account you registered. See Paying for deliveries." },
-    { name: "payment_method_id", type: "UUID", required: false, note: "Which registered MoMo account to debit. Omit and the default is used. Ignored when paying cash." },
+    { name: "payment_method", type: "paystack", required: true, note: "The only value. Deliveries are prepaid by Mobile Money — riders carry no cash. See Paying for deliveries." },
+    { name: "payment_method_id", type: "UUID", required: false, note: "Which registered MoMo account to debit. Omit and your default is used." },
     { name: "package_description", type: "string", required: false, note: "A note for the rider — 'fragile', 'ask for Ama at reception'." },
     { name: "verification_method", type: "none | otp | photo", required: false, note: "Proof of handover. `otp` texts the recipient a code the rider must enter; `photo` requires an uploaded picture." },
     { name: "scheduled_at", type: "ISO-8601", required: false, note: "Book ahead. Omit to dispatch now." },

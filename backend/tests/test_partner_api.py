@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.security import generate_key, generate_secret, hash_key
-from app.modules.enums import UserRole
+from app.modules.enums import MomoProvider, UserRole
+from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.users.models import User
 
 _BOOKING = {
@@ -20,7 +21,8 @@ _BOOKING = {
     "package_size": "small",
     "recipient_name": "Ama Mensah",
     "recipient_phone": "+233209876543",
-    "payment_method": "cash",
+    # Deliveries are prepaid; "paystack" is the only bookable method.
+    "payment_method": "paystack",
 }
 
 
@@ -30,8 +32,14 @@ async def _mint_key(
     label: str = "Acme Shop",
     phone: str | None = None,
     webhook_url: str | None = None,
+    billable: bool = True,
 ) -> str:
-    """Insert a partner service-account + key directly; return the raw key."""
+    """Insert a partner service-account + key directly; return the raw key.
+
+    ``billable`` also registers a default MoMo account, which is the normal
+    state of a partner who can book at all — pass False to test the account
+    that cannot.
+    """
     raw, prefix = generate_key()
     async with sessionmaker() as session:
         partner = User(
@@ -51,6 +59,16 @@ async def _mint_key(
                 webhook_secret=generate_secret() if webhook_url else None,
             )
         )
+        if billable:
+            session.add(
+                SavedPaymentMethod(
+                    user_id=partner.id,
+                    provider=MomoProvider.MTN,
+                    phone="+233241112222",
+                    account_name=label,
+                    is_default=True,
+                )
+            )
         await session.commit()
     return raw
 
@@ -60,6 +78,15 @@ async def partner_headers(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> dict[str, str]:
     raw = await _mint_key(sessionmaker)
+    return {"Authorization": f"Bearer {raw}"}
+
+
+@pytest_asyncio.fixture
+async def unbillable_headers(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> dict[str, str]:
+    """A partner with a key but no registered account — it cannot book."""
+    raw = await _mint_key(sessionmaker, phone="api_unbillable", billable=False)
     return {"Authorization": f"Bearer {raw}"}
 
 
@@ -191,23 +218,22 @@ async def test_set_and_read_webhook(
 
 # --------------------------------------------------------------- billing ---
 #
-# A partner has no phone to finish a Paystack checkout on, so a MoMo booking has
-# to resolve to an account registered up front. These cover that it does, and
-# that a booking which can't is refused rather than dispatched unpaid.
+# Deliveries are prepaid and a partner has no phone to finish a Paystack checkout
+# on, so a booking has to resolve to an account registered up front. These cover
+# that it does, and that a booking which can't is refused rather than ridden unpaid.
 
 _MOMO = {
     "provider": "mtn",
     "phone": "+233241112222",
     "account_name": "Acme Shop Ltd",
 }
-_MOMO_BOOKING = {**_BOOKING, "payment_method": "paystack"}
 
 
 async def test_partner_registers_and_lists_payment_methods(
-    client: AsyncClient, partner_headers: dict[str, str]
+    client: AsyncClient, unbillable_headers: dict[str, str]
 ) -> None:
     created = await client.post(
-        "/api/v1/partner/payment-methods", json=_MOMO, headers=partner_headers
+        "/api/v1/partner/payment-methods", json=_MOMO, headers=unbillable_headers
     )
     assert created.status_code == 201, created.text
     body = created.json()
@@ -216,23 +242,23 @@ async def test_partner_registers_and_lists_payment_methods(
     assert body["provider"] == "mtn"
 
     listed = await client.get(
-        "/api/v1/partner/payment-methods", headers=partner_headers
+        "/api/v1/partner/payment-methods", headers=unbillable_headers
     )
     assert listed.status_code == 200
     assert [m["id"] for m in listed.json()] == [body["id"]]
 
     deleted = await client.delete(
-        f"/api/v1/partner/payment-methods/{body['id']}", headers=partner_headers
+        f"/api/v1/partner/payment-methods/{body['id']}", headers=unbillable_headers
     )
     assert deleted.status_code == 204
     emptied = await client.get(
-        "/api/v1/partner/payment-methods", headers=partner_headers
+        "/api/v1/partner/payment-methods", headers=unbillable_headers
     )
     assert emptied.json() == []
 
 
-async def test_momo_booking_debits_the_registered_account(
-    client: AsyncClient, partner_headers: dict[str, str], monkeypatch
+async def test_booking_debits_the_registered_account(
+    client: AsyncClient, unbillable_headers: dict[str, str], monkeypatch
 ) -> None:
     """A booking that names no account falls back to the registered default —
     and reaches the direct-debit call, not the hosted checkout nobody can finish."""
@@ -249,12 +275,12 @@ async def test_momo_booking_debits_the_registered_account(
 
     method = (
         await client.post(
-            "/api/v1/partner/payment-methods", json=_MOMO, headers=partner_headers
+            "/api/v1/partner/payment-methods", json=_MOMO, headers=unbillable_headers
         )
     ).json()
 
     created = await client.post(
-        "/api/v1/partner/deliveries", json=_MOMO_BOOKING, headers=partner_headers
+        "/api/v1/partner/deliveries", json=_BOOKING, headers=unbillable_headers
     )
     assert created.status_code == 201, created.text
     assert created.json()["payment_status"] == "paid"
@@ -262,35 +288,46 @@ async def test_momo_booking_debits_the_registered_account(
     assert method["is_default"] is True
 
 
-async def test_momo_booking_without_an_account_is_refused(
-    client: AsyncClient, partner_headers: dict[str, str]
+async def test_booking_without_an_account_is_refused(
+    client: AsyncClient, unbillable_headers: dict[str, str]
 ) -> None:
     response = await client.post(
-        "/api/v1/partner/deliveries", json=_MOMO_BOOKING, headers=partner_headers
+        "/api/v1/partner/deliveries", json=_BOOKING, headers=unbillable_headers
     )
     assert response.status_code == 400, response.text
     assert "payment-methods" in response.json()["error"]["message"]
 
     # Nothing was booked: a refused payment must not leave a rider on the hook.
-    listed = await client.get("/api/v1/partner/deliveries", headers=partner_headers)
+    listed = await client.get("/api/v1/partner/deliveries", headers=unbillable_headers)
     assert listed.json() == []
 
 
-async def test_cash_booking_needs_no_registered_account(
+async def test_cash_booking_is_refused(
     client: AsyncClient, partner_headers: dict[str, str]
 ) -> None:
-    """Cash is collected at the door — there is nothing to debit first."""
-    created = await client.post(
-        "/api/v1/partner/deliveries", json=_BOOKING, headers=partner_headers
+    """Riders collect nothing at the door, so a cash booking would be a
+    delivery ridden and never paid for. Refused even with billing set up."""
+    response = await client.post(
+        "/api/v1/partner/deliveries",
+        json={**_BOOKING, "payment_method": "cash"},
+        headers=partner_headers,
     )
-    assert created.status_code == 201, created.text
+    assert response.status_code == 400, response.text
+    assert "prepaid" in response.json()["error"]["message"]
+
+    listed = await client.get("/api/v1/partner/deliveries", headers=partner_headers)
+    assert listed.json() == []
 
 
 async def test_partners_cannot_bill_each_others_accounts(
     client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
 ) -> None:
-    key_a = await _mint_key(sessionmaker, label="A", phone="api_bill_a")
-    key_b = await _mint_key(sessionmaker, label="B", phone="api_bill_b")
+    key_a = await _mint_key(
+        sessionmaker, label="A", phone="api_bill_a", billable=False
+    )
+    key_b = await _mint_key(
+        sessionmaker, label="B", phone="api_bill_b", billable=False
+    )
     headers_a = {"Authorization": f"Bearer {key_a}"}
     headers_b = {"Authorization": f"Bearer {key_b}"}
 
@@ -303,7 +340,7 @@ async def test_partners_cannot_bill_each_others_accounts(
     # B naming A's account gets the same answer as naming one that doesn't exist.
     response = await client.post(
         "/api/v1/partner/deliveries",
-        json={**_MOMO_BOOKING, "payment_method_id": method_a["id"]},
+        json={**_BOOKING, "payment_method_id": method_a["id"]},
         headers=headers_b,
     )
     assert response.status_code == 404, response.text
@@ -311,3 +348,70 @@ async def test_partners_cannot_bill_each_others_accounts(
         "/api/v1/partner/payment-methods", headers=headers_b
     )
     assert listed_b.json() == []
+
+
+async def test_unresolvable_momo_account_is_refused(
+    client: AsyncClient, unbillable_headers: dict[str, str], monkeypatch
+) -> None:
+    """A number the network doesn't know is caught here, not at the first booking."""
+    from app.providers.payments_paystack.fake import FakePaystackProvider
+
+    async def unknown(self, *, phone: str, provider: str):
+        return None
+
+    monkeypatch.setattr(FakePaystackProvider, "resolve_momo_account", unknown)
+
+    response = await client.post(
+        "/api/v1/partner/payment-methods",
+        json={**_MOMO, "phone": "+233240000000"},
+        headers=unbillable_headers,
+    )
+    assert response.status_code == 400, response.text
+    assert "MTN" in response.json()["error"]["message"]
+
+    listed = await client.get(
+        "/api/v1/partner/payment-methods", headers=unbillable_headers
+    )
+    assert listed.json() == []
+
+
+async def test_verification_stores_the_name_the_network_holds(
+    client: AsyncClient, unbillable_headers: dict[str, str], monkeypatch
+) -> None:
+    """Paystack's copy of the holder wins — a mismatched name gets debits declined."""
+    from app.providers.payments_paystack.base import ResolvedMomoAccount
+    from app.providers.payments_paystack.fake import FakePaystackProvider
+
+    async def resolves(self, *, phone: str, provider: str):
+        return ResolvedMomoAccount(account_name="ACME SHOP LIMITED")
+
+    monkeypatch.setattr(FakePaystackProvider, "resolve_momo_account", resolves)
+
+    created = await client.post(
+        "/api/v1/partner/payment-methods",
+        json={**_MOMO, "account_name": "acme shop"},
+        headers=unbillable_headers,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["account_name"] == "ACME SHOP LIMITED"
+
+
+async def test_paystack_being_down_does_not_block_registration(
+    client: AsyncClient, unbillable_headers: dict[str, str], monkeypatch
+) -> None:
+    """Not reaching Paystack is not an answer. Refusing on it would mean a
+    provider outage locks every partner out of setting billing up at all."""
+    from app.core.exceptions import ProviderError
+    from app.providers.payments_paystack.fake import FakePaystackProvider
+
+    async def unreachable(self, *, phone: str, provider: str):
+        raise ProviderError("Paystack request failed.")
+
+    monkeypatch.setattr(FakePaystackProvider, "resolve_momo_account", unreachable)
+
+    created = await client.post(
+        "/api/v1/partner/payment-methods", json=_MOMO, headers=unbillable_headers
+    )
+    assert created.status_code == 201, created.text
+    # Saved unverified, with the name we were given rather than one we invented.
+    assert created.json()["account_name"] == _MOMO["account_name"]

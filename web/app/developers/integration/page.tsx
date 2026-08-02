@@ -4,11 +4,19 @@ import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout } from "@/components/docs/primitives";
 import { integration } from "@/content/developers";
 
+/**
+ * Held back for now: the page builds and is reachable by URL, but is out of
+ * `docsNav`, so nothing links to it, the pager skips it and it is absent from
+ * the sitemap. `noindex` finishes the job — an unlinked page is still
+ * indexable if anyone shares the URL. Drop the `robots` line and restore the
+ * docsNav entry to publish it.
+ */
 export const metadata: Metadata = {
   title: "Integration guide",
   description:
     "How an OkadaDrop integration fits together end to end: geocode, book, store the delivery id against your order, handle callbacks, and reconcile what you miss.",
   alternates: { canonical: "/developers/integration" },
+  robots: { index: false, follow: false },
 };
 
 const SCHEMA = `ALTER TABLE orders

@@ -1,0 +1,93 @@
+name: Web Deploy
+
+# Build the Next.js marketing site + developer portal and publish it to Azure
+# Static Web Apps.
+#
+# Every route in web/ prerenders to static HTML (the dashboard talks to the API
+# from the browser, so the Next server never holds a credential and never needs
+# to run). Static Web Apps is therefore the whole hosting story: no Node process,
+# no scaling to think about, and a free tier that covers this comfortably.
+#
+# Pull requests get their own preview URL automatically, and closing the PR tears
+# it down — that is what the `close_pull_request` job is for.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-deploy.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-deploy.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: web-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-and-deploy:
+    if: >-
+      vars.AZURE_DEPLOY_ENABLED == 'true' &&
+      github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        working-directory: web
+        run: npm ci
+
+      # Baked in at build time, not read at runtime: the browser bundle needs to
+      # know which API to call, and a static file cannot consult an environment
+      # variable after it has been served. A wrong value here is a dashboard that
+      # silently talks to localhost in production.
+      - name: Build
+        working-directory: web
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
+        run: |
+          if [ -z "${NEXT_PUBLIC_API_BASE_URL}" ]; then
+            echo "NEXT_PUBLIC_API_BASE_URL is not set — the dashboard would fall"
+            echo "back to http://localhost:8000 and fail for every visitor."
+            exit 1
+          fi
+          npm run build
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: web
+          output_location: ''
+          # Already built above, with the API URL baked in. Letting Oryx build it
+          # again would drop that variable and ship a broken dashboard.
+          skip_app_build: true
+
+  # Tear down the preview environment when its pull request closes.
+  close_pull_request:
+    if: >-
+      vars.AZURE_DEPLOY_ENABLED == 'true' &&
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close the preview environment
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close

@@ -10,7 +10,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.deps import PaginationDep
+from app.core.deps import PaginationDep, PaystackProviderDep
 from app.core.exceptions import NotFoundError
 from app.core.security import DbSession
 from app.modules.api_keys.schemas import (
@@ -147,11 +147,17 @@ async def list_payment_methods(
     status_code=status.HTTP_201_CREATED,
 )
 async def add_payment_method(
-    payload: PaymentMethodCreate, account: CurrentDeveloper, session: DbSession
+    payload: PaymentMethodCreate,
+    account: CurrentDeveloper,
+    session: DbSession,
+    paystack: PaystackProviderDep,
 ) -> PaymentMethodRead:
     """Register an account to pay for this partner's deliveries."""
     method = await add_for_user(
-        SavedPaymentMethodRepository(session), account.user_id, payload
+        SavedPaymentMethodRepository(session),
+        account.user_id,
+        payload,
+        paystack=paystack,
     )
     return PaymentMethodRead.model_validate(method)
 

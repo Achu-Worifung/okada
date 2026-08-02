@@ -118,7 +118,7 @@ curl -X POST https://<host>/api/v1/partner/deliveries \
     "pickup_address": "Osu, Accra", "pickup_lat": 5.556, "pickup_lng": -0.182,
     "dropoff_address": "East Legon, Accra", "dropoff_lat": 5.636, "dropoff_lng": -0.153,
     "package_size": "small", "recipient_name": "Ama", "recipient_phone": "+233209876543",
-    "payment_method": "cash"
+    "payment_method": "paystack"
   }'
 ```
 
@@ -128,15 +128,16 @@ The response is a full delivery (status starts `pending` while a rider is found)
 
 ## Paying for deliveries
 
-Two methods, and they differ in what has to be set up first:
+Deliveries are **prepaid**. Riders carry no money and collect nothing at the
+door, so `paystack` is the only bookable method — a Mobile Money account **you
+registered** is debited as the delivery is booked.
 
-- **`cash`** — the rider collects the fare at the door. Nothing to register.
-- **`paystack`** — a Mobile Money account **you registered** is debited as the
-  delivery is booked.
+`payment_method: "cash"` is **refused with a `400`**. `PaymentMethod.CASH` remains
+in the enum for rows written before that was settled, not as something bookable.
 
-A partner MoMo booking must resolve to a saved account: `payment_method_id` if it
-names one, otherwise the account's default. **With neither, the booking is refused
-with a `400`** — see `_resolve_billing` in `app/modules/api_keys/partner_router.py`.
+A booking must also resolve to a saved account: `payment_method_id` if it names
+one, otherwise the account's default. **With neither, the booking is refused with
+a `400`** — see `_resolve_billing` in `app/modules/api_keys/partner_router.py`.
 
 This is the one place partner behaviour deliberately departs from the app's. A
 sender who names no account gets a Paystack *hosted checkout* and finishes it on
@@ -152,6 +153,21 @@ curl -X POST https://<host>/api/v1/partner/payment-methods \
 
 The first account registered becomes the default whether or not `is_default` says
 so — an account holding methods but no default has nothing to fall back on.
+
+**Registration verifies the account** (`_verify` in
+`app/modules/payment_methods/service.py`). The number is resolved with the network
+through Paystack's account lookup before the row is written:
+
+- Resolved → saved, and the **holder's name from the network replaces**
+  `account_name`, since that is the copy a debit is checked against.
+- Not resolved (bad number, or the wrong network named) → `400`, nothing saved.
+- Lookup **unreachable** → saved unverified, with a `momo_verification_unavailable`
+  warning in the log. A Paystack outage must not lock partners out of setting up
+  billing, so an indeterminate answer is not treated as a refusal.
+
+The same verification runs on all three registration surfaces — the app's
+`/payment-methods`, `/partner/payment-methods` and `/developer/payment-methods` —
+because they share `add_for_user`.
 
 The same records are reachable from the portal with a session token
 (`GET|POST /api/v1/developer/payment-methods`, `DELETE …/{id}`), because a

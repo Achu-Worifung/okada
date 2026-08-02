@@ -6,9 +6,9 @@ services the mobile app uses, so partner deliveries behave — and are owner-sco
 — exactly like a sender's.
 
 The one place partner behaviour deliberately parts from the app's is billing:
-see :func:`_resolve_billing`. There is no human on this side of the request to
-finish a hosted checkout, so a Mobile Money booking must resolve to an account
-registered under ``/partner/payment-methods``.
+see :func:`_resolve_billing`. Deliveries are prepaid and there is no human on
+this side of the request to finish a hosted checkout, so a booking must resolve
+to an account registered under ``/partner/payment-methods``.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import GeoProviderDep, PaginationDep
+from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
 from app.core.exceptions import AppError, NotFoundError
 from app.core.security import DbSession
 from app.modules.api_keys.deps import (
@@ -78,21 +78,28 @@ async def create_delivery(
 async def _resolve_billing(
     payload: DeliveryCreate, partner: Partner, session: AsyncSession
 ) -> None:
-    """Point a Mobile Money booking at the account the partner registered.
+    """Point a booking at the Mobile Money account the partner registered.
 
-    In the app this can be left unset: a sender who names no saved account gets
-    a Paystack hosted checkout and finishes it on their phone. A partner has
-    nobody to send to a checkout page — the booking is a server talking to a
-    server — so the transaction would sit unpaid for a delivery that has already
-    gone out to a rider. A partner MoMo booking therefore has to name a saved
-    account, either explicitly or by falling back to the account's default, and
-    is refused outright when there is none to fall back to.
+    Two rules, both following from deliveries being prepaid.
 
-    ``cash`` is untouched: the rider collects at the door, so there is nothing to
-    debit and nothing to register first.
+    ``cash`` is refused. Riders carry no money and collect nothing at the door,
+    so a cash booking is a delivery that would be ridden and never paid for —
+    ``PaymentMethod.CASH`` survives in the enum for rows written before that was
+    settled, not as something bookable.
+
+    A Mobile Money booking must resolve to a saved account. In the app it need
+    not: a sender naming none gets a Paystack hosted checkout and finishes it on
+    their phone. A partner has nobody to send to a checkout page — this is a
+    server talking to a server — so the transaction would sit unpaid behind a
+    delivery already out with a rider. It resolves either explicitly or by
+    falling back to the account default, and is refused when there is neither.
     """
-    if payload.payment_method is not PaymentMethod.PAYSTACK:
-        return
+    if payload.payment_method is PaymentMethod.CASH:
+        raise AppError(
+            "Deliveries are prepaid — riders do not collect cash. Book with "
+            "payment_method 'paystack' against a registered Mobile Money "
+            "account."
+        )
     if payload.payment_method_id is not None:
         # Left as given — DeliveryService checks it belongs to this account and
         # 404s if it names a stranger's.
@@ -103,8 +110,8 @@ async def _resolve_billing(
     if default is None:
         raise AppError(
             "No Mobile Money account is registered on this partner account. "
-            "Add one with POST /partner/payment-methods, name one with "
-            "payment_method_id, or book with payment_method 'cash'."
+            "Add one with POST /partner/payment-methods, or name one with "
+            "payment_method_id."
         )
     payload.payment_method_id = default.id
 
@@ -154,11 +161,17 @@ async def list_payment_methods(
     status_code=status.HTTP_201_CREATED,
 )
 async def add_payment_method(
-    payload: PaymentMethodCreate, partner: PartnerDep, session: DbSession
+    payload: PaymentMethodCreate,
+    partner: PartnerDep,
+    session: DbSession,
+    paystack: PaystackProviderDep,
 ) -> PaymentMethodRead:
     """Register a Mobile Money account to pay for this account's deliveries."""
     method = await add_for_user(
-        SavedPaymentMethodRepository(session), partner.user_id, payload
+        SavedPaymentMethodRepository(session),
+        partner.user_id,
+        payload,
+        paystack=paystack,
     )
     return PaymentMethodRead.model_validate(method)
 

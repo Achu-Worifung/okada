@@ -5,6 +5,7 @@ import uuid
 
 from fastapi import APIRouter, status
 
+from app.core.deps import PaystackProviderDep
 from app.core.exceptions import NotFoundError
 from app.core.security import CurrentUserId, DbSession
 from app.modules.payment_methods.repository import SavedPaymentMethodRepository
@@ -24,9 +25,14 @@ async def list_methods(
 
 @router.post("", response_model=PaymentMethodRead, status_code=status.HTTP_201_CREATED)
 async def create_method(
-    payload: PaymentMethodCreate, user_id: CurrentUserId, session: DbSession
+    payload: PaymentMethodCreate,
+    user_id: CurrentUserId,
+    session: DbSession,
+    paystack: PaystackProviderDep,
 ) -> PaymentMethodRead:
-    method = await add_for_user(SavedPaymentMethodRepository(session), user_id, payload)
+    method = await add_for_user(
+        SavedPaymentMethodRepository(session), user_id, payload, paystack=paystack
+    )
     return PaymentMethodRead.model_validate(method)
 
 

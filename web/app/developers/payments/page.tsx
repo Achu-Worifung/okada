@@ -74,6 +74,14 @@ const BOOK_MOMO = `{
   // Name one with "payment_method_id" if you keep several.
 }`;
 
+const BAD_ACCOUNT = `{
+  "error": {
+    "code": "bad_request",
+    "message": "That number is not a MTN Mobile Money account. Check the number and the network it belongs to.",
+    "details": {}
+  }
+}`;
+
 const NO_METHOD = `{
   "error": {
     "code": "bad_request",
@@ -89,22 +97,17 @@ export default function PaymentsPage() {
       title={payments.title}
       intro={payments.intro}
     >
-      <h2>The two methods</h2>
-      <div className="not-prose grid gap-3 sm:grid-cols-2">
-        {payments.methods.map((method) => (
-          <div key={method.value} className="rounded-card border border-border p-5">
-            <code className="font-mono text-small font-bold text-signal">
-              {method.value}
-            </code>
-            <h3 className="mt-2 text-body font-extrabold tracking-[-0.01em] text-ink">
-              {method.title}
-            </h3>
-            <p className="mt-2 text-small leading-[1.6] text-secondary">
-              {method.body}
-            </p>
-          </div>
-        ))}
-      </div>
+      <h2>{payments.prepaid.heading}</h2>
+      <p>{payments.prepaid.body}</p>
+      <p>{payments.prepaid.consequence}</p>
+
+      <Callout tone="warn" title="No cash on delivery">
+        Riders carry no money and collect nothing at the door, so{" "}
+        <code>payment_method</code> takes one value —{" "}
+        <code>&quot;paystack&quot;</code> — and a delivery cannot be booked
+        against a recipient paying on arrival. If your customers expect to pay
+        the courier, that has to be settled between you and them before you book.
+      </Callout>
 
       <h2>{payments.registration.heading}</h2>
       <p>{payments.registration.body}</p>
@@ -161,6 +164,13 @@ export default function PaymentsPage() {
           note: field.note,
         }))}
       />
+
+      <h3>{payments.verification.heading}</h3>
+      <p>{payments.verification.body}</p>
+      <CodeBlock code={BAD_ACCOUNT} lang="json" title="400 response" />
+      <Callout title="One exception, worth knowing about">
+        {payments.verification.caveat}
+      </Callout>
 
       <p>
         You can hold more than one — a separate account per storefront, or per

@@ -26,6 +26,8 @@ const PROVIDER_LABEL = Object.fromEntries(
   PROVIDERS.map((p) => [p.value, p.label]),
 ) as Record<MomoProvider, string>;
 
+const SUPPORT_EMAIL = "developers@okadadrop.com";
+
 /**
  * The Mobile Money accounts this partner's deliveries are debited from.
  *
@@ -40,10 +42,27 @@ export function BillingPanel({
   onChanged,
 }: {
   token: string;
-  methods: PaymentMethod[];
+  /** null when the fetch failed — unknown, which is not the same as none. */
+  methods: PaymentMethod[] | null;
   onChanged: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+
+  if (methods === null) {
+    return (
+      <section className="mt-14">
+        <h2 className="text-h3 text-ink">Billing</h2>
+        <div className="mt-5">
+          <Notice tone="error">
+            Could not load your billing accounts, so this panel can&rsquo;t tell
+            you whether Mobile Money bookings will go through. Your keys are
+            unaffected. If this persists, the API may be running a version
+            without billing — mail {SUPPORT_EMAIL}.
+          </Notice>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="mt-14">
@@ -56,9 +75,9 @@ export function BillingPanel({
         )}
       </div>
       <p className="measure mt-1.5 text-small text-secondary">
-        The Mobile Money accounts we debit when you book with{" "}
-        <code className="font-mono text-micro">payment_method: &quot;paystack&quot;</code>.
-        Cash deliveries need none of this — the rider collects at the door.
+        The Mobile Money accounts your fares are debited from. Deliveries are
+        prepaid and riders carry no cash, so until one of these exists every
+        booking you make is refused.
       </p>
 
       {error && (
@@ -83,11 +102,12 @@ export function BillingPanel({
             className="mx-auto text-muted"
           />
           <p className="mt-3 text-body font-extrabold text-ink">
-            No account registered
+            No account registered — you cannot book yet
           </p>
           <p className="measure mx-auto mt-1.5 text-small text-secondary">
-            Book with cash and you need nothing here. To pay for deliveries
-            yourself, add the Mobile Money account the fares should come off.
+            Add the Mobile Money account your fares should come off. Every
+            booking is refused until one is here, so this is the step to do
+            before you write the booking call.
           </p>
         </div>
       ) : (
@@ -261,7 +281,7 @@ function AddMethodForm({
         placeholder="Acme Shop Ltd"
         required
         maxLength={120}
-        hint="As the network holds it — a mismatch is the usual reason a debit is declined."
+        hint="We check this number with the network before saving it, and keep the holder's name when it has one."
       />
 
       {/* Offered only when there is a default to displace. The first account
