@@ -47,6 +47,8 @@ curl -X POST https://<host>/api/v1/developer/keys \
 - `DELETE /api/v1/developer/keys/{id}` — revoke immediately.
 - `PUT  /api/v1/developer/keys/{id}/webhook` — set/clear a key's callback.
 - `GET  /api/v1/developer/deliveries` — everything booked on the account.
+- `GET  /api/v1/developer/payment-methods` · `POST` · `DELETE /{id}` — the MoMo
+  accounts deliveries are debited from (see [Paying for deliveries](#paying-for-deliveries)).
 
 Every key on one account shares a single partner service-account `User`, so
 rotating a key keeps the account's delivery history visible. Portal sessions and
@@ -91,11 +93,20 @@ Response (the **only** time `api_key` and `webhook_secret` are returned):
 | `GET`  | `/api/v1/partner/deliveries` | List your deliveries (paginated: `limit`, `offset`). |
 | `GET`  | `/api/v1/partner/deliveries/{id}` | Fetch one delivery (status, events, fare). |
 | `POST` | `/api/v1/partner/deliveries/{id}/cancel` | Cancel a delivery (until picked up). |
+| `GET`  | `/api/v1/partner/payment-methods` | List the MoMo accounts this partner is debited from. |
+| `POST` | `/api/v1/partner/payment-methods` | Register a MoMo account to pay for deliveries. |
+| `DELETE` | `/api/v1/partner/payment-methods/{id}` | Remove one (bookings already made are unaffected). |
 | `GET`  | `/api/v1/partner/webhook` | Read your configured callback URL. |
 | `PUT`  | `/api/v1/partner/webhook` | Set/replace (returns a fresh secret) or clear the callback URL. |
 
 Request/response bodies for booking and quotes are identical to the app's
 `DeliveryCreate` / `DeliveryRead` and pricing schemas — see `/docs` (OpenAPI).
+That includes `additional_stops`: up to 10 earlier drop-offs on one rider,
+visited in the order supplied before the delivery's final destination.
+
+Booking takes coordinates, not addresses. The open `/api/v1/places/autocomplete`
+and `/api/v1/places/resolve` endpoints (no key) turn a text address into the
+point to book with.
 
 ### Book a delivery
 
@@ -112,6 +123,44 @@ curl -X POST https://<host>/api/v1/partner/deliveries \
 ```
 
 The response is a full delivery (status starts `pending` while a rider is found).
+
+---
+
+## Paying for deliveries
+
+Two methods, and they differ in what has to be set up first:
+
+- **`cash`** — the rider collects the fare at the door. Nothing to register.
+- **`paystack`** — a Mobile Money account **you registered** is debited as the
+  delivery is booked.
+
+A partner MoMo booking must resolve to a saved account: `payment_method_id` if it
+names one, otherwise the account's default. **With neither, the booking is refused
+with a `400`** — see `_resolve_billing` in `app/modules/api_keys/partner_router.py`.
+
+This is the one place partner behaviour deliberately departs from the app's. A
+sender who names no account gets a Paystack *hosted checkout* and finishes it on
+their phone; a partner is a server, with nobody to send to a checkout page, so
+that transaction would sit unpaid behind a delivery already out with a rider.
+
+```bash
+curl -X POST https://<host>/api/v1/partner/payment-methods \
+  -H "Authorization: Bearer sk_live_…" \
+  -H "Content-Type: application/json" \
+  -d '{"provider": "mtn", "phone": "+233241112222", "account_name": "Acme Shop Ltd"}'
+```
+
+The first account registered becomes the default whether or not `is_default` says
+so — an account holding methods but no default has nothing to fall back on.
+
+The same records are reachable from the portal with a session token
+(`GET|POST /api/v1/developer/payment-methods`, `DELETE …/{id}`), because a
+developer registering billing may not have minted a key yet. Both surfaces write
+to the account's single service-account user, so either one is the same account.
+
+Note that **booking does not block on payment**: the delivery dispatches while the
+debit runs, so a `failed` payment can belong to a delivery already moving. There
+is no refund endpoint — cancelling stops the delivery, not the charge.
 
 ---
 
@@ -150,3 +199,16 @@ invalidating the old one.
 
 > Webhooks require the full pipeline (Redis + a Celery worker). Without Redis the
 > API still works; poll `GET /partner/deliveries/{id}` for status instead.
+>
+> This is an operator's note and stays here. The public docs tell partners only
+> what they can act on — that polling is the fallback when they cannot receive an
+> inbound request. Whose Redis is down is not their problem to reason about.
+
+---
+
+## The public rendering
+
+`web/content/developers.ts` is the partner-facing version of this document, and
+the pages under `web/app/developers/` render it. Adding an endpoint or changing a
+payment rule means editing both — this file for whoever runs the backend, that
+one for whoever integrates against it.

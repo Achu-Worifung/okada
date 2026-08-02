@@ -187,3 +187,127 @@ async def test_set_and_read_webhook(
     assert got.status_code == 200
     assert got.json()["webhook_url"] == "https://example.com/hooks/okadadrop"
     assert got.json()["webhook_secret"] is None  # never read back
+
+
+# --------------------------------------------------------------- billing ---
+#
+# A partner has no phone to finish a Paystack checkout on, so a MoMo booking has
+# to resolve to an account registered up front. These cover that it does, and
+# that a booking which can't is refused rather than dispatched unpaid.
+
+_MOMO = {
+    "provider": "mtn",
+    "phone": "+233241112222",
+    "account_name": "Acme Shop Ltd",
+}
+_MOMO_BOOKING = {**_BOOKING, "payment_method": "paystack"}
+
+
+async def test_partner_registers_and_lists_payment_methods(
+    client: AsyncClient, partner_headers: dict[str, str]
+) -> None:
+    created = await client.post(
+        "/api/v1/partner/payment-methods", json=_MOMO, headers=partner_headers
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    # The first account registered is the default, whether or not it asked to be.
+    assert body["is_default"] is True
+    assert body["provider"] == "mtn"
+
+    listed = await client.get(
+        "/api/v1/partner/payment-methods", headers=partner_headers
+    )
+    assert listed.status_code == 200
+    assert [m["id"] for m in listed.json()] == [body["id"]]
+
+    deleted = await client.delete(
+        f"/api/v1/partner/payment-methods/{body['id']}", headers=partner_headers
+    )
+    assert deleted.status_code == 204
+    emptied = await client.get(
+        "/api/v1/partner/payment-methods", headers=partner_headers
+    )
+    assert emptied.json() == []
+
+
+async def test_momo_booking_debits_the_registered_account(
+    client: AsyncClient, partner_headers: dict[str, str], monkeypatch
+) -> None:
+    """A booking that names no account falls back to the registered default —
+    and reaches the direct-debit call, not the hosted checkout nobody can finish."""
+    from app.providers.payments_paystack.fake import FakePaystackProvider
+
+    charged: list[dict] = []
+    original = FakePaystackProvider.charge_momo
+
+    async def spy(self, **kwargs):
+        charged.append(kwargs)
+        return await original(self, **kwargs)
+
+    monkeypatch.setattr(FakePaystackProvider, "charge_momo", spy)
+
+    method = (
+        await client.post(
+            "/api/v1/partner/payment-methods", json=_MOMO, headers=partner_headers
+        )
+    ).json()
+
+    created = await client.post(
+        "/api/v1/partner/deliveries", json=_MOMO_BOOKING, headers=partner_headers
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["payment_status"] == "paid"
+    assert [c["phone"] for c in charged] == [_MOMO["phone"]]
+    assert method["is_default"] is True
+
+
+async def test_momo_booking_without_an_account_is_refused(
+    client: AsyncClient, partner_headers: dict[str, str]
+) -> None:
+    response = await client.post(
+        "/api/v1/partner/deliveries", json=_MOMO_BOOKING, headers=partner_headers
+    )
+    assert response.status_code == 400, response.text
+    assert "payment-methods" in response.json()["error"]["message"]
+
+    # Nothing was booked: a refused payment must not leave a rider on the hook.
+    listed = await client.get("/api/v1/partner/deliveries", headers=partner_headers)
+    assert listed.json() == []
+
+
+async def test_cash_booking_needs_no_registered_account(
+    client: AsyncClient, partner_headers: dict[str, str]
+) -> None:
+    """Cash is collected at the door — there is nothing to debit first."""
+    created = await client.post(
+        "/api/v1/partner/deliveries", json=_BOOKING, headers=partner_headers
+    )
+    assert created.status_code == 201, created.text
+
+
+async def test_partners_cannot_bill_each_others_accounts(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    key_a = await _mint_key(sessionmaker, label="A", phone="api_bill_a")
+    key_b = await _mint_key(sessionmaker, label="B", phone="api_bill_b")
+    headers_a = {"Authorization": f"Bearer {key_a}"}
+    headers_b = {"Authorization": f"Bearer {key_b}"}
+
+    method_a = (
+        await client.post(
+            "/api/v1/partner/payment-methods", json=_MOMO, headers=headers_a
+        )
+    ).json()
+
+    # B naming A's account gets the same answer as naming one that doesn't exist.
+    response = await client.post(
+        "/api/v1/partner/deliveries",
+        json={**_MOMO_BOOKING, "payment_method_id": method_a["id"]},
+        headers=headers_b,
+    )
+    assert response.status_code == 404, response.text
+    listed_b = await client.get(
+        "/api/v1/partner/payment-methods", headers=headers_b
+    )
+    assert listed_b.json() == []

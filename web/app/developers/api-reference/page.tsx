@@ -110,6 +110,38 @@ const BOOK_RESPONSE = `{
   ]
 }`;
 
+const GEOCODE = `# 1. Search. No key needed on either of these.
+curl "${developers.apiBase}/places/autocomplete?q=A%26C%20Mall"
+
+# [{ "place_id": "ChIJ…", "title": "A&C Mall", "subtitle": "East Legon, Accra" }]
+
+# 2. Turn the one you want into coordinates.
+curl "${developers.apiBase}/places/resolve?place_id=ChIJ…"
+
+# { "address": "A&C Mall, East Legon, Accra", "lat": 5.6360, "lng": -0.1530 }`;
+
+const MULTI_DROP = `{
+  "pickup_address": "Osu, Accra",
+  "pickup_lat": 5.5560, "pickup_lng": -0.1820,
+
+  "additional_stops": [
+    {
+      "dropoff_address": "Airport Residential, Accra",
+      "dropoff_lat": 5.6050, "dropoff_lng": -0.1760,
+      "recipient_name": "Kofi",
+      "recipient_phone": "+233201234567",
+      "package_size": "small"
+    }
+  ],
+
+  "dropoff_address": "East Legon, Accra",
+  "dropoff_lat": 5.6360, "dropoff_lng": -0.1530,
+  "package_size": "small",
+  "recipient_name": "Ama",
+  "recipient_phone": "+233209876543",
+  "payment_method": "cash"
+}`;
+
 const LIST = `curl "${developers.apiBase}/partner/deliveries?limit=20&offset=0" \\
   -H "Authorization: Bearer $SOMA_API_KEY"`;
 
@@ -179,10 +211,41 @@ export default function ApiReferencePage() {
 
       <Callout title="Coordinates do the work">
         The addresses are labels for the rider to read; the coordinates are what
-        OkadaDrop prices and navigates on. If your own data only has a text address,
-        geocode it before booking rather than sending an approximate pin — a
-        wrong pickup pin is the single most common cause of a slow collection.
+        OkadaDrop prices and navigates on. If your own data only has a text
+        address, resolve it before booking rather than sending an approximate
+        pin — a wrong pickup pin is the single most common cause of a slow
+        collection. The two endpoints below do the resolving.
       </Callout>
+
+      <h3>{reference.geocoding.heading}</h3>
+      <p>{reference.geocoding.body}</p>
+      <EndpointList endpoints={reference.geocoding.endpoints} />
+      <CodeBlock code={GEOCODE} lang="bash" title="curl" />
+      <p>{reference.geocoding.note}</p>
+
+      <h3>Multiple drop-offs</h3>
+      <p>
+        One rider can carry up to ten earlier stops before the destination in
+        the fields above. Send them in <code>additional_stops</code>, in the
+        order you want them visited — each is a drop in its own right, with its
+        own recipient, phone and parcel. The fare is priced over the whole
+        route, and the delivery only reaches <code>delivered</code> once the
+        last stop is handed over.
+      </p>
+      <CodeBlock code={MULTI_DROP} lang="json" title="Booking body" />
+      <RefTable
+        caption="Fields of one entry in additional_stops"
+        columns={[
+          { key: "name", header: "Field", mono: true },
+          { key: "type", header: "Type" },
+          { key: "note", header: "Notes" },
+        ]}
+        rows={reference.stopFields.map((field) => ({
+          name: field.name,
+          type: `${field.type}${field.required ? "" : " · optional"}`,
+          note: field.note,
+        }))}
+      />
 
       <h2>Track a delivery</h2>
       <p>

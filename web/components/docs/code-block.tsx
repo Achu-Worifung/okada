@@ -17,7 +17,14 @@ import { Icon } from "@/components/icons";
  * everything else as plain on-field.
  */
 
-export type Lang = "bash" | "json" | "python" | "javascript" | "http" | "text";
+export type Lang =
+  | "bash"
+  | "json"
+  | "python"
+  | "javascript"
+  | "http"
+  | "sql"
+  | "text";
 
 const KEYWORDS: Record<Lang, readonly string[]> = {
   python: [
@@ -33,6 +40,14 @@ const KEYWORDS: Record<Lang, readonly string[]> = {
   bash: ["curl", "export", "echo", "then", "fi", "if"],
   json: ["true", "false", "null"],
   http: ["GET", "POST", "PUT", "DELETE"],
+  // SQL samples here are DDL, and written without `--` comments on purpose:
+  // the comment group below would have to swallow `--`, which is exactly how a
+  // bash sample's long flags are spelled.
+  sql: [
+    "ALTER", "TABLE", "ADD", "COLUMN", "CREATE", "INDEX", "ON", "WHERE",
+    "NOT", "IN", "SELECT", "FROM", "AND", "OR", "NULL", "UNIQUE", "uuid",
+    "text",
+  ],
   text: [],
 };
 

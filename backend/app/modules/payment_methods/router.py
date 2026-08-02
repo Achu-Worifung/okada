@@ -7,9 +7,9 @@ from fastapi import APIRouter, status
 
 from app.core.exceptions import NotFoundError
 from app.core.security import CurrentUserId, DbSession
-from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payment_methods.schemas import PaymentMethodCreate, PaymentMethodRead
+from app.modules.payment_methods.service import add_for_user
 
 router = APIRouter(prefix="/payment-methods", tags=["payment-methods"])
 
@@ -26,21 +26,7 @@ async def list_methods(
 async def create_method(
     payload: PaymentMethodCreate, user_id: CurrentUserId, session: DbSession
 ) -> PaymentMethodRead:
-    repo = SavedPaymentMethodRepository(session)
-    existing = await repo.list_for_user(user_id)
-    # The first method becomes the default automatically.
-    make_default = payload.is_default or not existing
-    if make_default:
-        await repo.clear_default(user_id)
-    method = await repo.add(
-        SavedPaymentMethod(
-            user_id=user_id,
-            provider=payload.provider,
-            phone=payload.phone,
-            account_name=payload.account_name,
-            is_default=make_default,
-        )
-    )
+    method = await add_for_user(SavedPaymentMethodRepository(session), user_id, payload)
     return PaymentMethodRead.model_validate(method)
 
 

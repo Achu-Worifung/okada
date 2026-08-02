@@ -11,6 +11,8 @@ import uuid
 from fastapi import APIRouter, Depends, status
 
 from app.core.deps import PaginationDep
+from app.core.exceptions import NotFoundError
+from app.core.security import DbSession
 from app.modules.api_keys.schemas import (
     ApiKeyIssuedResponse,
     ApiKeyRead,
@@ -31,6 +33,9 @@ from app.modules.developers.schemas import (
     DeveloperRead,
     DeveloperRegisterRequest,
 )
+from app.modules.payment_methods.repository import SavedPaymentMethodRepository
+from app.modules.payment_methods.schemas import PaymentMethodCreate, PaymentMethodRead
+from app.modules.payment_methods.service import add_for_user
 
 router = APIRouter(prefix="/developer", tags=["developer"])
 
@@ -117,6 +122,50 @@ async def set_key_webhook(
     url = str(payload.webhook_url) if payload.webhook_url is not None else None
     _, secret = await service.set_webhook(account, key_id, url)
     return WebhookConfigRead(webhook_url=url, webhook_secret=secret)
+
+
+@router.get("/payment-methods", response_model=list[PaymentMethodRead])
+async def list_payment_methods(
+    account: CurrentDeveloper, session: DbSession
+) -> list[PaymentMethodRead]:
+    """The Mobile Money accounts this partner's deliveries are debited from.
+
+    The same records ``/partner/payment-methods`` serves — one is reached with a
+    portal session from the dashboard, the other with an API key from a server.
+    A developer registering billing has not necessarily minted a key yet, so the
+    portal cannot be the only way in, nor the API.
+    """
+    methods = await SavedPaymentMethodRepository(session).list_for_user(
+        account.user_id
+    )
+    return [PaymentMethodRead.model_validate(method) for method in methods]
+
+
+@router.post(
+    "/payment-methods",
+    response_model=PaymentMethodRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_payment_method(
+    payload: PaymentMethodCreate, account: CurrentDeveloper, session: DbSession
+) -> PaymentMethodRead:
+    """Register an account to pay for this partner's deliveries."""
+    method = await add_for_user(
+        SavedPaymentMethodRepository(session), account.user_id, payload
+    )
+    return PaymentMethodRead.model_validate(method)
+
+
+@router.delete("/payment-methods/{method_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_payment_method(
+    method_id: uuid.UUID, account: CurrentDeveloper, session: DbSession
+) -> None:
+    """Remove an account. Deliveries already booked against it are unaffected."""
+    repository = SavedPaymentMethodRepository(session)
+    method = await repository.get_for_user(method_id, account.user_id)
+    if method is None:
+        raise NotFoundError("Payment method not found.")
+    await repository.delete(method)
 
 
 @router.get("/deliveries", response_model=list[DeliveryRead])

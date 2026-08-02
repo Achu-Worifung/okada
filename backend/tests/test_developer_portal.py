@@ -303,3 +303,75 @@ async def test_key_can_be_created_with_a_webhook_up_front(
     )
     assert created.status_code == 201
     assert created.json()["webhook_secret"]
+
+
+# -- billing --------------------------------------------------------------
+#
+# Registering billing has to be reachable from the portal too: a developer who
+# has just signed up may not have minted a key yet, and the Partner API is the
+# only other way in.
+
+_MOMO = {
+    "provider": "mtn",
+    "phone": "+233241112222",
+    "account_name": "Acme Shop Ltd",
+}
+
+
+async def test_portal_registers_billing_for_the_account(
+    client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    created = await client.post(
+        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["is_default"] is True
+
+    listed = await client.get(
+        "/api/v1/developer/payment-methods", headers=dev_headers
+    )
+    assert [m["id"] for m in listed.json()] == [created.json()["id"]]
+
+    deleted = await client.delete(
+        f"/api/v1/developer/payment-methods/{created.json()['id']}",
+        headers=dev_headers,
+    )
+    assert deleted.status_code == 204
+
+
+async def test_billing_registered_in_the_portal_pays_api_bookings(
+    client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    """The two surfaces are one account: register in the browser, book from the
+    server, and the booking finds the account without naming it."""
+    await client.post(
+        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
+    )
+    key = (
+        await client.post(
+            "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
+        )
+    ).json()["api_key"]
+
+    booked = await client.post(
+        "/api/v1/partner/deliveries",
+        json={**_BOOKING, "payment_method": "paystack"},
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    assert booked.status_code == 201, booked.text
+    assert booked.json()["payment_status"] == "paid"
+
+
+async def test_portal_billing_is_isolated_between_accounts(
+    client: AsyncClient, dev_headers: dict[str, str]
+) -> None:
+    await client.post(
+        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
+    )
+    other = await _register(client, email="other@acme.gh")
+    other_headers = {"Authorization": f"Bearer {other['access_token']}"}
+
+    listed = await client.get(
+        "/api/v1/developer/payment-methods", headers=other_headers
+    )
+    assert listed.json() == []

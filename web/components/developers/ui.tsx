@@ -52,6 +52,52 @@ export function Field({
   );
 }
 
+/** Field's sibling for a closed set of choices — same label, height and focus. */
+export function Select<T extends string>({
+  label,
+  hint,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-small font-bold tracking-[-0.01em] text-ink"
+      >
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        aria-describedby={hint ? hintId : undefined}
+        className="mt-2 h-12 w-full appearance-none rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 hover:border-slate focus:border-signal focus:outline-none focus-visible:outline-none"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {hint && (
+        <p id={hintId} className="mt-1.5 text-micro text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Button({
   children,
   variant = "primary",

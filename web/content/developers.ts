@@ -26,7 +26,9 @@ export const developers = {
  */
 export const docsNav = [
   { label: "Overview", href: "/developers", blurb: "What the API does and a five-minute quickstart." },
+  { label: "Integration guide", href: "/developers/integration", blurb: "How your system and ours fit together, end to end." },
   { label: "Authentication", href: "/developers/authentication", blurb: "API keys, rotation and rate limits." },
+  { label: "Paying for deliveries", href: "/developers/payments", blurb: "Cash or Mobile Money, and the account we debit." },
   { label: "API reference", href: "/developers/api-reference", blurb: "Every endpoint, with request and response bodies." },
   { label: "Webhooks", href: "/developers/webhooks", blurb: "Status callbacks and signature verification." },
   { label: "Errors", href: "/developers/errors", blurb: "The error envelope and what each code means." },
@@ -86,7 +88,7 @@ export const overview = {
   ],
   quickstart: {
     heading: "Quickstart",
-    lead: "From nothing to a rider on the way, in four steps.",
+    lead: "From nothing to a rider on the way, in five steps.",
     steps: [
       {
         title: "Create an account",
@@ -99,8 +101,14 @@ export const overview = {
         body: "Give it a label you'll recognise later — `Production`, `Staging`. The secret is shown once, at that moment, and never again. Put it in your server's environment, not in your repository.",
       },
       {
+        title: "Decide who pays",
+        body: "`cash` needs no setup — the rider collects at the door. To pay for deliveries yourself, register a Mobile Money account we debit; a `paystack` booking is refused until you have one, because there is no checkout page a server can complete.",
+        href: "/developers/payments",
+        hrefLabel: "Paying for deliveries",
+      },
+      {
         title: "Quote, then book",
-        body: "Price a route with `POST /partner/quotes` if you want to show a fare before committing. Then `POST /partner/deliveries` to book it. The response comes back `pending` while a rider is found.",
+        body: "Price a route with `POST /partner/quotes` if you want to show a fare before committing. Then `POST /partner/deliveries` to book it. The response comes back `pending` while a rider is found — keep its `id` against your own order.",
       },
       {
         title: "Listen for the outcome",
@@ -139,8 +147,149 @@ export const authentication = {
     body: `Requests are counted per key: ${developers.rateLimit}. Over the line you get a 429 with a Retry-After header telling you how many seconds until the window resets. Back off for that long rather than retrying immediately.`,
   },
   keyAnatomy: [
-    { part: "sk_live_", meaning: "Prefix. Always this — there is no separate test key today." },
+    { part: "sk_live_", meaning: "Prefix. Always this — there is no test key today, so treat every key as one that dispatches real riders and moves real money. The integration guide covers how to build against that safely." },
     { part: "a1b2c3…", meaning: "256 bits of randomness. The first 14 characters are the key_prefix shown in the dashboard, so you can tell keys apart without exposing the secret." },
+  ],
+} as const;
+
+/* ====================================================== integration guide = */
+
+/**
+ * The chapter the other pages assume.
+ *
+ * Every other page documents one surface of ours. This one documents the thing
+ * the reader actually has to build: two systems, theirs and ours, kept in step
+ * with each other. It is deliberately early in the reading order — the endpoint
+ * list makes far more sense once you know what holds the two sides together.
+ */
+export const integration = {
+  title: "Integration guide",
+  intro:
+    "A working integration is four moving parts: an account you can bill, a booking call, a row in your database, and an endpoint we can call back. Here is how they fit.",
+  lifecycle: [
+    {
+      title: "Get coordinates, not addresses",
+      body: "We price and navigate on latitude and longitude; the address strings are labels the rider reads. If your own records hold text addresses, turn them into coordinates first — `GET /places/autocomplete?q=` searches Ghanaian addresses, and `GET /places/resolve?place_id=` returns the point for one. Both are open endpoints, so no key is needed to call them.",
+    },
+    {
+      title: "Quote, if you need to show a price",
+      body: "`POST /partner/quotes` prices a route without committing to anything. Skip it when you are absorbing the fare yourself — booking prices the delivery regardless, and the quote is not a lock on the price.",
+    },
+    {
+      title: "Book, and keep the id",
+      body: "`POST /partner/deliveries` returns a delivery with an `id`. That id is the only thing tying our record to yours: store it on the order row it belongs to, in the same transaction that marks the order dispatched. Everything afterwards — every webhook, every status lookup — arrives keyed by it and nothing else.",
+    },
+    {
+      title: "Receive the callbacks",
+      body: "We POST each status change to your endpoint. Look the `delivery_id` up in your own table, move your order along, and answer 2xx quickly. An event for an id you don't recognise is not an error to shout about — log it and return 200, or we will retry it five times.",
+    },
+    {
+      title: "Reconcile what you missed",
+      body: "Webhooks are delivered on a best-effort basis: your endpoint goes down, a deploy drops a request, and that status change is gone once the retries are exhausted. A job that sweeps your non-terminal deliveries against `GET /partner/deliveries/{id}` a few times an hour closes that hole. The event trail on that response is the source of truth.",
+    },
+  ],
+  mapping: {
+    heading: "The one row that joins us",
+    body: "Keep a nullable delivery id and a status on your own order, and you can answer every question that matters — which orders are out, which are stuck, which never got a rider — without a single API call. Everything else is derived.",
+  },
+  pitfalls: [
+    {
+      heading: "Events can arrive twice, and out of order",
+      body: "A retry can land after the next status has already been delivered. Treat `delivery_id` + `status` as the deduplication key, and never move an order backwards: if you are holding `delivered` and a `picked_up` arrives, drop it.",
+    },
+    {
+      heading: "Booking is not idempotent",
+      body: "There is no idempotency key today. If a booking request times out you cannot know whether it landed — list your recent deliveries and look for it before you retry, or you will put two riders on one parcel.",
+    },
+    {
+      heading: "`pending` is not a failure",
+      body: "A delivery comes back `pending` and stays there while a rider is found. That is normal for a few seconds at rush hour. Don't poll it in a tight loop and don't treat it as an error — wait for `accepted`, or for `expired` if nobody took it.",
+    },
+    {
+      heading: "The recipient's phone number is load-bearing",
+      body: "It is how the rider reaches someone when the address turns out to be a locked gate, and how OTP handover codes are delivered. A wrong number is the most common reason a delivery stalls at the door.",
+    },
+  ],
+  testing: {
+    heading: "Testing before you go live",
+    body: "There is no sandbox and no test key yet: a booking on a live key dispatches a real rider in Accra and, on Mobile Money, moves real money. Build against these instead, and keep the first real booking for a parcel you actually want moved.",
+    tactics: [
+      {
+        title: "Exercise your webhook handler yourself",
+        body: "You hold the signing secret, so you can sign a payload with it and POST it at your own endpoint. That tests the part most likely to be wrong — verification, parsing, your own order lookup — without booking anything.",
+      },
+      {
+        title: "Use cash for your first end-to-end run",
+        body: "A `cash` booking exercises the whole pipeline without debiting your MoMo account. Cancel it before a rider accepts and you have tested the round trip for nothing.",
+      },
+      {
+        title: "Point the webhook at a tunnel while developing",
+        body: "The callback URL has to be reachable from the internet, so localhost will not do. A tunnel to your development machine works and is worth setting up on day one — it is the difference between debugging your handler and guessing at it.",
+      },
+      {
+        title: "Book somewhere you can watch",
+        body: "For the first live booking, use a pickup and drop-off you can physically see. Every wrong assumption about coordinates shows up as a rider standing in the wrong place.",
+      },
+    ],
+  },
+} as const;
+
+/* ================================================================ payments = */
+
+export const payments = {
+  title: "Paying for deliveries",
+  intro:
+    "Every delivery is paid for one of two ways: the rider collects cash at the door, or we debit a Mobile Money account you have registered. Nothing is invoiced and nothing is settled later.",
+  methods: [
+    {
+      value: "cash",
+      title: "Cash on delivery",
+      body: "The rider collects the fare from whoever receives the parcel. Nothing to register and nothing to reconcile on your side — but the money comes from your recipient, not from you, so it only suits businesses whose customers expect to pay at the door.",
+    },
+    {
+      value: "paystack",
+      title: "Mobile Money",
+      body: "We debit a MoMo account you registered, through Paystack, the moment the delivery is booked. The fare comes off your account and the recipient is asked for nothing. This is what most integrations want.",
+    },
+  ],
+  /**
+   * The part that catches people out, so it is stated rather than implied: the
+   * app can leave the account unset because a human finishes a checkout on
+   * their phone. Nobody is holding a phone on a server-to-server booking.
+   */
+  registration: {
+    heading: "Register the account we debit",
+    body: "A Mobile Money booking has to name an account to take the money from. Register one first — from the dashboard or with a POST — and every booking after that debits it without naming anything. There is no hosted checkout on the Partner API: there is no one on your side of the request to complete it.",
+    steps: [
+      "Register a MoMo account on your partner account. The first one you add becomes the default.",
+      "Book with `payment_method: \"paystack\"` and no `payment_method_id`. The default is debited.",
+      "Or name a specific account with `payment_method_id` when you keep more than one — a separate account per storefront, say.",
+    ],
+  },
+  fields: [
+    { name: "provider", type: "mtn | vodafone | airteltigo", note: "The network the number belongs to." },
+    { name: "phone", type: "string", note: "The MoMo number to debit, in Ghana format." },
+    { name: "account_name", type: "string", note: "The name on the account, as the network holds it." },
+    { name: "is_default", type: "boolean", note: "Debit this one when a booking names none. The first account you register becomes the default regardless." },
+  ],
+  statuses: [
+    { status: "pending", meaning: "The debit has been requested and Paystack has not confirmed it yet. Cash deliveries stay here until the rider collects." },
+    { status: "paid", meaning: "The money is in. For MoMo this is usually within seconds of booking; for cash it is set at handover." },
+    { status: "failed", meaning: "The debit was declined — an empty wallet, a wrong number, a network outage. The delivery is still booked: cancel it or settle another way." },
+  ],
+  rules: [
+    {
+      heading: "Booking is not blocked on payment",
+      body: "A delivery dispatches as soon as it is booked, in parallel with the debit. That keeps riders moving, but it means a `failed` payment can belong to a delivery already on its way — watch `payment_status` on the webhook payload rather than assuming a booked delivery is a paid one.",
+    },
+    {
+      heading: "Removing an account is not a refund",
+      body: "Deleting a registered account stops future bookings debiting it. Deliveries already booked against it are untouched, and money already taken stays taken.",
+    },
+    {
+      heading: "Cancelling does not refund you",
+      body: `A Mobile Money delivery is debited when it is booked, not when a rider accepts, so by the time you cancel the money has usually already moved. Cancellation stops the delivery; it does not return the fare, and there is no refund endpoint. Mail ${developers.supportEmail} to have one returned. Cash deliveries have nothing to refund — nobody has paid yet.`,
+    },
   ],
 } as const;
 
@@ -156,7 +305,7 @@ export type Endpoint = {
 export const reference = {
   title: "API reference",
   intro:
-    "Six endpoints cover the whole lifecycle. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
+    "Ten endpoints cover the whole lifecycle. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
   endpoints: [
     {
       method: "POST",
@@ -193,6 +342,25 @@ export const reference = {
     },
     {
       method: "GET",
+      path: "/partner/payment-methods",
+      summary: "List the Mobile Money accounts you can be debited from.",
+      detail: "Default first. Never returns anything provider-internal.",
+    },
+    {
+      method: "POST",
+      path: "/partner/payment-methods",
+      summary: "Register a Mobile Money account to pay for deliveries.",
+      detail: "The first account you register becomes the default automatically.",
+    },
+    {
+      method: "DELETE",
+      path: "/partner/payment-methods/{id}",
+      summary: "Remove a Mobile Money account.",
+      detail:
+        "Stops future bookings debiting it. Deliveries already booked against it, and money already taken, are unaffected.",
+    },
+    {
+      method: "GET",
       path: "/partner/webhook",
       summary: "Read your configured callback URL.",
     },
@@ -212,11 +380,44 @@ export const reference = {
     { name: "package_size", type: "small | medium | large", required: true, note: "What a bike can carry: an envelope, a backpack, a boot-sized box." },
     { name: "recipient_name", type: "string", required: true, note: "Who the rider is handing it to." },
     { name: "recipient_phone", type: "string", required: true, note: "Ghana format, e.g. +233209876543. Used for masked calling, never shared in the clear." },
-    { name: "payment_method", type: "cash | paystack", required: true, note: "Cash to the rider, or Mobile Money through Paystack." },
+    { name: "payment_method", type: "cash | paystack", required: true, note: "Cash collected by the rider, or a debit from a Mobile Money account you registered. See Paying for deliveries." },
+    { name: "payment_method_id", type: "UUID", required: false, note: "Which registered MoMo account to debit. Omit and the default is used. Ignored when paying cash." },
     { name: "package_description", type: "string", required: false, note: "A note for the rider — 'fragile', 'ask for Ama at reception'." },
     { name: "verification_method", type: "none | otp | photo", required: false, note: "Proof of handover. `otp` texts the recipient a code the rider must enter; `photo` requires an uploaded picture." },
     { name: "scheduled_at", type: "ISO-8601", required: false, note: "Book ahead. Omit to dispatch now." },
+    { name: "additional_stops", type: "array", required: false, note: "Up to 10 earlier drop-offs, visited in the order given before the address above. One rider carries the lot." },
   ],
+  /** Fields of one entry in `additional_stops` — a drop in its own right. */
+  stopFields: [
+    { name: "dropoff_address", type: "string", required: true, note: "Human-readable, shown to the rider." },
+    { name: "dropoff_lat / dropoff_lng", type: "number", required: true, note: "Where this stop is." },
+    { name: "recipient_name", type: "string", required: true, note: "Who takes the parcel at this stop." },
+    { name: "recipient_phone", type: "string", required: true, note: "Ghana format. Each stop is called on its own number." },
+    { name: "package_size", type: "small | medium | large", required: true, note: "What this stop's parcel is." },
+    { name: "package_description", type: "string", required: false, note: "A note for the rider about this stop." },
+  ],
+  /**
+   * Open endpoints, outside /partner and needing no key. Documented here because
+   * booking demands coordinates and telling someone to "geocode it first"
+   * without saying what with is not advice.
+   */
+  geocoding: {
+    heading: "Turning an address into coordinates",
+    body: "Booking takes latitude and longitude, so text addresses have to be resolved first. Two open endpoints do it — no API key, and they are the same ones the OkadaDrop app searches with, so they know Ghanaian addresses that a general geocoder does not.",
+    endpoints: [
+      {
+        method: "GET",
+        path: "/places/autocomplete?q=",
+        summary: "Search addresses, returning suggestions with a place_id each.",
+      },
+      {
+        method: "GET",
+        path: "/places/resolve?place_id=",
+        summary: "Turn one suggestion into the coordinates you book with.",
+      },
+    ] satisfies Endpoint[],
+    note: "Resolve once, when the customer picks the address — not on every booking. A stored coordinate is faster, cheaper and cannot drift on you between the order and the dispatch.",
+  },
   statuses: [
     { status: "pending", meaning: "Booked. Looking for a rider." },
     { status: "accepted", meaning: "A rider took the job and is riding to your pickup." },
@@ -261,7 +462,7 @@ export const webhooks = {
     },
   ],
   fallback:
-    "Webhooks need the full pipeline (Redis and a Celery worker) running behind the API. Without it the REST API still works — poll GET /partner/deliveries/{id} for status instead.",
+    "If your systems cannot accept an inbound request — no public endpoint, or a network that will not allow one — the REST API is enough on its own. Poll GET /partner/deliveries/{id} for the deliveries you have open. It costs you a request per delivery per check instead of a callback per change, so keep it to deliveries that are not yet in a terminal state.",
 } as const;
 
 /* ================================================================== errors = */

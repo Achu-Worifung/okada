@@ -155,6 +155,18 @@ export type Delivery = {
   created_at: string;
 };
 
+export type MomoProvider = "mtn" | "vodafone" | "airteltigo";
+
+/** A Mobile Money account a partner's deliveries are debited from. */
+export type PaymentMethod = {
+  id: string;
+  provider: MomoProvider;
+  phone: string;
+  account_name: string;
+  is_default: boolean;
+  created_at: string;
+};
+
 /* --------------------------------------------------------- public tracking ---
    The PII-redacted view a tracking-link holder sees. Mirrors the backend's
    PublicTrackingRead (app/modules/tracking/schemas.py). No token required —
@@ -260,4 +272,28 @@ export const developerApi = {
 
   listDeliveries: (token: string) =>
     apiRequest<Delivery[]>("/developer/deliveries?limit=10", { token }),
+
+  listPaymentMethods: (token: string) =>
+    apiRequest<PaymentMethod[]>("/developer/payment-methods", { token }),
+
+  addPaymentMethod: (
+    token: string,
+    body: {
+      provider: MomoProvider;
+      phone: string;
+      account_name: string;
+      is_default?: boolean;
+    },
+  ) =>
+    apiRequest<PaymentMethod>("/developer/payment-methods", {
+      method: "POST",
+      body,
+      token,
+    }),
+
+  deletePaymentMethod: (token: string, id: string) =>
+    apiRequest<void>(`/developer/payment-methods/${id}`, {
+      method: "DELETE",
+      token,
+    }),
 };

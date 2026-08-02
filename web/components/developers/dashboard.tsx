@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AuthPanel } from "@/components/developers/auth-panel";
+import { BillingPanel } from "@/components/developers/billing-panel";
 import { KeyCard } from "@/components/developers/key-card";
 import {
   Button,
@@ -23,6 +24,7 @@ import {
   type Delivery,
   type Developer,
   type IssuedApiKey,
+  type PaymentMethod,
 } from "@/lib/api";
 
 /**
@@ -36,6 +38,7 @@ export function Dashboard() {
   const [token, setToken] = useState<string | null>(null);
   const [developer, setDeveloper] = useState<Developer | null>(null);
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   // Until the stored token has been read and checked we render neither the
   // signed-out nor the signed-in view — flashing the sign-in form at a
@@ -48,18 +51,21 @@ export function Dashboard() {
     setToken(null);
     setDeveloper(null);
     setKeys([]);
+    setMethods([]);
     setDeliveries([]);
   }, []);
 
   /** Pull everything the console renders. Deliveries are best-effort. */
   const load = useCallback(
     async (active: string) => {
-      const [me, minted] = await Promise.all([
+      const [me, minted, billing] = await Promise.all([
         developerApi.me(active),
         developerApi.listKeys(active),
+        developerApi.listPaymentMethods(active),
       ]);
       setDeveloper(me);
       setKeys(minted);
+      setMethods(billing);
       try {
         setDeliveries(await developerApi.listDeliveries(active));
       } catch {
@@ -110,6 +116,7 @@ export function Dashboard() {
     setToken(auth.access_token);
     setDeveloper(auth.developer);
     setKeys([]);
+    setMethods([]);
     setDeliveries([]);
     setError(null);
   }
@@ -140,6 +147,7 @@ export function Dashboard() {
       developer={developer}
       token={token}
       keys={keys}
+      methods={methods}
       deliveries={deliveries}
       error={error}
       onRefresh={refresh}
@@ -152,6 +160,7 @@ function Console({
   developer,
   token,
   keys,
+  methods,
   deliveries,
   error,
   onRefresh,
@@ -160,6 +169,7 @@ function Console({
   developer: Developer;
   token: string;
   keys: ApiKey[];
+  methods: PaymentMethod[];
   deliveries: Delivery[];
   error: string | null;
   onRefresh: () => void;
@@ -232,6 +242,8 @@ function Console({
           </ul>
         )}
       </section>
+
+      <BillingPanel token={token} methods={methods} onChanged={onRefresh} />
 
       <section className="mt-14">
         <h2 className="text-h3 text-ink">Recent deliveries</h2>
