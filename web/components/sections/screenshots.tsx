@@ -96,7 +96,7 @@ export function Screenshots() {
         tabIndex={0}
         aria-label="OkadaDrop app screens"
         style={{ paddingInline: RAIL_PAD, scrollPaddingLeft: RAIL_PAD }}
-        className="snap-rail mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4"
+        className="scroll-rail mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4"
       >
         {screens.items.map((item, i) => {
           const Screen = appScreens[item.screen as ScreenId];

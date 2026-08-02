@@ -37,6 +37,7 @@ export const docsNav = [
   { label: "Paying for deliveries", href: "/developers/payments", blurb: "Prepaid by Mobile Money, and the account we debit." },
   { label: "API reference", href: "/developers/api-reference", blurb: "Every endpoint, with request and response bodies." },
   { label: "Webhooks", href: "/developers/webhooks", blurb: "Status callbacks and signature verification." },
+  { label: "Tracking", href: "/developers/tracking", blurb: "Status only, or the rider's live position on your own map." },
   { label: "Errors", href: "/developers/errors", blurb: "The error envelope and what each code means." },
 ] as const;
 
@@ -94,7 +95,7 @@ export const overview = {
   ],
   quickstart: {
     heading: "Quickstart",
-    lead: "From nothing to a rider on the way, in five steps.",
+    lead: "From nothing to a rider on the way — and a customer watching them — in six steps.",
     steps: [
       {
         title: "Create an account",
@@ -119,6 +120,12 @@ export const overview = {
       {
         title: "Listen for the outcome",
         body: "Point a webhook at your server and you'll be told when the delivery is accepted, picked up, in transit, delivered or cancelled — with the full delivery record in the payload.",
+      },
+      {
+        title: "Show your customer where it is",
+        body: "The webhook above is enough for a progress line. If you want the rider moving on a map instead, one open endpoint returns the route and their live position — no key, callable straight from the browser.",
+        href: "/developers/tracking",
+        hrefLabel: "Tracking a delivery",
       },
     ],
   },
@@ -315,7 +322,7 @@ export type Endpoint = {
 export const reference = {
   title: "API reference",
   intro:
-    "Ten endpoints cover the whole lifecycle. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
+    "Ten keyed endpoints cover the whole lifecycle, plus one open read for tracking. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
   endpoints: [
     {
       method: "POST",
@@ -381,6 +388,13 @@ export const reference = {
       detail:
         "Setting a URL returns a fresh signing secret and invalidates the previous one. Send `null` to stop receiving callbacks.",
     },
+    {
+      method: "GET",
+      path: "/track/{id}/public",
+      summary: "Redacted progress, route and the rider's live position. No key.",
+      detail:
+        "Outside /partner deliberately: the delivery id is the credential, so this is the one endpoint you can call from your customer's browser. See Tracking.",
+    },
   ] satisfies Endpoint[],
   bookingFields: [
     { name: "pickup_address", type: "string", required: true, note: "Human-readable, shown to the rider." },
@@ -436,6 +450,61 @@ export const reference = {
     { status: "delivered", meaning: "Handed over. Terminal." },
     { status: "cancelled", meaning: "Called off by you or by the sender. Terminal." },
     { status: "expired", meaning: "No rider could be found before the deadline. Terminal — book again." },
+  ],
+} as const;
+
+/* ================================================================ tracking = */
+
+export const tracking = {
+  title: "Tracking a delivery",
+  intro:
+    "Two ways to show a customer where their parcel is: the status it has reached, or the rider moving on a map. Pick one per product — the first is a webhook you already receive, the second is one open endpoint you poll.",
+  modes: [
+    {
+      name: "Status only",
+      tagline: "No map, no coordinates, no polling loop.",
+      body: "You already have this: every status change arrives at your webhook, and GET /partner/deliveries/{id} answers the same question on demand. Render the five states as a progress line and you have told the customer everything that matters about where their parcel is — accepted, picked up, in transit, delivered. Most integrations should stop here. It costs nothing to run and there is nothing to keep in sync.",
+      best: "Order pages, confirmation emails, anything that is read once or twice.",
+    },
+    {
+      name: "The rider's live position",
+      tagline: "Coordinates you can plot on your own map.",
+      body: "GET /track/{delivery_id}/public returns the route, the per-drop ETAs and, while the trip is in flight, the rider's current latitude and longitude. It needs no API key — the delivery id is the credential — so you can call it straight from the customer's browser and draw the dot with whatever map library you already use.",
+      best: "A live tracking page a customer sits and watches while they wait.",
+    },
+  ],
+  hosted: {
+    heading: "Or send them to ours",
+    body: "Every delivery has a page on this site already, with the same map: link your customer to /track?id={delivery_id} and there is nothing to build, host or keep working. Worth taking seriously before you write a tracking page of your own — it is the only option here with no code in it.",
+  },
+  payloadFields: [
+    { name: "reference", type: "string", note: "The short human reference — SOMA-8F3B2C1E. What a customer quotes at you on the phone." },
+    { name: "status", type: "string", note: "The same seven values the webhook sends." },
+    { name: "pickup_lat / pickup_lng", type: "number", note: "Where the parcel was collected. Always present." },
+    { name: "dropoff_lat / dropoff_lng", type: "number", note: "The final destination. Always present." },
+    { name: "eta_min", type: "number | null", note: "Minutes to the final drop, traffic-aware. Null when the trip is not live." },
+    { name: "rider.name / vehicle / rating", type: "string | null", note: "Enough to recognise the person at the door: a first name and an initial, the bike, a rating." },
+    { name: "rider.lat / rider.lng", type: "number | null", note: "The live position. Null until a rider is on the job, and again after the drop — see below." },
+    { name: "stops[]", type: "array", note: "Each earlier drop on a multi-drop trip, with its own coordinates, status and cumulative eta_min." },
+    { name: "events[]", type: "array", note: "The timeline: every status change with a timestamp, and the coordinate it happened at." },
+  ],
+  rules: [
+    {
+      heading: "The rider's position is optional, always",
+      body: "rider.lat and rider.lng are null before a rider accepts, after the parcel is delivered, and any time that rider's app stops reporting — a dead battery, a tunnel, a phone in a pocket with no signal. We would rather show you nothing than a dot parked where the rider was ten minutes ago. Draw the route first and treat the dot as something that may or may not be there; a map that throws when the field is null will break on a perfectly normal delivery.",
+    },
+    {
+      heading: "Poll every 5–10 seconds, and stop",
+      body: "There is no push channel on this endpoint. Poll while the delivery is live and stop the moment it reads delivered, cancelled or expired — a tab left open on a finished delivery is the most common way to burn a rate limit. Faster than five seconds buys you nothing either: the ETA is recomputed at most every 20 seconds behind the endpoint.",
+    },
+    {
+      heading: "The id is the credential",
+      body: "No key, no signature — anyone holding the delivery id can read this. That is what makes it safe to put in your customer's browser, and it is why the response is redacted: no phone numbers, no fare, no handover code, and names cut to a first name and an initial. Treat a delivery id like an unlisted link. If you need the full record, call /partner/deliveries/{id} from your server with your key.",
+    },
+    {
+      heading: "Call it from the browser if you like",
+      body: "The endpoint answers cross-origin requests from any site, so a tracking page can fetch it directly with no proxy of your own in the middle. Doing it server-side works exactly the same way — it is the same URL either way.",
+    },
   ],
 } as const;
 

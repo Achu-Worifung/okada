@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { TrackingMap } from "@/components/tracking/live-map";
 import type { IconName } from "@/content/site";
 import {
   ApiError,
@@ -130,10 +131,13 @@ export function TrackView() {
   }, [current, load]);
 
   // Poll for updates while the delivery is still moving. Stops once terminal.
+  // A rider reporting a live position is polled harder: that response moves the
+  // dot on the map, and twelve seconds of lag reads as a stuck rider.
   useEffect(() => {
     if (pollRef.current) clearInterval(pollRef.current);
     if (!current || !data || TERMINAL.includes(data.status)) return;
-    pollRef.current = setInterval(() => void load(current, true), 12_000);
+    const every = data.rider?.lat != null ? 6_000 : 12_000;
+    pollRef.current = setInterval(() => void load(current, true), every);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
@@ -306,6 +310,12 @@ function TrackingResult({
           </p>
         )}
       </div>
+
+      {/* The map is an enhancement: with no map SDK configured this renders
+          nothing and the page is the stepper-and-timeline view it has always
+          been. Withheld for a cancelled or expired delivery — there is no
+          journey left to draw. */}
+      {!failed && <TrackingMap data={data} />}
 
       {/* Progress stepper (hidden for the failure states) */}
       {!failed && <Stepper status={data.status} />}

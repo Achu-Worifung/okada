@@ -116,6 +116,7 @@ az staticwebapp create --resource-group "$RG" --name okadadrop-web \
 | `AZURE_API_BASE_URL` | backend smoke test | §2.2 |
 | `AZURE_STATIC_WEB_APPS_API_TOKEN` | web | §2.3 |
 | `NEXT_PUBLIC_API_BASE_URL` | web | §2.2 — the same host, plus `/api/v1` |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | web | **Optional** — §2.4. Unset simply means `/track` shows no map |
 
 ### 2.1 `AZURE_CREDENTIALS`
 
@@ -162,6 +163,17 @@ az staticwebapp secrets list --name okadadrop-web \
 ```
 
 (Portal equivalent: the Static Web App → **Manage deployment token**.)
+
+### 2.4 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (optional)
+
+Puts the live map — route, drops, and the rider's moving dot — on the public
+`/track` page. Leave it unset and that page falls back to the stepper, route
+card and timeline it has always shown; nothing else changes and nothing warns.
+
+Make a **second, browser-restricted key**, not a copy of the backend's
+`GOOGLE_MAPS_API_KEY`: this one is compiled into the page and is readable by
+anyone. In the Google Cloud console create a key, enable only **Maps JavaScript
+API** on it, and restrict it by **HTTP referrer** to your own domain.
 
 ---
 

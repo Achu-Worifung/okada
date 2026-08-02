@@ -98,6 +98,7 @@ Response (the **only** time `api_key` and `webhook_secret` are returned):
 | `DELETE` | `/api/v1/partner/payment-methods/{id}` | Remove one (bookings already made are unaffected). |
 | `GET`  | `/api/v1/partner/webhook` | Read your configured callback URL. |
 | `PUT`  | `/api/v1/partner/webhook` | Set/replace (returns a fresh secret) or clear the callback URL. |
+| `GET`  | `/api/v1/track/{id}/public` | **No key.** Redacted progress, route and the rider's live position — see [Tracking](#tracking). |
 
 Request/response bodies for booking and quotes are identical to the app's
 `DeliveryCreate` / `DeliveryRead` and pricing schemas — see `/docs` (OpenAPI).
@@ -123,6 +124,64 @@ curl -X POST https://<host>/api/v1/partner/deliveries \
 ```
 
 The response is a full delivery (status starts `pending` while a rider is found).
+
+---
+
+## Tracking
+
+Two levels, and a partner picks one per product — not per delivery.
+
+**Status only.** Webhooks (below), or `GET /partner/deliveries/{id}` if the
+partner cannot receive inbound requests. Both carry the status and the event
+trail; neither carries a coordinate. Enough for an order page that says
+"picked up · in transit · delivered", and the cheaper thing to run.
+
+**The rider's live position.** `GET /api/v1/track/{delivery_id}/public` — the
+same endpoint the OkadaDrop tracking page polls:
+
+```bash
+curl https://<host>/api/v1/track/8f3b2c1e-…/public
+```
+
+```json
+{
+  "reference": "SOMA-8F3B2C1E",
+  "status": "in_transit",
+  "pickup_lat": 5.556, "pickup_lng": -0.182,
+  "dropoff_lat": 5.636, "dropoff_lng": -0.153,
+  "eta_min": 12,
+  "rider": { "name": "Kwame A.", "vehicle": "Honda CG125", "rating": 4.8,
+             "lat": 5.59, "lng": -0.17 },
+  "stops": [{ "sequence": 0, "dropoff_lat": 5.59, "dropoff_lng": -0.17, "eta_min": 6, "…": "…" }],
+  "events": [{ "status": "accepted", "lat": 5.556, "lng": -0.182, "…": "…" }]
+}
+```
+
+Properties worth knowing before it is built against:
+
+- **No API key.** The delivery id *is* the credential, which is what lets a
+  partner hand the reference to their own customer. It is also why the response
+  is redacted: names reduced to a first name and an initial, no phone numbers,
+  no fare, no handover code. A partner needing the private record calls
+  `/partner/deliveries/{id}` with their key.
+- **`rider.lat`/`lng` are null unless the trip is in flight** and that rider's
+  app is reporting. Absent before a rider accepts, after the drop, and whenever
+  the heartbeat lapses. A map must treat the dot as optional, not as a field
+  that will always be there. `PublicTrackingService._live_position` is where
+  that rule lives.
+- **Readable from any origin.** The route sets `Access-Control-Allow-Origin: *`
+  itself, so a partner's browser can poll it directly whatever `CORS_ORIGINS`
+  says. See the docstring on `get_public_tracking` for why that is safe here and
+  nowhere else.
+- **Poll it, don't stream it.** Every 5–10s while the delivery is live; stop at
+  `delivered`, `cancelled` or `expired`. The ETA is recomputed at most every 20s
+  server-side, so polling faster buys nothing. (The WebSocket at
+  `WS /api/v1/track/{id}` is the app's push channel and needs a user JWT — it is
+  not part of the partner surface.)
+
+Partners who want neither can send their customer to
+`https://okadadrop.com/track?id={delivery_id}`, which is the hosted page and
+needs no integration at all.
 
 ---
 

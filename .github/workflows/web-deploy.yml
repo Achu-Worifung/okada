@@ -61,6 +61,9 @@ jobs:
         working-directory: web
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
+          # Optional, and deliberately unchecked below: with no key the tracking
+          # page simply renders without its map.
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
         run: |
           if [ -z "${NEXT_PUBLIC_API_BASE_URL}" ]; then
             echo "NEXT_PUBLIC_API_BASE_URL is not set — the dashboard would fall"

@@ -288,6 +288,7 @@ contain a client for the app's `applicationId`; the service-account key lives in
 | `POST /riders/deliveries/{id}/status` | assigned rider | advance picked_up→delivered |
 | `POST /devices/register` | any | register an FCM token |
 | `WS /track/{id}` · `WS /ws/rider` | sender · rider | live status+GPS · offers (replayed on connect) + cancel notices |
+| `GET /track/{id}/public` | anyone holding the link | PII-redacted progress, route, per-drop ETAs, and the rider's live position while the trip is in flight — polled by the web tracking page |
 | `POST /partner/deliveries` · `GET /partner/deliveries[/{id}]` · `/cancel` | partner (API key) | programmatic booking/tracking for external businesses |
 | `POST /partner/quotes` · `GET`/`PUT /partner/webhook` | partner (API key) | fare quote · configure the status-callback URL |
 | `POST /developer/register` · `/login` | public | self-serve partner account (portal-scoped JWT) |

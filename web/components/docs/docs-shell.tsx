@@ -89,7 +89,7 @@ function DocsNav({ current }: { current: string }) {
       {/* One treatment at both sizes: a pill that fills with tint when it is the
           page you're on. Importance moves heavier and darker, never sideways
           into an accent stripe. */}
-      <ul className="snap-rail -mx-[var(--space-gutter)] flex gap-1.5 overflow-x-auto px-[var(--space-gutter)] pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
+      <ul className="scroll-rail -mx-[var(--space-gutter)] flex gap-1.5 overflow-x-auto px-[var(--space-gutter)] pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
         {docsNav.map((item) => {
           const active = item.href === current;
           return (

@@ -15,11 +15,31 @@ npm run typecheck
 
 | Variable | What it does | Default |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | REST base the developer dashboard calls | `http://localhost:8000/api/v1` |
+| `NEXT_PUBLIC_API_BASE_URL` | REST base the dashboard and `/track` call | `http://localhost:8000/api/v1` |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Draws the live map on `/track`. **Optional** | unset — no map |
 
-The same value the Flutter app takes as `API_BASE_URL`. It is the only
-environment variable the site has, and only `/developers/dashboard` uses it —
-every other route is static and needs no backend at all.
+`NEXT_PUBLIC_API_BASE_URL` is the same value the Flutter app takes as
+`API_BASE_URL`; `/developers/dashboard` and `/track` are the only routes that
+use it. Every other route is static and needs no backend at all.
+
+## The tracking map
+
+`/track` draws the route and the rider's moving dot with the Google Maps JS SDK
+— **only if `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is set**. Nothing is added to
+`package.json` for it: the SDK is fetched at runtime by
+`components/tracking/live-map.tsx`, so the site keeps its three dependencies and
+`/track` still prerenders to static HTML.
+
+With no key — or a rejected one, or a blocked script — the page renders exactly
+what it did before the map existed: the status hero, the stepper, the route card
+and the timeline, which already say in words everything the map shows. That is a
+supported configuration, not a degraded one, so nothing warns and no empty frame
+is left behind. Use a browser key restricted by HTTP referrer; it is public by
+nature (it ships in the page), which is why it is scoped to Maps JS only.
+
+The rider's position comes from the public tracking payload
+(`rider.lat` / `rider.lng`), which the backend fills in only while that delivery
+is in flight and the rider's app is reporting.
 
 ## Developer portal
 

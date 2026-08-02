@@ -47,7 +47,11 @@ export function CodeTabs({ samples }: { samples: readonly CodeSample[] }) {
         <div
           role="tablist"
           aria-label="Choose a language"
-          className="flex min-w-0 overflow-x-auto"
+          // scroll-rail: the selected tab's underline sits a pixel below the
+          // strip, and `overflow-x` makes the vertical axis scrollable too, so
+          // without this the browser hangs a scrollbar in the tab bar over one
+          // pixel of underline.
+          className="scroll-rail flex min-w-0 overflow-x-auto"
         >
           {samples.map((sample, i) => {
             const selected = i === active;

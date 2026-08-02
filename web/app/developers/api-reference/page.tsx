@@ -120,6 +120,35 @@ curl "${developers.apiBase}/places/resolve?place_id=ChIJ…"
 
 # { "address": "A&C Mall, East Legon, Accra", "lat": 5.6360, "lng": -0.1530 }`;
 
+const GEOCODE_JS = `const base = "${developers.apiBase}";
+
+// 1. Search as the customer types. No key on either call.
+const suggestions = await fetch(
+  \`\${base}/places/autocomplete?q=\${encodeURIComponent(query)}\`,
+).then((r) => r.json());
+// [{ place_id: "ChIJ…", title: "A&C Mall", subtitle: "East Legon, Accra" }]
+
+// 2. Resolve the one they picked into the point you book with.
+const { address, lat, lng } = await fetch(
+  \`\${base}/places/resolve?place_id=\${encodeURIComponent(placeId)}\`,
+).then((r) => r.json());`;
+
+const GEOCODE_PY = `import requests
+
+BASE = "${developers.apiBase}"
+
+# 1. Search. No key on either call.
+suggestions = requests.get(
+    f"{BASE}/places/autocomplete", params={"q": query}, timeout=10
+).json()
+# [{"place_id": "ChIJ…", "title": "A&C Mall", "subtitle": "East Legon, Accra"}]
+
+# 2. Resolve the one they picked into the point you book with.
+place = requests.get(
+    f"{BASE}/places/resolve", params={"place_id": place_id}, timeout=10
+).json()
+place["lat"], place["lng"]`;
+
 const MULTI_DROP = `{
   "pickup_address": "Osu, Accra",
   "pickup_lat": 5.5560, "pickup_lng": -0.1820,
@@ -220,7 +249,13 @@ export default function ApiReferencePage() {
       <h3>{reference.geocoding.heading}</h3>
       <p>{reference.geocoding.body}</p>
       <EndpointList endpoints={reference.geocoding.endpoints} />
-      <CodeBlock code={GEOCODE} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: GEOCODE },
+          { label: "JavaScript", lang: "javascript", code: GEOCODE_JS },
+          { label: "Python", lang: "python", code: GEOCODE_PY },
+        ]}
+      />
       <p>{reference.geocoding.note}</p>
 
       <h3>Multiple drop-offs</h3>

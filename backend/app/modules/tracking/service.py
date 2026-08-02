@@ -22,6 +22,7 @@ from app.core.logging import get_logger
 from app.modules.deliveries.models import Delivery
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.enums import DeliveryStatus, StopStatus
+from app.modules.riders.location_store import RiderLocationStore
 from app.modules.tracking.schemas import (
     PublicRider,
     PublicTrackingEvent,
@@ -67,10 +68,14 @@ def _reference(delivery_id: uuid.UUID) -> str:
 
 class PublicTrackingService:
     def __init__(
-        self, repository: DeliveryRepository, geo: GeoProvider | None = None
+        self,
+        repository: DeliveryRepository,
+        geo: GeoProvider | None = None,
+        locations: RiderLocationStore | None = None,
     ) -> None:
         self._repository = repository
         self._geo = geo
+        self._locations = locations
 
     async def get_public(self, delivery_id: uuid.UUID) -> PublicTrackingRead:
         delivery = await self._repository.get_with_events(delivery_id)
@@ -78,6 +83,7 @@ class PublicTrackingService:
             raise NotFoundError("No delivery found for that tracking reference.")
 
         rider = None
+        position = await self._live_position(delivery)
         if delivery.rider_id is not None:
             summary = await self._repository.get_rider_summary(delivery.rider_id)
             if summary is not None:
@@ -86,14 +92,41 @@ class PublicTrackingService:
                     name=_redact_name(name) if name else None,
                     vehicle=vehicle,
                     rating=rating,
+                    lat=position.lat if position else None,
+                    lng=position.lng if position else None,
                 )
 
-        etas = await self._etas(delivery)
+        etas = await self._etas(delivery, position)
         return self._build(delivery, rider, etas)
+
+    # ----- rider position ---------------------------------------------------
+
+    async def _live_position(self, delivery: Delivery) -> GeoPoint | None:
+        """The assigned rider's current fix, read from the presence index.
+
+        Only while *this* delivery is in flight: the trip is what entitles the
+        link holder to the rider's whereabouts, so an idle rider between jobs is
+        never exposed here. Redis being unavailable simply costs the dot, not
+        the page.
+        """
+        if self._locations is None or delivery.rider_id is None:
+            return None
+        if delivery.status not in _LIVE_STATUSES:
+            return None
+        try:
+            fix = await self._locations.position(delivery.rider_id)
+        except Exception as exc:  # noqa: BLE001 - the dot is a nicety, never fatal
+            logger.warning(
+                "rider_position_unavailable", delivery_id=str(delivery.id), error=str(exc)
+            )
+            return None
+        return _point(*fix) if fix is not None else None
 
     # ----- ETA computation --------------------------------------------------
 
-    async def _etas(self, delivery: Delivery) -> dict[str, int]:
+    async def _etas(
+        self, delivery: Delivery, position: GeoPoint | None = None
+    ) -> dict[str, int]:
         """Cumulative arrival estimate (minutes) for each still-pending drop,
         keyed by ``"stop:{id}"`` for a waypoint and ``"final"`` for the delivery's
         own destination. Empty when the trip isn't live or geo isn't wired."""
@@ -105,7 +138,7 @@ class PublicTrackingService:
             return cached[1]
 
         try:
-            etas = await self._compute_etas(delivery)
+            etas = await self._compute_etas(delivery, position)
         except Exception as exc:  # noqa: BLE001 - an ETA is a nicety, never fatal
             logger.warning("eta_compute_failed", delivery_id=str(delivery.id), error=str(exc))
             return {}
@@ -113,9 +146,14 @@ class PublicTrackingService:
         _eta_cache[delivery.id] = (time.monotonic() + _ETA_TTL_S, etas)
         return etas
 
-    async def _compute_etas(self, delivery: Delivery) -> dict[str, int]:
+    async def _compute_etas(
+        self, delivery: Delivery, position: GeoPoint | None
+    ) -> dict[str, int]:
         assert self._geo is not None
-        position = self._last_rider_position(delivery)
+        # The live fix when there is one; otherwise the last position the rider
+        # reported with a status change, which at least beats guessing from the
+        # pickup point.
+        position = position or self._last_rider_position(delivery)
         origin = position or _point(delivery.pickup_lat, delivery.pickup_lng)
 
         # The route still ahead of the rider, in visiting order. Before pickup,
@@ -185,6 +223,8 @@ class PublicTrackingService:
                 PublicTrackingStop(
                     sequence=stop.sequence,
                     dropoff_address=stop.dropoff_address,
+                    dropoff_lat=stop.dropoff_lat,
+                    dropoff_lng=stop.dropoff_lng,
                     recipient_name=_redact_name(stop.recipient_name),
                     status=stop.status,
                     delivered_at=stop.delivered_at,

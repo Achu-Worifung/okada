@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
+import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { developers, webhooks } from "@/content/developers";
@@ -21,6 +22,34 @@ const SET_URL = `curl -X PUT ${developers.apiBase}/partner/webhook \\
   "webhook_url": "https://acme.example/hooks/okadadrop",
   "webhook_secret": "9f2a...c41e"
 }`;
+
+const SET_URL_JS = `const res = await fetch("${developers.apiBase}/partner/webhook", {
+  method: "PUT",
+  headers: {
+    Authorization: \`Bearer \${process.env.SOMA_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({ webhook_url: "https://acme.example/hooks/okadadrop" }),
+});
+const { webhook_secret } = await res.json();
+
+// Store it now — this response is the only time it is readable.
+await saveSecret(webhook_secret);`;
+
+const SET_URL_PY = `import os
+
+import requests
+
+res = requests.put(
+    "${developers.apiBase}/partner/webhook",
+    headers={"Authorization": f"Bearer {os.environ['SOMA_API_KEY']}"},
+    json={"webhook_url": "https://acme.example/hooks/okadadrop"},
+    timeout=10,
+)
+res.raise_for_status()
+
+# Store it now — this response is the only time it is readable.
+save_secret(res.json()["webhook_secret"])`;
 
 const PAYLOAD = `POST https://acme.example/hooks/okadadrop
 X-Soma-Signature: sha256=4c1f9b...
@@ -59,7 +88,7 @@ export function verify(rawBody, header, secret) {
   return a.length === b.length && timingSafeEqual(a, b);
 }`;
 
-const HANDLER = `# Answer first, work afterwards. A handler that does its
+const HANDLER_PY = `# Answer first, work afterwards. A handler that does its
 # processing before responding will be retried while it is still busy.
 @app.post("/hooks/okadadrop")
 async def okadadrop_webhook(request):
@@ -71,6 +100,24 @@ async def okadadrop_webhook(request):
     # Idempotent: the same delivery_id + status may arrive more than once.
     await queue.enqueue(event)
     return Response(status_code=200)`;
+
+const HANDLER_JS = `// express.raw, not express.json: the signature covers the exact
+// bytes we sent, and a parsed-then-reserialised body is not them.
+app.post(
+  "/hooks/okadadrop",
+  express.raw({ type: "application/json" }),
+  async (req, res) => {
+    if (!verify(req.body, req.get("X-Soma-Signature"), SECRET)) {
+      return res.sendStatus(401);
+    }
+
+    const event = JSON.parse(req.body);
+    // Idempotent: the same delivery_id + status may arrive more than once.
+    await queue.enqueue(event);
+    // Answer first, work afterwards — a slow handler is a retried one.
+    res.sendStatus(200);
+  },
+);`;
 
 export default function WebhooksPage() {
   return (
@@ -85,7 +132,13 @@ export default function WebhooksPage() {
         returns a signing secret — capture it from that response, because it is
         never shown again.
       </p>
-      <CodeBlock code={SET_URL} lang="bash" title="curl" />
+      <CodeTabs
+        samples={[
+          { label: "curl", lang: "bash", code: SET_URL },
+          { label: "JavaScript", lang: "javascript", code: SET_URL_JS },
+          { label: "Python", lang: "python", code: SET_URL_PY },
+        ]}
+      />
 
       <h2>Events</h2>
       <p>
@@ -115,8 +168,12 @@ export default function WebhooksPage() {
         the exact bytes you received — not over a re-serialised object, whose
         key order and whitespace will differ — and compare in constant time.
       </p>
-      <CodeBlock code={VERIFY_PY} lang="python" title="Python" />
-      <CodeBlock code={VERIFY_JS} lang="javascript" title="Node" />
+      <CodeTabs
+        samples={[
+          { label: "Python", lang: "python", code: VERIFY_PY },
+          { label: "Node", lang: "javascript", code: VERIFY_JS },
+        ]}
+      />
 
       <Callout tone="warn" title="Verify before you parse">
         An endpoint that acts on the body before checking the signature is an
@@ -130,7 +187,12 @@ export default function WebhooksPage() {
           <p>{rule.body}</p>
         </div>
       ))}
-      <CodeBlock code={HANDLER} lang="python" title="A sound handler" />
+      <CodeTabs
+        samples={[
+          { label: "Python", lang: "python", code: HANDLER_PY },
+          { label: "Node", lang: "javascript", code: HANDLER_JS },
+        ]}
+      />
 
       <h2>If you can&rsquo;t receive callbacks</h2>
       <p>{webhooks.fallback}</p>

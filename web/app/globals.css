@@ -578,16 +578,94 @@
 }
 
 /* ==========================================================================
-   Carousel
+   Scroll rails — a strip that scrolls sideways without a scrollbar drawn on it
+
+   The screenshot carousel, the docs nav on narrow screens, the language tabs
+   over a code sample. Each is dragged, swiped or wheeled; a scrollbar across
+   them reads as a control rather than an affordance. Snapping, where it
+   applies, is Tailwind's `snap-*` at the call site — this rule only hides the
+   bar.
+
+   It also settles a Windows-only artefact: a strip whose overflow-x is `auto`
+   has its *vertical* axis computed to `auto` as well, so a child overhanging by
+   a pixel — a selected tab's underline — is enough to hang an arrowed
+   scrollbar in the middle of the design.
    ========================================================================== */
 
-.snap-rail {
+.scroll-rail {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-.snap-rail::-webkit-scrollbar {
+.scroll-rail::-webkit-scrollbar {
   display: none;
+}
+
+/* ==========================================================================
+   Tracking map marks
+
+   The pins on /track's live map (components/tracking/live-map.tsx). The map
+   SDK is loaded at runtime and only when a key is configured, so these rules
+   are inert on a deployment without one.
+
+   The marks are our own DOM inside an OverlayView, not SDK markers, so they
+   are the same flat ink/signal language as the rest of the site rather than
+   Google's red teardrops. Each node is positioned by a transform the overlay
+   writes on every frame — hence the centering by negative margin rather than
+   a translate(-50%, -50%) the SDK would overwrite.
+   ========================================================================== */
+
+.soma-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--mark-size, 22px);
+  height: var(--mark-size, 22px);
+  margin: calc(var(--mark-size, 22px) / -2);
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  /* The map beneath is mid-tone in places; a hairline of surface keeps every
+     mark readable wherever it lands. */
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.soma-mark--origin {
+  --mark-size: 16px;
+  background: var(--color-surface);
+  border: 3px solid var(--color-ink);
+}
+
+.soma-mark--waypoint,
+.soma-mark--destination {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.soma-mark--rider {
+  --mark-size: 18px;
+  box-shadow: none;
+}
+
+.soma-mark__core {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--color-signal);
+  box-shadow: 0 0 0 3px var(--color-surface);
+}
+
+/* The one moving thing on the map: live, and only ever the rider. */
+.soma-mark__pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--color-signal);
+  opacity: 0;
+  animation: soma-pulse 2.4s var(--ease-out-quart) infinite;
 }
 
 /* ==========================================================================

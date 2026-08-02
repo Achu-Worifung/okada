@@ -69,6 +69,22 @@ class RiderLocationStore:
     async def is_online(self, user_id: uuid.UUID) -> bool:
         return bool(await self._redis.exists(_presence_key(user_id)))
 
+    async def position(self, user_id: uuid.UUID) -> tuple[float, float] | None:
+        """One rider's current ``(lat, lng)``, or None if they aren't live.
+
+        Presence-filtered on purpose: a rider who went offline is still in the
+        GEO set until the reaper runs, and their last fix only gets staler. A
+        caller plotting a "here is your rider" dot must not be handed a position
+        from ten minutes ago as though it were current.
+        """
+        if not await self.is_online(user_id):
+            return None
+        result = await self._redis.geopos(GEO_KEY, str(user_id))
+        if not result or result[0] is None:
+            return None
+        lng, lat = result[0]
+        return float(lat), float(lng)
+
     async def nearby(
         self,
         lat: float,

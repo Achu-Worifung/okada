@@ -45,6 +45,30 @@ def get_rider_location_store(
 RiderLocationStoreDep = Annotated[RiderLocationStore, Depends(get_rider_location_store)]
 
 
+def get_optional_rider_location_store(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RiderLocationStore | None:
+    """The location store, or None on a deployment running without Redis.
+
+    For routes that *read* live positions as an enhancement rather than a
+    requirement — public tracking plots the rider's dot when it can, and is a
+    perfectly good page when it can't. The client is resolved here instead of
+    through :data:`RedisDep` because that dependency raises when no Redis is
+    configured, and a dependency that raises would turn a missing nicety into
+    a 500 before the handler ever runs.
+    """
+    try:
+        redis = get_redis_client()
+    except RuntimeError:
+        return None
+    return RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
+
+
+OptionalRiderLocationStoreDep = Annotated[
+    RiderLocationStore | None, Depends(get_optional_rider_location_store)
+]
+
+
 def get_offer_store(
     redis: RedisDep,
     settings: Annotated[Settings, Depends(get_settings)],

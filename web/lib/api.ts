@@ -195,6 +195,8 @@ export type TrackingEvent = {
 export type TrackingStop = {
   sequence: number;
   dropoff_address: string;
+  dropoff_lat: number;
+  dropoff_lng: number;
   recipient_name: string;
   status: StopStatus;
   delivered_at: string | null;
@@ -206,6 +208,10 @@ export type TrackingRider = {
   name: string | null;
   vehicle: string | null;
   rating: number | null;
+  /** The rider's live position — present only while the trip is in flight and
+   *  their app is reporting. Null otherwise, including after the drop. */
+  lat: number | null;
+  lng: number | null;
 };
 
 export type PublicTracking = {

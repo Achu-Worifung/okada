@@ -35,6 +35,11 @@ class PublicTrackingStop(BaseModel):
 
     sequence: int
     dropoff_address: str
+    # The address is already public here, so its coordinate reveals nothing
+    # further — and without it a browser map could only draw a straight line
+    # from the pickup to the last drop, skipping the stops in between.
+    dropoff_lat: float
+    dropoff_lng: float
     recipient_name: str
     status: StopStatus
     delivered_at: datetime | None
@@ -47,11 +52,19 @@ class PublicTrackingStop(BaseModel):
 class PublicRider(BaseModel):
     """The rider carrying the package, once one is assigned. Enough to recognise
     the person at the door — a first name, the bike, a rating — and nothing that
-    would let a stranger contact or locate them off-trip."""
+    would let a stranger contact or locate them off-trip.
+
+    ``lat``/``lng`` are the rider's live position, the same fix the mobile app's
+    tracking socket has always carried, so a browser can plot the same dot. They
+    are present only while this delivery is in flight and the rider's heartbeat
+    is current: null before pickup dispatch, after the drop, and whenever the
+    rider's app has stopped reporting."""
 
     name: str | None
     vehicle: str | None
     rating: float | None
+    lat: float | None = None
+    lng: float | None = None
 
 
 class PublicTrackingRead(BaseModel):
