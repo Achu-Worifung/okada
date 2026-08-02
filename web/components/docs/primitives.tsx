@@ -24,7 +24,11 @@ export function Method({ method }: { method: Endpoint["method"] }) {
   );
 }
 
-export function EndpointList({ endpoints }: { endpoints: readonly Endpoint[] }) {
+export function EndpointList({
+  endpoints,
+}: {
+  endpoints: readonly Endpoint[];
+}) {
   return (
     <ul className="not-prose divide-y divide-divider border-y border-border">
       {endpoints.map((endpoint) => (
@@ -37,7 +41,9 @@ export function EndpointList({ endpoints }: { endpoints: readonly Endpoint[] }) 
           </div>
           <p className="mt-2 text-body text-secondary">{endpoint.summary}</p>
           {endpoint.detail && (
-            <p className="measure mt-1.5 text-small text-muted">{endpoint.detail}</p>
+            <p className="measure mt-1.5 text-small text-muted">
+              {endpoint.detail}
+            </p>
           )}
         </li>
       ))}
@@ -124,24 +130,26 @@ export function Callout({
   const warn = tone === "warn";
   return (
     <aside
-      className={`not-prose rounded-card border p-5 ${
+      className={`not-prose rounded-card border  ${
         warn ? "border-[#f3d4d3] bg-[#fdf3f2]" : "border-tint-border bg-tint"
       }`}
     >
-      <p
-        className={`flex items-center gap-2 text-small font-extrabold ${
-          warn ? "text-[#a3211e]" : "text-tint-ink"
-        }`}
-      >
-        <Icon name={warn ? "alert" : "check"} size={17} strokeWidth={2.2} />
-        {title}
-      </p>
-      <div
-        className={`mt-2 text-small leading-[1.65] ${
-          warn ? "text-[#7d3230]" : "text-tint-ink"
-        }`}
-      >
-        {children}
+      <div className="p-5">
+        <p
+          className={`flex items-center gap-2 text-small font-extrabold ${
+            warn ? "text-[#a3211e]" : "text-tint-ink"
+          }`}
+        >
+          <Icon name={warn ? "alert" : "check"} size={17} strokeWidth={2.2} />
+          {title}
+        </p>
+        <div
+          className={`mt-2 text-small leading-[1.65] ${
+            warn ? "text-[#7d3230]" : "text-tint-ink"
+          }`}
+        >
+          {children}
+        </div>
       </div>
     </aside>
   );

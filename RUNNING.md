@@ -1,6 +1,6 @@
-# Running Soma — riders & test scenarios
+# Running OkadaDrop — riders & test scenarios
 
-Soma is a two-sided marketplace: **senders** book packages and **riders** accept
+OkadaDrop is a two-sided marketplace: **senders** book packages and **riders** accept
 and deliver them, matched by the **dispatch** pipeline. This guide is about
 standing up a dispatch-capable backend, **creating riders**, and **running test
 cases using them** — from a one-command simulator to hand-driven API calls.
@@ -222,7 +222,7 @@ isolation, and the backend must be reachable on the LAN.
 
 1. **Open the firewall port** (PowerShell **as Administrator**, one time):
    ```powershell
-   New-NetFirewallRule -DisplayName "Soma dev API 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
+   New-NetFirewallRule -DisplayName "OkadaDrop dev API 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
    ```
 2. **Find your PC's Wi-Fi IP** (`192.168.x.x`): `ipconfig`.
 3. The app's default base URL is baked to **`192.168.0.166`** (see

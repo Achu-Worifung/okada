@@ -175,15 +175,15 @@ async def test_set_and_read_webhook(
 ) -> None:
     put = await client.put(
         "/api/v1/partner/webhook",
-        json={"webhook_url": "https://example.com/hooks/soma"},
+        json={"webhook_url": "https://example.com/hooks/okadadrop"},
         headers=partner_headers,
     )
     assert put.status_code == 200, put.text
     body = put.json()
-    assert body["webhook_url"] == "https://example.com/hooks/soma"
+    assert body["webhook_url"] == "https://example.com/hooks/okadadrop"
     assert body["webhook_secret"]  # returned once on set
 
     got = await client.get("/api/v1/partner/webhook", headers=partner_headers)
     assert got.status_code == 200
-    assert got.json()["webhook_url"] == "https://example.com/hooks/soma"
+    assert got.json()["webhook_url"] == "https://example.com/hooks/okadadrop"
     assert got.json()["webhook_secret"] is None  # never read back

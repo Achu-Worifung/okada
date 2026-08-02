@@ -13,7 +13,7 @@ import { site } from "@/content/site";
 
 export const developers = {
   /** The base every path below is relative to. Points at the real host in prod. */
-  apiBase: "https://api.soma.gh/api/v1",
+  apiBase: "https://api.okadadrop.com/api/v1",
   supportEmail: `developers@${site.url.replace("https://", "")}`,
   /** Per-key request budget, mirroring PARTNER_RATE_LIMIT in the backend. */
   rateLimit: "120 requests per minute",
@@ -32,7 +32,7 @@ export const docsNav = [
 /* ============================================================== overview === */
 
 export const overview = {
-  title: "Soma for developers",
+  title: "OkadaDrop for developers",
   intro:
     "Book and track okada deliveries from your own systems. One POST puts a parcel on a verified rider in Accra; a webhook tells you the moment it lands.",
   useCases: [
@@ -56,7 +56,7 @@ export const overview = {
   principles: [
     {
       title: "The same pipeline as the app",
-      body: "A partner delivery is dispatched, priced, tracked and paid for by exactly the code that serves the Soma app. There is no second-class queue: your parcel and a walk-up sender's compete for the same riders on the same terms.",
+      body: "A partner delivery is dispatched, priced, tracked and paid for by exactly the code that serves the OkadaDrop app. There is no second-class queue: your parcel and a walk-up sender's compete for the same riders on the same terms.",
     },
     {
       title: "Server to server",
@@ -110,7 +110,7 @@ export const authentication = {
     },
     {
       heading: "Storing it",
-      body: "The secret is returned exactly once, in the response that creates it. Soma stores only a SHA-256 hash, so we cannot show it to you again and a stolen copy of our database yields nothing usable. If you lose it, revoke the key and mint another.",
+      body: "The secret is returned exactly once, in the response that creates it. OkadaDrop stores only a SHA-256 hash, so we cannot show it to you again and a stolen copy of our database yields nothing usable. If you lose it, revoke the key and mint another.",
     },
     {
       heading: "Rotating",
@@ -216,7 +216,7 @@ export const reference = {
 export const webhooks = {
   title: "Webhooks",
   intro:
-    "Point Soma at an HTTPS endpoint on your server and every status change arrives there within a second of happening — signed, so you can prove it came from us.",
+    "Point OkadaDrop at an HTTPS endpoint on your server and every status change arrives there within a second of happening — signed, so you can prove it came from us.",
   events: [
     { event: "delivery.accepted", when: "A rider took the job. The payload names them." },
     { event: "delivery.picked_up", when: "The parcel is on the bike." },
@@ -236,7 +236,7 @@ export const webhooks = {
     },
     {
       heading: "Verify every request",
-      body: "Check the X-Soma-Signature header before you trust a single field. An unsigned or wrongly-signed request is not from Soma, whatever it claims in the body.",
+      body: "Check the X-Soma-Signature header before you trust a single field. An unsigned or wrongly-signed request is not from OkadaDrop, whatever it claims in the body.",
     },
     {
       heading: "Rotating the secret",

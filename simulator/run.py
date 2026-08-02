@@ -1,4 +1,4 @@
-"""Entry point: spin up N riders and M senders against a running Soma backend.
+"""Entry point: spin up N riders and M senders against a running OkadaDrop backend.
 
     python -m simulator.run --drivers 5 --customers 2
 

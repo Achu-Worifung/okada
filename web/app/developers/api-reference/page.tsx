@@ -8,7 +8,7 @@ import { developers, reference } from "@/content/developers";
 export const metadata: Metadata = {
   title: "API reference",
   description:
-    "Every Soma Partner API endpoint: quotes, booking, listing, cancellation and webhook configuration, with request and response bodies.",
+    "Every OkadaDrop Partner API endpoint: quotes, booking, listing, cancellation and webhook configuration, with request and response bodies.",
   alternates: { canonical: "/developers/api-reference" },
 };
 
@@ -150,7 +150,7 @@ export default function ApiReferencePage() {
 
       <h2>Book a delivery</h2>
       <p>
-        The one call that matters. Soma prices the route, charges it to the
+        The one call that matters. OkadaDrop prices the route, charges it to the
         payment method you name, and starts looking for a rider immediately.
       </p>
       <CodeTabs
@@ -179,7 +179,7 @@ export default function ApiReferencePage() {
 
       <Callout title="Coordinates do the work">
         The addresses are labels for the rider to read; the coordinates are what
-        Soma prices and navigates on. If your own data only has a text address,
+        OkadaDrop prices and navigates on. If your own data only has a text address,
         geocode it before booking rather than sending an approximate pin — a
         wrong pickup pin is the single most common cause of a slow collection.
       </Callout>

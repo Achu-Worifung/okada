@@ -1,7 +1,7 @@
 [project]
 name = "soma-backend"
 version = "0.1.0"
-description = "Soma — peer-to-peer package delivery API (FastAPI + PostgreSQL)"
+description = "OkadaDrop — peer-to-peer package delivery API (FastAPI + PostgreSQL)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.111",

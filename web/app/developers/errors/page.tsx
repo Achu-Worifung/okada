@@ -7,7 +7,7 @@ import { errors } from "@/content/developers";
 export const metadata: Metadata = {
   title: "Errors",
   description:
-    "The Soma API error envelope, every code it returns, and which failures are worth retrying.",
+    "The OkadaDrop API error envelope, every code it returns, and which failures are worth retrying.",
   alternates: { canonical: "/developers/errors" },
 };
 

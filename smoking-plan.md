@@ -2,7 +2,7 @@
 
 ## Context
 
-Okada (internally "Soma Delivery") is a package-delivery marketplace for Accra: FastAPI backend, Flutter app, dispatch via Celery + Redis GEO. As sole developer there is no way to exercise the two-sided flow — the mobile app can only act as one user at a time, and `ARCHITECTURE.md:218` explicitly records the gap: *"backend has no load test of dispatch under contention."*
+OkadaDrop is a package-delivery marketplace for Accra: FastAPI backend, Flutter app, dispatch via Celery + Redis GEO. As sole developer there is no way to exercise the two-sided flow — the mobile app can only act as one user at a time, and `ARCHITECTURE.md:218` explicitly records the gap: *"backend has no load test of dispatch under contention."*
 
 The goal is a standalone `simulator/` package that drives N riders and M senders concurrently through the **real** HTTP + WebSocket wire protocol, moving riders along **real OSRM street routes** in Accra, so that dispatch, Redis GEO proximity, offer contention, presence TTL expiry, and the delivery state machine are all exercised end-to-end.
 

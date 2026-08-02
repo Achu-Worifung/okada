@@ -103,7 +103,7 @@ class CallService:
         code from it), so it reveals nothing about the caller's real number.
         """
         _, caller, target = await self._resolve(delivery_id, caller_id, request)
-        who = "Your Soma rider" if caller.role == "rider" else "Your Soma sender"
+        who = "Your OkadaDrop rider" if caller.role == "rider" else "Your OkadaDrop sender"
         message = (
             f"{who} tried to reach you about your delivery and couldn't get "
             f"through. Please call back or stay reachable — they'll try again."

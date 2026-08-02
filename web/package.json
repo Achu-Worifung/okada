@@ -2,7 +2,7 @@
   "name": "soma-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Marketing site for Soma — okada package delivery in Accra.",
+  "description": "Marketing site for OkadaDrop — okada package delivery in Accra.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

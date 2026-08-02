@@ -28,23 +28,23 @@ const termsOfService = LegalDoc(
   title: 'Terms of Service',
   updated: 'Last updated: 22 July 2026',
   intro:
-      'Welcome to Soma. These terms govern your use of the Soma app and '
+      'Welcome to OkadaDrop. These terms govern your use of the OkadaDrop app and '
       'services in Ghana. By creating an account or booking a delivery you '
       'agree to them, so please read them carefully.',
   sections: [
     LegalSection(
-      'What Soma is',
-      'Soma is a marketplace that connects people who want to send packages '
+      'What OkadaDrop is',
+      'OkadaDrop is a marketplace that connects people who want to send packages '
       '("senders") with independent motorbike riders who deliver them '
-      '("riders"). Soma arranges and facilitates deliveries; riders are '
-      'independent providers, not employees of Soma.',
+      '("riders"). OkadaDrop arranges and facilitates deliveries; riders are '
+      'independent providers, not employees of OkadaDrop.',
     ),
     LegalSection(
       'Your account',
       'You sign in with your Ghanaian mobile number, verified by a one-time '
       'code sent by SMS. You are responsible for activity on your account and '
       'for keeping your device secure. You must be at least 18 years old to '
-      'use Soma. One person may act as both a sender and a rider, but rider '
+      'use OkadaDrop. One person may act as both a sender and a rider, but rider '
       'access may require additional verification.',
     ),
     LegalSection(
@@ -62,13 +62,13 @@ const termsOfService = LegalDoc(
       'flammable or explosive materials, live animals, perishables that '
       'cannot survive the trip, cash in large amounts, or anything requiring '
       'a licence you do not hold. Riders may refuse a package that appears '
-      'unsafe or prohibited, and Soma may suspend accounts that break this '
+      'unsafe or prohibited, and OkadaDrop may suspend accounts that break this '
       'rule.',
     ),
     LegalSection(
       'Payments and refunds',
       'Deliveries are prepaid in the app via Mobile Money or card, processed '
-      'by our payment partner Paystack. Soma does not store your full payment '
+      'by our payment partner Paystack. OkadaDrop does not store your full payment '
       'details. If a delivery cannot be completed for reasons within our or '
       'the rider\'s control, you may be entitled to a refund of the fare; '
       'contact support and we will review it.',
@@ -78,7 +78,7 @@ const termsOfService = LegalDoc(
       'Riders accept jobs at their own discretion, use their own vehicles, '
       'and are responsible for having the required licences and insurance. '
       'Rider earnings accrue per completed delivery and can be withdrawn to '
-      'Mobile Money from the app. Soma may deduct a service fee from each '
+      'Mobile Money from the app. OkadaDrop may deduct a service fee from each '
       'fare, shown before a job is accepted.',
     ),
     LegalSection(
@@ -90,9 +90,9 @@ const termsOfService = LegalDoc(
     ),
     LegalSection(
       'Liability',
-      'Soma takes reasonable care in matching senders with riders, but the '
+      'OkadaDrop takes reasonable care in matching senders with riders, but the '
       'transport itself is performed by independent riders. To the maximum '
-      'extent permitted by law, Soma\'s liability for loss or damage to a '
+      'extent permitted by law, OkadaDrop\'s liability for loss or damage to a '
       'package is limited to the delivery fare paid, unless mandatory law '
       'provides otherwise. Do not send irreplaceable or high-value items '
       'without your own insurance.',
@@ -106,8 +106,8 @@ const termsOfService = LegalDoc(
     ),
     LegalSection(
       'Changes to these terms',
-      'We may update these terms as Soma evolves. Material changes will be '
-      'announced in the app, and continuing to use Soma after a change means '
+      'We may update these terms as OkadaDrop evolves. Material changes will be '
+      'announced in the app, and continuing to use OkadaDrop after a change means '
       'you accept the updated terms.',
     ),
     LegalSection(
@@ -122,7 +122,7 @@ const privacyPolicy = LegalDoc(
   title: 'Privacy Policy',
   updated: 'Last updated: 22 July 2026',
   intro:
-      'This policy explains what information Soma collects, why, and the '
+      'This policy explains what information OkadaDrop collects, why, and the '
       'choices you have. We collect only what the service needs to move your '
       'package from A to B safely.',
   sections: [

@@ -159,7 +159,7 @@ export function KeyCard({
                 type="url"
                 value={webhookUrl}
                 onChange={setWebhookUrl}
-                placeholder="https://yourserver.example/hooks/soma"
+                placeholder="https://yourserver.example/hooks/okadadrop"
                 hint="Saving issues a new signing secret and retires the old one. Leave empty to stop callbacks."
               />
               <div className="flex flex-wrap gap-2">

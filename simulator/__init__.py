@@ -1,1 +1,1 @@
-"""A standalone two-sided marketplace simulator for the Soma delivery backend."""
+"""A standalone two-sided marketplace simulator for the OkadaDrop delivery backend."""

@@ -1,5 +1,5 @@
 ---
-name: Soma
+name: OkadaDrop
 description: Fast, trustworthy peer-to-peer okada package delivery for Ghana.
 colors:
   primary: "#008048"
@@ -103,13 +103,13 @@ components:
     padding: "24px 22px"
 ---
 
-# Design System: Soma
+# Design System: OkadaDrop
 
 ## 1. Overview
 
 **Creative North Star: "The Trusted Courier"**
 
-Soma carries someone's parcel across Accra on the back of a motorbike, and the
+OkadaDrop carries someone's parcel across Accra on the back of a motorbike, and the
 interface has exactly one job: make that feel fast *and* safe. "The Trusted
 Courier" is a courier you'd hand your documents to without a second thought —
 quick on their feet, but calm, legible, and accountable at every step. The
@@ -125,7 +125,7 @@ Green** that means "go / active / on its way." Type is one confident family
 (Hanken Grotesk) run from heavy display weights down to calm body, so hierarchy
 comes from weight and size, not from decoration.
 
-This system explicitly rejects the four things Soma must never be: the **generic
+This system explicitly rejects the four things OkadaDrop must never be: the **generic
 ride-hail clone** (no black-and-yellow, no anonymous map-with-a-pin identity),
 the **crypto/fintech flash** (no dark neon gradients, no glassmorphism, no
 gradient text), the **cold enterprise dashboard** (no sterile blue-gray SaaS
@@ -397,7 +397,7 @@ Weight is spent only on the primary action; everything else stays out of the way
 
 ### Don't:
 - **Don't** ship the **generic ride-hail clone** look — no black-and-yellow, no
-  anonymous map-with-a-pin as the whole identity. Soma is delivery; it looks like
+  anonymous map-with-a-pin as the whole identity. OkadaDrop is delivery; it looks like
   itself.
 - **Don't** use **crypto/fintech flash** — no dark neon gradients, no
   glassmorphism, and never `background-clip: text` gradient text. Emphasis comes

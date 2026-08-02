@@ -36,7 +36,7 @@ def _delivery(method: VerificationMethod, *, code: str | None, stops=()) -> Simp
 async def test_otp_recipient_gets_link_and_pin() -> None:
     sms = _RecordingSms()
     service = DeliveryProofService(
-        repository=None, sms_sender=sms, web_base_url="https://soma.gh"
+        repository=None, sms_sender=sms, web_base_url="https://okadadrop.com"
     )
     delivery = _delivery(VerificationMethod.OTP, code="4821")
 
@@ -52,7 +52,7 @@ async def test_otp_recipient_gets_link_and_pin() -> None:
 async def test_non_otp_recipient_gets_link_without_pin() -> None:
     sms = _RecordingSms()
     service = DeliveryProofService(
-        repository=None, sms_sender=sms, web_base_url="https://soma.gh/"
+        repository=None, sms_sender=sms, web_base_url="https://okadadrop.com/"
     )
     delivery = _delivery(VerificationMethod.NONE, code=None)
 
@@ -60,7 +60,7 @@ async def test_non_otp_recipient_gets_link_without_pin() -> None:
 
     _, message = sms.sent[0]
     # The trailing slash on the base URL is normalised — no double slash.
-    assert f"https://soma.gh/track?id={delivery.id}" in message
+    assert f"https://okadadrop.com/track?id={delivery.id}" in message
     assert "PIN" not in message
 
 

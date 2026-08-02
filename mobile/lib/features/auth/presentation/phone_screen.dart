@@ -77,7 +77,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                     children: [
                       const SomaBackButton(),
                       const SizedBox(height: 32),
-                      Text('Welcome to Soma', style: context.text.h1),
+                      Text('Welcome to OkadaDrop', style: context.text.h1),
                       const SizedBox(height: 10),
                       Text(
                         'Enter your number to sign up or log in — '

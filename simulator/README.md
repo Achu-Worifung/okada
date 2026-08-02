@@ -1,4 +1,4 @@
-# Soma marketplace simulator
+# OkadaDrop marketplace simulator
 
 Drives the real backend with concurrent riders and senders over the real HTTP +
 WebSocket wire protocol. Riders move along real OSRM street routes in Accra and

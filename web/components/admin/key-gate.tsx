@@ -51,7 +51,7 @@ export function KeyGate({ onUnlocked }: { onUnlocked: (key: string) => void }) {
         </span>
         <h1 className="mt-4 text-h3 text-ink">Admin console</h1>
         <p className="measure mt-1.5 text-small text-secondary">
-          This is the Soma operations surface. Enter the admin key to view live
+          This is the OkadaDrop operations surface. Enter the admin key to view live
           orders and manage driver onboarding.
         </p>
       </div>

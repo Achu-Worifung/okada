@@ -153,6 +153,7 @@ export default function DevelopersPage() {
       </div>
 
       <Callout title="Everything is server-side">
+
         A key books deliveries and spends real money. Keep it on your server, out
         of your repository, and never in a browser bundle or a mobile binary —
         anything shipped to a device can be read off it.

@@ -1,4 +1,4 @@
-# Soma Partner API
+# OkadaDrop Partner API
 
 The Partner API lets an external business (e.g. an e-commerce shop) **book and
 track deliveries programmatically**, server to server, without the mobile app's
@@ -38,7 +38,7 @@ curl -X POST https://<host>/api/v1/developer/register \
 curl -X POST https://<host>/api/v1/developer/keys \
   -H "Authorization: Bearer <session-token>" \
   -H "Content-Type: application/json" \
-  -d '{"label": "Production", "webhook_url": "https://acme.example/hooks/soma"}'
+  -d '{"label": "Production", "webhook_url": "https://acme.example/hooks/okadadrop"}'
 ```
 
 - `POST /api/v1/developer/register` · `POST /api/v1/developer/login` — account.
@@ -63,7 +63,7 @@ this way have no portal account attached and each gets its own service account:
 curl -X POST https://<host>/api/v1/admin/api-keys \
   -H "X-Admin-Key: $ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"label": "Acme Shop", "webhook_url": "https://acme.example/hooks/soma"}'
+  -d '{"label": "Acme Shop", "webhook_url": "https://acme.example/hooks/okadadrop"}'
 ```
 
 Response (the **only** time `api_key` and `webhook_secret` are returned):
@@ -72,7 +72,7 @@ Response (the **only** time `api_key` and `webhook_secret` are returned):
 {
   "id": "…", "label": "Acme Shop",
   "api_key": "sk_live_…", "key_prefix": "sk_live_a1b2c3",
-  "webhook_url": "https://acme.example/hooks/soma",
+  "webhook_url": "https://acme.example/hooks/okadadrop",
   "webhook_secret": "…"
 }
 ```
@@ -118,7 +118,7 @@ The response is a full delivery (status starts `pending` while a rider is found)
 ## Webhooks
 
 When a partner delivery changes status (`accepted`, `picked_up`, `in_transit`,
-`delivered`, `cancelled`, `expired`), Soma POSTs a JSON event to your `webhook_url`:
+`delivered`, `cancelled`, `expired`), OkadaDrop POSTs a JSON event to your `webhook_url`:
 
 ```json
 {

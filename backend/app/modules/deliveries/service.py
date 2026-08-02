@@ -60,7 +60,7 @@ _TERMINAL_STATUSES = frozenset(
 def _email_for(sender: User) -> str:
     """Paystack requires a customer email; accounts are phone-only, so derive one."""
     digits = "".join(ch for ch in sender.phone if ch.isdigit())
-    return f"{digits or sender.id.hex}@bokada.app"
+    return f"{digits or sender.id.hex}@okadadrop.com"
 
 
 def _advance_active_stop(delivery: Delivery) -> DeliveryStop | None:
@@ -103,7 +103,7 @@ class DeliveryService:
         storage: FileStorage | None = None,
         call_teardown: CallTeardown | None = None,
         webhook_emitter: WebhookEmitter | None = None,
-        web_base_url: str = "https://soma.gh",
+        web_base_url: str = "https://okadadrop.com",
     ) -> None:
         self._repository = repository
         self._pricing = pricing

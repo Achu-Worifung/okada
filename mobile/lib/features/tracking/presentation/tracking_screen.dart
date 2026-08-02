@@ -629,7 +629,7 @@ class _DeliveredHeaderState extends State<_DeliveredHeader>
           const SizedBox(height: 4),
           Text(
             'Handed to ${widget.recipientName}. Nice one — thanks for '
-            'sending with Soma.',
+            'sending with OkadaDrop.',
             textAlign: TextAlign.center,
             style: context.text.body,
           ),

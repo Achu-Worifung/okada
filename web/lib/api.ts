@@ -1,5 +1,5 @@
 /**
- * The browser's client for the Soma backend.
+ * The browser's client for the OkadaDrop backend.
  *
  * Only the developer portal talks to the API — every other page on this site is
  * static. It points at the same REST base the mobile app uses

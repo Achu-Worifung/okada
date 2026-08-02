@@ -142,7 +142,7 @@ class HelpSupportScreen extends StatelessWidget {
                               scheme: 'mailto',
                               path: SupportConfig.email,
                               query:
-                                  'subject=${Uri.encodeComponent('Soma support')}',
+                                  'subject=${Uri.encodeComponent('OkadaDrop support')}',
                             ),
                           ),
                         ),

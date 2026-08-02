@@ -214,7 +214,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 ),
                 PlaceTile(
                   title: 'Terms of Service',
-                  subtitle: 'How Soma works',
+                  subtitle: 'How OkadaDrop works',
                   icon: Icons.description_outlined,
                   onTap: () => context.push('/legal/terms'),
                 ),

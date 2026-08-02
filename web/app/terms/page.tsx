@@ -20,7 +20,7 @@ export default function TermsPage() {
         riders, and some sections apply only to one or the other.
       </p>
 
-      <h2>What Soma is</h2>
+      <h2>What OkadaDrop is</h2>
       <p>
         {site.name} is a platform that connects people who need a package moved
         with independent okada riders who move it. We are not a courier company and
@@ -28,7 +28,7 @@ export default function TermsPage() {
         settlement and set the standards riders must meet.
       </p>
 
-      <h2>Using Soma as a sender</h2>
+      <h2>Using OkadaDrop as a sender</h2>
       <ul>
         <li>
           You must be 18 or older and give accurate pickup and drop-off details.
@@ -49,7 +49,7 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>Riding for Soma</h2>
+      <h2>Riding for OkadaDrop</h2>
       <ul>
         <li>
           You must hold a valid licence, a registered and roadworthy motorbike, and

@@ -1,6 +1,6 @@
-# Soma — Peer-to-Peer Package Delivery (Ghana)
+# OkadaDrop — Peer-to-Peer Package Delivery (Ghana)
 
-Soma lets a **sender** book an okada (motorbike) **rider** to pick up and deliver
+OkadaDrop lets a **sender** book an okada (motorbike) **rider** to pick up and deliver
 a package across the city, with live tracking and Cash / Mobile-Money payment.
 
 This repository implements the design in `Soma Delivery.dc.html` as a full-stack

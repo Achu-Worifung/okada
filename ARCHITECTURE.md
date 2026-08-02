@@ -1,6 +1,6 @@
-# Soma — Architecture & Status
+# OkadaDrop — Architecture & Status
 
-Soma is a peer-to-peer okada (motorbike) **package delivery** app: a **sender** books a
+OkadaDrop is a peer-to-peer okada (motorbike) **package delivery** app: a **sender** books a
 courier, the platform **matches a nearby rider**, and both sides track the job live.
 
 This document covers the **system architecture**, **what is built**, and **what remains**.

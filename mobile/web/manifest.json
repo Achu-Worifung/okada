@@ -1,6 +1,6 @@
 {
-    "name": "soma",
-    "short_name": "soma",
+    "name": "OkadaDrop",
+    "short_name": "OkadaDrop",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

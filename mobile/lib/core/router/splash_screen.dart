@@ -32,7 +32,7 @@ class SplashScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text('Soma', style: context.text.h1),
+                  Text('OkadaDrop', style: context.text.h1),
                 ],
               ),
             ),

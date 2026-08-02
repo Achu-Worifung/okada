@@ -8,7 +8,7 @@ import type {
   VerificationStatus,
 } from "@/lib/admin-api";
 
-/** Admin-console primitives, layered on the shared Soma tokens. The developer
+/** Admin-console primitives, layered on the shared OkadaDrop tokens. The developer
  *  dashboard's Button/Field/Notice are reused directly; these add the
  *  operations-view chrome (stat cards, tabs, chips, tables). */
 

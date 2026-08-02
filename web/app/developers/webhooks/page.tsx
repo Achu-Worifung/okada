@@ -7,22 +7,22 @@ import { developers, webhooks } from "@/content/developers";
 export const metadata: Metadata = {
   title: "Webhooks",
   description:
-    "Receive signed delivery status callbacks from Soma, verify the HMAC signature, and handle retries idempotently.",
+    "Receive signed delivery status callbacks from OkadaDrop, verify the HMAC signature, and handle retries idempotently.",
   alternates: { canonical: "/developers/webhooks" },
 };
 
 const SET_URL = `curl -X PUT ${developers.apiBase}/partner/webhook \\
   -H "Authorization: Bearer $SOMA_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"webhook_url": "https://acme.example/hooks/soma"}'
+  -d '{"webhook_url": "https://acme.example/hooks/okadadrop"}'
 
 # The response carries the signing secret. This is the only time you see it.
 {
-  "webhook_url": "https://acme.example/hooks/soma",
+  "webhook_url": "https://acme.example/hooks/okadadrop",
   "webhook_secret": "9f2a...c41e"
 }`;
 
-const PAYLOAD = `POST https://acme.example/hooks/soma
+const PAYLOAD = `POST https://acme.example/hooks/okadadrop
 X-Soma-Signature: sha256=4c1f9b...
 Content-Type: application/json
 
@@ -61,8 +61,8 @@ export function verify(rawBody, header, secret) {
 
 const HANDLER = `# Answer first, work afterwards. A handler that does its
 # processing before responding will be retried while it is still busy.
-@app.post("/hooks/soma")
-async def soma_webhook(request):
+@app.post("/hooks/okadadrop")
+async def okadadrop_webhook(request):
     raw = await request.body()
     if not verify(raw, request.headers.get("X-Soma-Signature"), SECRET):
         return Response(status_code=401)
@@ -79,7 +79,7 @@ export default function WebhooksPage() {
       title={webhooks.title}
       intro={webhooks.intro}
     >
-      <h2>Pointing Soma at your endpoint</h2>
+      <h2>Pointing OkadaDrop at your endpoint</h2>
       <p>
         Set the URL once, either from the dashboard or from the API. Setting it
         returns a signing secret — capture it from that response, because it is

@@ -24,7 +24,7 @@ const OVERVIEW_POLL_MS = 15000;
  * The admin console shell.
  *
  * Fully client-side — the admin key lives in this browser and every request
- * goes straight to the Soma API, so the Next server never handles a credential
+ * goes straight to the OkadaDrop API, so the Next server never handles a credential
  * and `/admin` is served as static HTML like the rest of the site. Headline
  * metrics are polled so the tab badges (orders in flight, drivers to review)
  * stay current wherever the operator is.
@@ -172,7 +172,7 @@ function Shell({
           <div className="flex items-center gap-2.5">
             <SomaMark className="text-signal" />
             <span className="text-[1.2rem] font-extrabold tracking-[-0.035em] text-ink">
-              Soma
+              OkadaDrop
             </span>
             <span className="rounded-full bg-tint px-2 py-0.5 text-micro font-bold text-tint-ink">
               Admin

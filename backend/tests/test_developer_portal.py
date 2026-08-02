@@ -270,11 +270,11 @@ async def test_setting_a_webhook_returns_a_secret_and_rotates_it(
 
     first = await client.put(
         f"/api/v1/developer/keys/{key['id']}/webhook",
-        json={"webhook_url": "https://acme.example/hooks/soma"},
+        json={"webhook_url": "https://acme.example/hooks/okadadrop"},
         headers=dev_headers,
     )
     assert first.status_code == 200
-    assert first.json()["webhook_url"] == "https://acme.example/hooks/soma"
+    assert first.json()["webhook_url"] == "https://acme.example/hooks/okadadrop"
     secret = first.json()["webhook_secret"]
     assert secret
 
@@ -298,7 +298,7 @@ async def test_key_can_be_created_with_a_webhook_up_front(
 ) -> None:
     created = await client.post(
         "/api/v1/developer/keys",
-        json={"label": "Production", "webhook_url": "https://acme.example/hooks/soma"},
+        json={"label": "Production", "webhook_url": "https://acme.example/hooks/okadadrop"},
         headers=dev_headers,
     )
     assert created.status_code == 201

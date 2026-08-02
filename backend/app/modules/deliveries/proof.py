@@ -46,7 +46,7 @@ class DeliveryProofService:
         repository: DeliveryRepository,
         storage: FileStorage | None = None,
         sms_sender: SmsSender | None = None,
-        web_base_url: str = "https://soma.gh",
+        web_base_url: str = "https://okadadrop.com",
     ) -> None:
         self._repository = repository
         self._storage = storage
@@ -165,7 +165,7 @@ class DeliveryProofService:
         for phone, code in targets:
             if not phone:
                 continue
-            message = f"Your Soma delivery is on the way. Track it live: {link}"
+            message = f"Your OkadaDrop delivery is on the way. Track it live: {link}"
             if is_otp and code:
                 message += (
                     f" Your handover PIN is {code} — give it to the rider "

@@ -1,4 +1,4 @@
-"""End-to-end smoke test against a running Soma API.
+"""End-to-end smoke test against a running OkadaDrop API.
 
 Exercises the full sender journey + live tracking over WebSocket:
 OTP login -> create delivery (priced) -> connect tracking WS -> advance the

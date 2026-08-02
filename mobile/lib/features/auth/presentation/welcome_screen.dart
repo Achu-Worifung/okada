@@ -41,7 +41,7 @@ class WelcomeScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 9),
-                          Text('Soma', style: context.text.h2),
+                          Text('OkadaDrop', style: context.text.h2),
                         ],
                       ),
                       const SizedBox(height: 26),

@@ -147,7 +147,7 @@ class PaystackTransfersApiProvider(_PaystackHttp, PaystackTransfersProvider):
                 "amount": int(round(amount * 100)),
                 "recipient": recipient_code,
                 "reference": reference,
-                "reason": "Soma rider payout",
+                "reason": "OkadaDrop rider payout",
             },
         )
         # "otp" / "pending" / "queued" all mean not settled yet — the

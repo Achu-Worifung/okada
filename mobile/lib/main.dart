@@ -74,7 +74,7 @@ class SomaApp extends ConsumerWidget {
       }
     });
     return MaterialApp.router(
-      title: 'Soma',
+      title: 'OkadaDrop',
       debugShowCheckedModeBanner: false,
       theme: SomaTheme.light(),
       darkTheme: SomaTheme.dark(),

@@ -27,7 +27,7 @@ export default function ContactPage() {
         within one working day.
       </p>
 
-      <h2 id="riders">Ride with Soma</h2>
+      <h2 id="riders">Ride with OkadaDrop</h2>
       <p>
         You&rsquo;ll need a working motorbike, a valid licence, your Ghana Card and
         a smartphone. Download the app, choose <strong>I want to deliver</strong>{" "}

@@ -29,7 +29,7 @@ import {
  * The developer dashboard.
  *
  * Entirely client-side: the token lives in this browser and every request goes
- * straight to the Soma API, so the Next server never sees a credential and this
+ * straight to the OkadaDrop API, so the Next server never sees a credential and this
  * page can be served as static HTML like the rest of the site.
  */
 export function Dashboard() {
@@ -346,7 +346,7 @@ function CreateKeyForm({
         type="url"
         value={webhookUrl}
         onChange={setWebhookUrl}
-        placeholder="https://yourserver.example/hooks/soma (optional)"
+        placeholder="https://yourserver.example/hooks/okadadrop (optional)"
         hint="Where delivery status events are POSTed. You can add this later."
       />
       {error && <Notice tone="error">{error}</Notice>}
@@ -377,7 +377,7 @@ function NewKeyReveal({
         {issued.label} is live
       </h2>
       <p className="measure mt-2 text-small leading-[1.65] text-tint-ink">
-        Copy the key now and put it in your server&rsquo;s environment. Soma
+        Copy the key now and put it in your server&rsquo;s environment. OkadaDrop
         stores only a hash of it — this is the last time it can be shown to
         anyone, including you.
       </p>

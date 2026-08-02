@@ -1,6 +1,6 @@
-# Soma — marketing site
+# OkadaDrop — marketing site
 
-The public landing page for Soma. Next.js 15 (App Router) + React 19 + Tailwind
+The public landing page for OkadaDrop. Next.js 15 (App Router) + React 19 + Tailwind
 CSS v4, TypeScript, no runtime dependencies beyond those three.
 
 ```bash
@@ -56,7 +56,7 @@ Things you will want to change before launch:
 
 ## The app screens
 
-The phone mockups in the hero and the carousel are the real Soma UI **rebuilt in
+The phone mockups in the hero and the carousel are the real OkadaDrop UI **rebuilt in
 markup** (`components/app-screens.tsx`), not exported bitmaps. They are sharp at
 any DPI, cost roughly nothing to download, can't 404, and follow the design
 tokens automatically.

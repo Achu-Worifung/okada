@@ -7,19 +7,19 @@
  */
 
 export const site = {
-  name: "Soma",
+  name: "OkadaDrop",
   /** Used for canonical URLs, sitemap and Open Graph. Point this at the real domain. */
-  url: "https://soma.gh",
+  url: "https://okadadrop.com",
   tagline: "Okada package delivery across Accra.",
   description:
-    "Soma puts your package on the back of a verified okada in minutes. Fixed price before you book, live status the whole way, and payment by cash or Mobile Money.",
+    "OkadaDrop puts your package on the back of a verified okada in minutes. Fixed price before you book, live status the whole way, and payment by cash or Mobile Money.",
   /** Replace with the real store listings once the apps are published. */
   stores: {
     appStore: "https://apps.apple.com/",
     googlePlay: "https://play.google.com/store/apps",
   },
-  contactEmail: "hello@soma.gh",
-  supportEmail: "support@soma.gh",
+  contactEmail: "hello@okadadrop.com",
+  supportEmail: "support@okadadrop.com",
   phone: "+233 30 000 0000",
   address: "Osu, Accra, Ghana",
 } as const;
@@ -41,7 +41,7 @@ export const nav = [
 export const hero = {
   status: "Live in Accra",
   headline: ["Send it across town.", "Watch it the whole way."],
-  lead: "Soma puts your parcel on the back of a verified okada in minutes. You see the price before you book, the rider on the map the whole time, and you pay with cash or Mobile Money.",
+  lead: "OkadaDrop puts your parcel on the back of a verified okada in minutes. You see the price before you book, the rider on the map the whole time, and you pay with cash or Mobile Money.",
   proof: [
     "Free to download",
     "Every rider verified",
@@ -66,7 +66,7 @@ export type Feature = {
 // Not `as const`: the `satisfies Feature[]` checks below need mutable literals.
 export const features = {
   heading: "Built for the way Accra actually moves",
-  lead: "Every part of Soma is shaped by one thing: knowing where your parcel is, and trusting the person carrying it.",
+  lead: "Every part of OkadaDrop is shaped by one thing: knowing where your parcel is, and trusting the person carrying it.",
   /** The two lead features get their own larger tiles; the rest sit in a row beneath. */
   lead_features: [
     {
@@ -99,7 +99,7 @@ export const features = {
       id: "data",
       icon: "signal",
       title: "Works on a weak signal",
-      body: "Lean screens and small updates. Soma keeps working on one bar and doesn't burn through your bundle.",
+      body: "Lean screens and small updates. OkadaDrop keeps working on one bar and doesn't burn through your bundle.",
     },
   ] satisfies Feature[],
 };
@@ -110,7 +110,7 @@ export const howItWorks = {
   steps: [
     {
       title: "Set pickup and drop-off",
-      body: "Type an address or drop a pin. Soma remembers the places you use most.",
+      body: "Type an address or drop a pin. OkadaDrop remembers the places you use most.",
     },
     {
       title: "See your price",
@@ -140,7 +140,7 @@ export const screens = {
       screen: "home",
       title: "Start a delivery",
       caption: "Recent places up front, so a repeat run takes two taps.",
-      alt: "The Soma home screen. Pickup is set to Osu, Oxford Street, the destination field is empty, and three recent places are listed below: Madina Market, Accra Mall and Mum's house.",
+      alt: "The OkadaDrop home screen. Pickup is set to Osu, Oxford Street, the destination field is empty, and three recent places are listed below: Madina Market, Accra Mall and Mum's house.",
     },
     {
       screen: "route",
@@ -171,7 +171,7 @@ export const screens = {
 
 export const benefits = {
   heading: "The alternatives all ask you to trust something you can't see",
-  lead: "Sending a parcel across Accra usually means calling a rider you half know, putting it in a taxi and hoping, or queuing at a courier office for a next-day promise. Soma replaces all three.",
+  lead: "Sending a parcel across Accra usually means calling a rider you half know, putting it in a taxi and hoping, or queuing at a courier office for a next-day promise. OkadaDrop replaces all three.",
   points: [
     {
       title: "You know the price before it leaves",
@@ -191,8 +191,8 @@ export const benefits = {
     },
   ],
   comparison: {
-    caption: "How Soma compares with the usual ways of sending a parcel in Accra",
-    columns: ["Soma", "Taxi drop", "Courier office"],
+    caption: "How OkadaDrop compares with the usual ways of sending a parcel in Accra",
+    columns: ["OkadaDrop", "Taxi drop", "Courier office"],
     rows: [
       { label: "Price known before it leaves", values: [true, false, true] },
       { label: "Live position on a map", values: [true, false, false] },
@@ -244,8 +244,8 @@ export const faq = {
   lead: "Anything else, mail us at " + site.supportEmail + ".",
   items: [
     {
-      q: "Which parts of Accra does Soma cover?",
-      a: "Soma runs across Greater Accra — Osu, Labone, East Legon, Madina, Tema, Achimota, Dansoman and everywhere between. If both your pickup and drop-off are inside the zone, you can book. Enter an address in the app and it will tell you straight away.",
+      q: "Which parts of Accra does OkadaDrop cover?",
+      a: "OkadaDrop runs across Greater Accra — Osu, Labone, East Legon, Madina, Tema, Achimota, Dansoman and everywhere between. If both your pickup and drop-off are inside the zone, you can book. Enter an address in the app and it will tell you straight away.",
     },
     {
       q: "How much does a delivery cost?",
@@ -253,7 +253,7 @@ export const faq = {
     },
     {
       q: "What can I send?",
-      a: "Anything a rider can carry safely on a bike: documents, phones and laptops, food, medicine, market shopping, spare parts, small appliances. Soma doesn't carry cash, live animals, or anything illegal, hazardous or fragile beyond what a bike can protect.",
+      a: "Anything a rider can carry safely on a bike: documents, phones and laptops, food, medicine, market shopping, spare parts, small appliances. OkadaDrop doesn't carry cash, live animals, or anything illegal, hazardous or fragile beyond what a bike can protect.",
     },
     {
       q: "How do I pay?",
@@ -268,15 +268,15 @@ export const faq = {
       a: "You can cancel free of charge until a rider accepts, and reach the rider directly from the tracking screen at any point. If a delivery goes wrong, contact support from the app and we'll investigate the specific trip — every one has a full record attached.",
     },
     {
-      q: "Can I ride for Soma?",
-      a: "Yes. The Soma app has a rider mode. You'll need a working motorbike, a valid licence, your Ghana Card and a smartphone. Sign up in the app and choose 'I want to deliver' to start verification.",
+      q: "Can I ride for OkadaDrop?",
+      a: "Yes. The OkadaDrop app has a rider mode. You'll need a working motorbike, a valid licence, your Ghana Card and a smartphone. Sign up in the app and choose 'I want to deliver' to start verification.",
     },
   ],
 } as const;
 
 export const downloadCta = {
   heading: "Your next delivery is about a minute away",
-  lead: "Download Soma, set two addresses, and watch it go. Free to download, and you only pay for what you send.",
+  lead: "Download OkadaDrop, set two addresses, and watch it go. Free to download, and you only pay for what you send.",
   note: "Available on iPhone and Android. Ghana only, for now.",
 } as const;
 
@@ -306,7 +306,7 @@ export const footer = {
       title: "Company",
       links: [
         { label: "Contact", href: "/contact" },
-        { label: "Ride with Soma", href: "/contact#riders" },
+        { label: "Ride with OkadaDrop", href: "/contact#riders" },
         { label: "Support", href: "/contact#support" },
       ],
     },

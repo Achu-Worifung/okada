@@ -1,6 +1,6 @@
 # soma
 
-Soma — peer-to-peer package delivery (Flutter client).
+OkadaDrop — peer-to-peer package delivery (Flutter client).
 
 ## Docs
 

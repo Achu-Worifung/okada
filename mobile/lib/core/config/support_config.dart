@@ -10,5 +10,5 @@ class SupportConfig {
   static const whatsapp = '+233200000000';
 
   /// Support inbox — opened with a pre-filled subject.
-  static const email = 'support@soma.app';
+  static const email = 'support@okadadrop.com';
 }

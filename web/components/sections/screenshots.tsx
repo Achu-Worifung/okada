@@ -94,7 +94,7 @@ export function Screenshots() {
       <ul
         ref={railRef}
         tabIndex={0}
-        aria-label="Soma app screens"
+        aria-label="OkadaDrop app screens"
         style={{ paddingInline: RAIL_PAD, scrollPaddingLeft: RAIL_PAD }}
         className="snap-rail mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4"
       >

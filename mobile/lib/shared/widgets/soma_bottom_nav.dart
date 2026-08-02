@@ -51,7 +51,7 @@ class SomaBottomNav extends StatelessWidget {
   }
 }
 
-/// Shared [NavigationBar] theming so the bar reads as Soma rather than stock
+/// Shared [NavigationBar] theming so the bar reads as OkadaDrop rather than stock
 /// Material, without giving up the component's built-in behaviour.
 NavigationBarThemeData somaNavigationBarTheme(SomaPalette palette) =>
     NavigationBarThemeData(

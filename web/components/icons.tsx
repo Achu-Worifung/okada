@@ -187,7 +187,7 @@ export function Icon({ name, size = 24, strokeWidth = 1.75, ...rest }: IconProps
   );
 }
 
-/** The Soma mark: the green pip, the only thing on a Soma map that moves. */
+/** The OkadaDrop mark: the green pip, the only thing on a OkadaDrop map that moves. */
 export function SomaMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 28 28" width="28" height="28" className={className} aria-hidden="true">

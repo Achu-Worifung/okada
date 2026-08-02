@@ -26,7 +26,7 @@ the product's job is to make that feel fast, legible, and safe.
 
 ## Product Purpose
 
-Soma is a peer-to-peer package delivery service: it matches senders with okada
+OkadaDrop is a peer-to-peer package delivery service: it matches senders with okada
 riders for same-city courier runs, prices the fare server-side by distance,
 handles Cash / Mobile-Money settlement, and streams live delivery status
 (finding rider → on the way → in transit → delivered) over a WebSocket.
@@ -37,7 +37,7 @@ Speed and live legibility are the product, not decoration.
 
 ## Brand Personality
 
-**Fast, energetic, in-motion.** Soma moves at okada speed — flows are snappy,
+**Fast, energetic, in-motion.** OkadaDrop moves at okada speed — flows are snappy,
 transitions carry momentum, and the interface conveys that things are *happening*
 right now. Three words: **quick, alive, dependable.** Energy is never chaos: the
 motion is confident and purposeful, and underneath the speed the app stays
@@ -49,7 +49,7 @@ Voice: direct, plain, human. Short verbs. No jargon, no hype.
 
 - **Generic ride-hail clone.** No stock Uber/Bolt template look — no default
   black-and-yellow, no undifferentiated "map with a pin and a bottom sheet" that
-  could be any hailing app. Soma is delivery, and it should look like itself.
+  could be any hailing app. OkadaDrop is delivery, and it should look like itself.
 - **Crypto / fintech flashy.** No dark neon gradients, no glassmorphism, no
   "disruption" hype energy. Gradient text and decorative glass are banned.
 - **Corporate / enterprise cold.** No sterile blue-gray SaaS-dashboard feel.

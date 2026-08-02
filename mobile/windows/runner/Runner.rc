@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.soma" "\0"
-            VALUE "FileDescription", "soma" "\0"
+            VALUE "FileDescription", "OkadaDrop" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "soma" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.soma. All rights reserved." "\0"
             VALUE "OriginalFilename", "soma.exe" "\0"
-            VALUE "ProductName", "soma" "\0"
+            VALUE "ProductName", "OkadaDrop" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

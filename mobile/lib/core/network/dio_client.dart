@@ -64,7 +64,7 @@ String transportMessage(DioExceptionType type) => switch (type) {
       DioExceptionType.receiveTimeout =>
         'That took too long. Check your connection and try again.',
       DioExceptionType.connectionError =>
-        "Can't reach Soma right now — you may be offline.",
+        "Can't reach OkadaDrop right now — you may be offline.",
       DioExceptionType.badCertificate =>
         "Couldn't verify a secure connection. Try again on another network.",
       DioExceptionType.cancel => 'Cancelled.',

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-07-03T00:00:00Z",
-  "title": "Design System: Soma",
+  "title": "Design System: OkadaDrop",
   "extensions": {
     "colorMeta": {
       "primary": { "role": "primary", "displayName": "Signal Green", "canonical": "#00A35C", "tonalRamp": ["#062318", "#0a4029", "#0d5c39", "#0f7a49", "#00A35C", "#3cbc82", "#79d3ab", "#b6e9d1", "#e7f5ee"] },
@@ -76,7 +76,7 @@
   ],
   "narrative": {
     "northStar": "The Trusted Courier",
-    "overview": "Soma carries someone's parcel across Accra on the back of a motorbike, and the interface has exactly one job: make that feel fast and safe. 'The Trusted Courier' is a courier you'd hand your documents to without a second thought — quick on their feet, but calm, legible, and accountable at every step. The system is fast-but-reassuring: momentum in the flows, confidence in the surfaces. Speed shows up as directness, never as noise. Visually this is a clean, flat, high-clarity system on a white canvas — depth is drawn with hairline borders and soft off-white fills, not shadows. The entire app casts exactly one shadow, the green glow beneath the primary button, and that scarcity is what makes it read as the thing to tap. Colour is disciplined: near-black text, quiet neutrals, and a single vivid Signal Green that means 'go / active / on its way.'",
+    "overview": "OkadaDrop carries someone's parcel across Accra on the back of a motorbike, and the interface has exactly one job: make that feel fast and safe. 'The Trusted Courier' is a courier you'd hand your documents to without a second thought — quick on their feet, but calm, legible, and accountable at every step. The system is fast-but-reassuring: momentum in the flows, confidence in the surfaces. Speed shows up as directness, never as noise. Visually this is a clean, flat, high-clarity system on a white canvas — depth is drawn with hairline borders and soft off-white fills, not shadows. The entire app casts exactly one shadow, the green glow beneath the primary button, and that scarcity is what makes it read as the thing to tap. Colour is disciplined: near-black text, quiet neutrals, and a single vivid Signal Green that means 'go / active / on its way.'",
     "keyCharacteristics": [
       "Flat white canvas; depth from borders + tonal fills, not elevation.",
       "One saturated accent (Signal Green) carrying 'go / live / active.'",

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Palette extracted verbatim from the Soma design document.
+/// Palette extracted verbatim from the OkadaDrop design document.
 abstract final class SomaColors {
   // Signal Green. Deepened from #00A35C, which was only 3.3:1 against white —
   // and this colour has to clear AA in *both* directions: it is a fill carrying

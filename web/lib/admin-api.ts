@@ -1,10 +1,10 @@
 /**
- * Browser client for the Soma admin console.
+ * Browser client for the OkadaDrop admin console.
  *
  * The admin surface is authenticated by the shared `X-Admin-Key` secret (the
  * same one the backend's verification/partner-key admin uses), not a JWT — so
  * this is a thin sibling of `lib/api.ts` that swaps the header. The key lives in
- * this browser's localStorage and is only ever sent straight to the Soma API;
+ * this browser's localStorage and is only ever sent straight to the OkadaDrop API;
  * the Next server never sees it, so `/admin` stays static like the rest of the
  * site.
  */

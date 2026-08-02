@@ -3,7 +3,7 @@ import { Icon } from "@/components/icons";
 /* ==========================================================================
    Phone frame + rendered app screens
 
-   These are the real Soma UI rebuilt in markup, using the tokens from
+   These are the real OkadaDrop UI rebuilt in markup, using the tokens from
    DESIGN.md, rather than exported bitmaps. Reasons: they stay sharp on any
    display, cost ~0 KB, can't 404, and re-theme with the tokens.
 

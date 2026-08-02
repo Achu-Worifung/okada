@@ -1,6 +1,6 @@
 # CI/CD
 
-Continuous integration and delivery for the Soma monorepo. Two GitHub Actions
+Continuous integration and delivery for the OkadaDrop monorepo. Two GitHub Actions
 workflows live in [`.github/workflows/`](../.github/workflows/); web deploys are
 handled by Vercel's native Git integration (no workflow needed).
 

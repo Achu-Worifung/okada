@@ -1,6 +1,6 @@
 # Maps & Location
 
-How the Soma mobile app renders maps and reads the user's location.
+How the OkadaDrop mobile app renders maps and reads the user's location.
 
 ## Overview
 
@@ -75,7 +75,7 @@ A style the SDK rejects is dropped **silently** and the map comes back light —
 looks like the feature was never built. `_onMapCreated` reads
 `controller.getStyleError()` behind an `assert`, so a malformed style prints in debug.
 Note that a **cloud-based map ID** (`cloudMapId`) would override this JSON entirely;
-Soma deliberately doesn't use one, so the palette stays the single source of truth.
+OkadaDrop deliberately doesn't use one, so the palette stays the single source of truth.
 
 Call sites: `home_screen.dart` (full-screen, user-centered),
 `route_screen.dart` (pickup/dropoff preview), `tracking_screen.dart` (live delivery).

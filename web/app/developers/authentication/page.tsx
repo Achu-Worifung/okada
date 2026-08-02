@@ -8,7 +8,7 @@ import { authentication, developers } from "@/content/developers";
 export const metadata: Metadata = {
   title: "Authentication",
   description:
-    "How Soma Partner API keys work: sending them, storing them, rotating them, and the per-key rate limit.",
+    "How OkadaDrop Partner API keys work: sending them, storing them, rotating them, and the per-key rate limit.",
   alternates: { canonical: "/developers/authentication" },
 };
 
@@ -61,7 +61,7 @@ export default function AuthenticationPage() {
 
       <h2>Anatomy of a key</h2>
       <RefTable
-        caption="The parts of a Soma API key"
+        caption="The parts of a OkadaDrop API key"
         columns={[
           { key: "part", header: "Part", mono: true },
           { key: "meaning", header: "What it is" },
@@ -80,7 +80,7 @@ export default function AuthenticationPage() {
       ))}
 
       <Callout tone="warn" title="A key is shown exactly once">
-        Soma stores only a SHA-256 hash of your key. Nobody at Soma can read it
+        OkadaDrop stores only a SHA-256 hash of your key. Nobody at OkadaDrop can read it
         back to you — not support, not an engineer with database access. If you
         lose it, revoke it from the dashboard and mint a new one.
       </Callout>
@@ -94,7 +94,7 @@ export default function AuthenticationPage() {
         There is one environment today, and keys are prefixed{" "}
         <code>sk_live_</code> accordingly: a delivery you book is a real delivery
         that a real rider will come and collect. Point a second key at your
-        staging deployment of Soma if you need a sandbox — mint one labelled{" "}
+        staging deployment of OkadaDrop if you need a sandbox — mint one labelled{" "}
         <code>Staging</code> so the two are never confused in your dashboard.
       </p>
     </DocsShell>
