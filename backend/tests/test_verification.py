@@ -232,6 +232,15 @@ async def test_gate_off_is_ignored_in_production(
 
     get_settings.cache_clear()
     monkeypatch.setenv("ENVIRONMENT", "production")
+    # Production also means somewhere durable to put uploads — a process without
+    # it refuses to start, so a test pretending to be production has to supply
+    # one or it is pretending to be a deployment that could never exist. No blob
+    # is written here; only the client is constructed.
+    monkeypatch.setenv(
+        "AZURE_STORAGE_CONNECTION_STRING",
+        "DefaultEndpointsProtocol=https;AccountName=test;"
+        "AccountKey=Zm9vYmFy;EndpointSuffix=core.windows.net",
+    )
 
     resp = await client.post(
         "/api/v1/riders/online",

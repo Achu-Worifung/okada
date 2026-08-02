@@ -1,5 +1,8 @@
 # Deploying OkadaDrop
 
+How to set the deployment up. For what the pipeline *does* once it runs — the CI
+checks, the deploy jobs, branch protection — see [`ci-cd.md`](ci-cd.md).
+
 Two workflows, two targets:
 
 | What | Where | Workflow |
@@ -204,7 +207,7 @@ the terminal.
 | `TWILIO_VERIFY_SERVICE_SID` | Twilio console → Verify → Services → create one → `VA…` | Phone-OTP login |
 | `TWILIO_PROXY_SERVICE_SID` | Twilio console → Proxy → Services → `KS…` | Masking rider ↔ recipient numbers |
 | `TWILIO_FROM_NUMBER` | Twilio console → Phone Numbers | Outbound SMS sender |
-| `AZURE_STORAGE_CONNECTION_STRING` | §4 | Rider document uploads |
+| `AZURE_STORAGE_CONNECTION_STRING` | §4 | Rider documents and delivery proof photos. **Required** — production will not start without it. |
 
 `PROVIDERS_LIVE=true` is what switches the code from the fake providers to the
 real ones. **With it set and a key missing, that provider fails at the point of
@@ -224,7 +227,14 @@ az containerapp update --resource-group "$RG" --name okadadrop-api --set-env-var
 
 ---
 
-## 4. Uploads (optional, needed for rider verification)
+## 4. Uploads — required in production
+
+Rider verification documents and proof-of-delivery photos go to Azure Blob
+Storage. **The backend refuses to start in production without it**, on purpose:
+a container's own filesystem is replaced on every deploy, so falling back to
+disk would accept uploads, report success, and lose them at the next release —
+with nothing to show for it until someone opened a verification record and found
+the document gone.
 
 ```bash
 az storage account create --resource-group "$RG" --name okadadropfiles \
@@ -236,9 +246,20 @@ az storage account show-connection-string \
   --resource-group "$RG" --name okadadropfiles --query connectionString -o tsv
 ```
 
-Put that string in `AZURE_STORAGE_CONNECTION_STRING`. Without it the backend
-writes to the container's local disk, which Container Apps discards on every
-deploy — uploaded rider documents would vanish.
+Put that string in `AZURE_STORAGE_CONNECTION_STRING` on **all three** container
+apps, alongside the settings in §3. The container name defaults to
+`soma-uploads`; override it with `AZURE_STORAGE_CONTAINER` if you used another.
+
+To confirm which store a running process actually chose, look at its `startup`
+log line — it reports `storage=AzureBlobStorage` or `storage=LocalFileStorage`:
+
+```bash
+az containerapp logs show -n okadadrop-api -g "$RG" --tail 50 | grep startup
+```
+
+Seeing `LocalFileStorage` in production is impossible by construction — the
+process would not have started — but the line is the quickest way to confirm
+what a development or staging environment is doing.
 
 ---
 

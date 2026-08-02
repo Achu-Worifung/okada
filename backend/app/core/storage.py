@@ -19,6 +19,15 @@ from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ValidationError
 
 
+class StorageNotConfiguredError(RuntimeError):
+    """Raised when the only available store would silently discard uploads.
+
+    Deliberately not an :class:`~app.core.exceptions.AppError`: this is a
+    deployment fault, not something a request did wrong, and it should stop the
+    process at boot rather than turn into a status code someone might retry.
+    """
+
+
 class FileStorage(Protocol):
     async def save(self, *, key: str, data: bytes) -> str:
         """Persist ``data`` under ``key`` and return the stored relative path."""
@@ -74,6 +83,22 @@ class AzureBlobStorage:
         self._connection_string = connection_string
         self._container = container
         self._ensured = False
+        # Prove the SDK is importable while we are still starting up. It is a
+        # declared dependency, so this only fires on a broken image — but the
+        # alternative is a process that boots, logs that it is using Azure, and
+        # discovers otherwise on the first upload days later. No network here:
+        # importing says nothing about whether the account is reachable.
+        self._require_sdk()
+
+    @staticmethod
+    def _require_sdk() -> None:
+        try:
+            import azure.storage.blob  # noqa: F401
+        except ImportError as exc:  # pragma: no cover - packaging fault
+            raise StorageNotConfiguredError(
+                "Azure Blob storage is configured but azure-storage-blob is not "
+                "installed. Rebuild the image from backend/pyproject.toml."
+            ) from exc
 
     def _client(self):  # lazy import: only needed when Azure is configured
         from azure.storage.blob import BlobServiceClient
@@ -110,10 +135,30 @@ class AzureBlobStorage:
 
 
 def build_file_storage(settings: Settings) -> FileStorage:
-    """The active storage backend: Azure Blob when configured, else local disk."""
+    """The active storage backend: Azure Blob when configured, else local disk.
+
+    Production never falls back. The disk under a container is ephemeral — the
+    next deploy replaces the container and takes the directory with it — so a
+    silent fall back would accept rider documents and proof-of-delivery photos,
+    report success, and lose them at the next release. Nobody finds out until
+    someone opens a verification record and the document is gone, by which time
+    the upload cannot be asked for again.
+
+    So a production process without ``AZURE_STORAGE_CONNECTION_STRING`` refuses
+    to start rather than storing anything it cannot keep. Development and tests
+    still get local disk, which is what makes them runnable with no cloud
+    account at all.
+    """
     if settings.azure_storage_connection_string:
         return AzureBlobStorage(
             settings.azure_storage_connection_string,
             settings.azure_storage_container,
+        )
+    if settings.is_production:
+        raise StorageNotConfiguredError(
+            "AZURE_STORAGE_CONNECTION_STRING is not set. In production, uploads "
+            "would be written to the container's local disk, which is destroyed "
+            "on the next deploy. Set the connection string (see "
+            "docs/DEPLOYMENT.md §4), or run with ENVIRONMENT != production."
         )
     return LocalFileStorage(settings.upload_dir)

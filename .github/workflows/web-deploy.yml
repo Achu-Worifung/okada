@@ -40,9 +40,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Kept in step with the `web` job in ci.yml. A deploy that builds on a
+      # different Node than the one that gated the PR can fail on something CI
+      # already passed.
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
 

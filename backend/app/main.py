@@ -19,15 +19,24 @@ from app.core.exceptions import (
     register_exception_handlers,
 )
 from app.core.logging import configure_logging, get_logger
+from app.core.storage import build_file_storage
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
     configure_logging(debug=settings.debug)
+
+    # Resolve the upload store now, so a production process with nowhere durable
+    # to put files dies here instead of accepting its first rider document and
+    # quietly dropping it. Constructing the backend touches no network, so this
+    # checks configuration without making start-up depend on Azure being up.
+    storage = build_file_storage(settings)
+
     get_logger(__name__).info(
         "startup", app=settings.app_name, environment=settings.environment,
         providers_live=settings.providers_live,
+        storage=type(storage).__name__,
     )
     yield
 
