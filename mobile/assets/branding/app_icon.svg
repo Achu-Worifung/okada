@@ -1,0 +1,16 @@
+<!--
+  OkadaDrop app icon — vector source of truth for every rasterised launcher
+  icon under android/app/src/main/res, web/icons and windows/runner/resources.
+  Kept in sync with the web app's favicon (web/app/icon.svg) so the phone and
+  the site carry the same mark.
+
+  Rasters are generated, not hand-drawn; regenerate them from this file after
+  any edit. Adaptive/maskable variants drop the rounded square and shrink the
+  rings into the platform safe zone (72/108 on Android, 80% circle on web).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" rx="8" fill="#0d2317"/>
+  <circle cx="16" cy="16" r="12" fill="#3dd98b" opacity=".18"/>
+  <circle cx="16" cy="16" r="7.5" fill="#3dd98b" opacity=".34"/>
+  <circle cx="16" cy="16" r="3.75" fill="#3dd98b"/>
+</svg>
