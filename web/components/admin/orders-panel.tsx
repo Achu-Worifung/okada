@@ -9,6 +9,8 @@ import {
   Pager,
   RefreshBar,
   SearchInput,
+  TrackingPanel,
+  TrackingRefChip,
   money,
   relativeTime,
 } from "@/components/admin/ui";
@@ -190,6 +192,10 @@ function OrderRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <DeliveryStatusPill status={delivery.status} />
+            {/* Plain text, not a control: this row header is itself a <button>,
+                so anything clickable in here would be nested interactive
+                content. The copy/open actions live in the expanded panel. */}
+            <TrackingRefChip deliveryId={delivery.id} />
             {delivery.stop_count > 0 && (
               <span className="rounded-full bg-soft px-2 py-0.5 text-micro font-bold text-slate">
                 +{delivery.stop_count} stops
@@ -304,7 +310,9 @@ function OrderDetail({ id, adminKey }: { id: string; adminKey: string }) {
       </div>
 
       <div>
-        <h3 className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
+        <TrackingPanel deliveryId={id} />
+
+        <h3 className="mt-6 text-micro font-bold uppercase tracking-[0.06em] text-muted">
           Timeline
         </h3>
         {detail.events.length === 0 ? (

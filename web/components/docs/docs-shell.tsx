@@ -1,17 +1,18 @@
 import { Icon } from "@/components/icons";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { docsNav } from "@/content/developers";
+import { docsConsole, docsNav } from "@/content/developers";
 
 /**
- * Shell for every page under /developers.
+ * Shell for the reading pages under /developers. The dashboard is a signed-in
+ * tool and gets ConsoleShell instead.
  *
  * The section nav is server-rendered from `docsNav` with the current page passed
  * down, so there is no client-side router subscription and no JavaScript at all
- * on the reading pages — only the copy buttons and the dashboard ship any.
+ * on the reading pages — only the copy buttons ship any.
  *
  * On narrow screens the nav becomes a horizontal snap rail above the content
- * rather than a hamburger: six items fit, and a reader scanning for "Webhooks"
+ * rather than a hamburger: the items fit, and a reader scanning for "Webhooks"
  * shouldn't have to open a menu to find out it exists.
  */
 export function DocsShell({
@@ -107,6 +108,26 @@ function DocsNav({ current }: { current: string }) {
             </li>
           );
         })}
+
+        {/* The way out of the docs, not the last thing in them. Sits in the same
+            rail so it's found from any page, but separated and arrow-ended so
+            it never reads as the next chapter. On the mobile snap rail the
+            divider becomes vertical and it stays the rightmost item — still
+            last, still visibly a different kind of thing. */}
+        <li className="ml-1.5 flex-none border-l border-divider pl-1.5 lg:ml-0 lg:mt-2 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-2">
+          <a
+            href={docsConsole.href}
+            className="group flex items-center gap-1.5 whitespace-nowrap rounded-field px-3.5 py-2.5 text-small font-bold text-signal transition-colors duration-150 hover:bg-tint"
+          >
+            {docsConsole.label}
+            <Icon
+              name="arrowRight"
+              size={16}
+              strokeWidth={2.2}
+              className="flex-none transition-transform duration-200 ease-[var(--ease-out-quart)] group-hover:translate-x-0.5"
+            />
+          </a>
+        </li>
       </ul>
     </nav>
   );

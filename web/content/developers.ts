@@ -19,15 +19,32 @@ export const developers = {
   rateLimit: "120 requests per minute",
 } as const;
 
-/** The docs sidebar. Order here is the order a first-time reader should follow. */
+/**
+ * The docs sidebar. Order here is the order a first-time reader should follow,
+ * and it lists reading only — every entry is a document that renders in
+ * DocsShell and drives the "next" pager at the foot of each page.
+ */
 export const docsNav = [
   { label: "Overview", href: "/developers", blurb: "What the API does and a five-minute quickstart." },
   { label: "Authentication", href: "/developers/authentication", blurb: "API keys, rotation and rate limits." },
   { label: "API reference", href: "/developers/api-reference", blurb: "Every endpoint, with request and response bodies." },
   { label: "Webhooks", href: "/developers/webhooks", blurb: "Status callbacks and signature verification." },
   { label: "Errors", href: "/developers/errors", blurb: "The error envelope and what each code means." },
-  { label: "Dashboard", href: "/developers/dashboard", blurb: "Create an account and manage your keys." },
 ] as const;
+
+/**
+ * The dashboard, kept out of docsNav on purpose.
+ *
+ * It is a signed-in tool, not a chapter: it has no place in a reading order and
+ * shouldn't be the terminus of one. The rail still links to it — someone
+ * halfway through Authentication needs a key right then — but as a way out of
+ * the docs rather than the next thing to read.
+ */
+export const docsConsole = {
+  label: "Dashboard",
+  href: "/developers/dashboard",
+  blurb: "Create an account and manage your keys.",
+} as const;
 
 /* ============================================================== overview === */
 

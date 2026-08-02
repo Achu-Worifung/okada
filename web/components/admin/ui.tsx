@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useCallback, useId, useState } from "react";
 import { Icon } from "@/components/icons";
 import type { IconName } from "@/content/site";
 import type {
@@ -347,6 +347,126 @@ export function relativeTime(iso: string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/* ------------------------------------------------------------- tracking ---
+   Two different strings, and the difference matters when someone in support is
+   reading them out loud:
+
+   - The **reference** (SOMA-1A2B3C4D) is display only. The backend derives it
+     in tracking/service.py::_reference and it is what a sender quotes.
+   - The **delivery id** is the actual lookup key. GET /track/{delivery_id}
+     takes a UUID, so the short reference will NOT resolve if pasted into the
+     tracking page.
+
+   Everything below therefore shows the reference but copies the id (or a full
+   link built from it), so nothing an operator hands to a customer is a dead
+   string.
+   -------------------------------------------------------------------------- */
+
+/** Mirrors backend `_reference` — keep the two in step. */
+export function trackingReference(deliveryId: string): string {
+  return `SOMA-${deliveryId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+}
+
+/** The customer-facing tracking URL for a delivery. */
+export function trackingUrl(deliveryId: string): string {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return `${origin}/track?id=${encodeURIComponent(deliveryId)}`;
+}
+
+/** Compact, non-interactive reference chip — safe to nest inside a row button. */
+export function TrackingRefChip({ deliveryId }: { deliveryId: string }) {
+  return (
+    <span
+      className="rounded-full bg-soft px-2 py-0.5 font-mono text-micro font-bold tracking-[0.02em] text-slate"
+      title="Tracking reference — quote this to a customer"
+    >
+      {trackingReference(deliveryId)}
+    </span>
+  );
+}
+
+/**
+ * The full tracking block for an expanded row: reference, the id that actually
+ * resolves, and one click each to copy the link or open it.
+ */
+export function TrackingPanel({ deliveryId }: { deliveryId: string }) {
+  return (
+    <div>
+      <h3 className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
+        Tracking
+      </h3>
+      <div className="mt-3 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-4 text-small">
+          <span className="text-secondary">Reference</span>
+          <span className="font-mono font-bold text-ink">
+            {trackingReference(deliveryId)}
+          </span>
+        </div>
+        <div className="flex items-start justify-between gap-4 text-small">
+          <span className="flex-none text-secondary">Tracking ID</span>
+          <code className="min-w-0 break-all text-right font-mono text-micro text-ink">
+            {deliveryId}
+          </code>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <CopyChip value={deliveryId} label="tracking ID">
+            Copy ID
+          </CopyChip>
+          <CopyChip value={trackingUrl(deliveryId)} label="tracking link">
+            Copy link
+          </CopyChip>
+          <a
+            href={`/track?id=${encodeURIComponent(deliveryId)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-field border border-border bg-surface px-3 py-1.5 text-micro font-bold text-ink transition-colors duration-150 hover:border-signal"
+          >
+            <Icon name="pin" size={14} strokeWidth={2.2} />
+            Open
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Small copy button. Falls back silently — the value is selectable anyway. */
+function CopyChip({
+  value,
+  label,
+  children,
+}: {
+  value: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked (insecure origin, denied permission) — the value is
+      // rendered above and can still be selected by hand.
+    }
+  }, [value]);
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={`Copy ${label}`}
+      aria-live="polite"
+      className="inline-flex items-center gap-1.5 rounded-field border border-border bg-surface px-3 py-1.5 text-micro font-bold text-ink transition-colors duration-150 hover:border-slate"
+    >
+      <Icon name={copied ? "check" : "copy"} size={14} strokeWidth={2.2} />
+      {copied ? "Copied" : children}
+    </button>
+  );
 }
 
 export function money(value: number): string {

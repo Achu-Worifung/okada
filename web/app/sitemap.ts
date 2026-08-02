@@ -7,16 +7,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: site.url, lastModified: now, changeFrequency: "monthly", priority: 1 },
     // The docs track the API, so they change more often than the rest of the
-    // site. The dashboard is left out: it is a signed-in surface with nothing
-    // to index, and its page metadata says noindex to match.
-    ...docsNav
-      .filter((item) => item.href !== "/developers/dashboard")
-      .map((item) => ({
-        url: `${site.url}${item.href}`,
-        lastModified: now,
-        changeFrequency: "monthly" as const,
-        priority: item.href === "/developers" ? 0.8 : 0.6,
-      })),
+    // site. docsNav is reading pages only, so this needs no exclusion — the
+    // dashboard lives in docsConsole precisely because it is a signed-in
+    // surface with nothing to index, and its metadata says noindex to match.
+    ...docsNav.map((item) => ({
+      url: `${site.url}${item.href}`,
+      lastModified: now,
+      changeFrequency: "monthly" as const,
+      priority: item.href === "/developers" ? 0.8 : 0.6,
+    })),
     { url: `${site.url}/track`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
     { url: `${site.url}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     { url: `${site.url}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
