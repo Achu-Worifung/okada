@@ -13,6 +13,7 @@ from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
 from app.modules.notifications.factory import build_notifier
 from app.modules.riders.location_store import RiderLocationStore
+from app.modules.riders.repository import RiderRepository
 from app.modules.tracking.broadcaster import get_broadcaster
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ def build_dispatch_service(
         repository=DeliveryRepository(session),
         deliveries=build_delivery_service(session, settings, dispatcher=dispatcher),
         locations=RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s),
+        riders=RiderRepository(session),
         # Offer/tried/radius state outlives one attempt but should not leak forever.
         offers=OfferStore(redis, state_ttl_s=settings.dispatch_deadline_s + 60),
         broadcaster=get_broadcaster(),

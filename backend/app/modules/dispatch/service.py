@@ -13,7 +13,7 @@ retries and races cannot double-assign. Offer bookkeeping lives entirely in Redi
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError
@@ -25,7 +25,13 @@ from app.modules.dispatch.offer_store import OfferStore
 from app.modules.enums import DeliveryStatus
 from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.riders.location_store import NearbyRider, RiderLocationStore
+from app.modules.riders.repository import RiderRepository
 from app.modules.tracking.broadcaster import Broadcaster, rider_channel
+
+# Slack on top of the presence TTL before the reconciler trusts "no presence key"
+# as proof a rider is gone, covering the gap between a rider flipping online and
+# their first heartbeat landing.
+_PRESENCE_GRACE_S = 30
 
 
 def _age_seconds(created_at: datetime) -> float:
@@ -40,6 +46,7 @@ class DispatchService:
         repository: DeliveryRepository,
         deliveries: DeliveryService,
         locations: RiderLocationStore,
+        riders: RiderRepository,
         offers: OfferStore,
         broadcaster: Broadcaster,
         dispatcher: Dispatcher,
@@ -49,6 +56,7 @@ class DispatchService:
         self._repo = repository
         self._deliveries = deliveries
         self._locations = locations
+        self._riders = riders
         self._offers = offers
         self._broadcaster = broadcaster
         self._dispatcher = dispatcher
@@ -126,7 +134,33 @@ class DispatchService:
         self._dispatcher.enqueue_dispatch(delivery_id)
 
     async def reap_stale_riders(self) -> int:
-        return await self._locations.reap_stale()
+        """Drop riders who stopped heartbeating from both presence and the DB flag.
+
+        A rider who force-quits, crashes, or loses signal never gets to POST
+        ``/riders/online {is_online: false}``. Their Redis presence key expires on
+        its own — so dispatch stops offering them work within the TTL — but
+        ``riders.is_online`` would stay true forever, leaving phantom riders in the
+        admin dashboard's online count. Reconcile the flag against presence here,
+        since this is already the scheduled sweep for exactly this kind of decay.
+
+        Returns the number of stale GEO members dropped.
+        """
+        removed = await self._locations.reap_stale()
+        await self._mark_absent_riders_offline()
+        return removed
+
+    async def _mark_absent_riders_offline(self) -> int:
+        """Clear ``is_online`` for riders with no live presence key."""
+        cutoff = datetime.now(UTC) - timedelta(
+            seconds=self._settings.rider_presence_ttl_s + _PRESENCE_GRACE_S
+        )
+        marked = 0
+        for rider in await self._riders.list_online_settled(cutoff):
+            if await self._locations.is_online(rider.user_id):
+                continue
+            rider.is_online = False
+            marked += 1
+        return marked
 
     # ----- HTTP-driven -------------------------------------------------------
 

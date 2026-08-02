@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -26,6 +27,8 @@ from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
 from app.modules.riders.location_store import RiderLocationStore
+from app.modules.riders.models import Rider
+from app.modules.riders.repository import RiderRepository
 from app.modules.tracking.broadcaster import get_broadcaster, rider_channel
 from app.modules.users.repository import UserRepository
 from app.providers.maps.factory import build_geo_provider
@@ -782,3 +785,79 @@ async def test_demo_status_shim_blocked_outside_debug(
     finally:
         app.dependency_overrides.pop(_get_settings, None)
     assert blocked.status_code == 403
+
+
+# ----- presence reconciliation (rider closed the app) ------------------------
+
+
+async def _seed_online_rider(
+    sessionmaker: async_sessionmaker[AsyncSession], *, went_online_s_ago: int
+) -> uuid.UUID:
+    """A rider flagged online in Postgres, with no presence key in Redis."""
+    user_id = uuid.uuid4()
+    async with sessionmaker() as session:
+        session.add(
+            Rider(
+                user_id=user_id,
+                is_online=True,
+                updated_at=datetime.now(UTC) - timedelta(seconds=went_online_s_ago),
+            )
+        )
+        await session.commit()
+    return user_id
+
+
+async def _is_online(
+    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID
+) -> bool:
+    async with sessionmaker() as session:
+        rider = await RiderRepository(session).get_by_user(user_id)
+        assert rider is not None
+        return rider.is_online
+
+
+async def test_reaper_marks_vanished_rider_offline(
+    fake_redis, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """A rider who force-quits never sends `is_online: false`. Their presence key
+    ages out on its own, but the DB flag would stay true forever and keep them in
+    the admin dashboard's online count — the reaper must clear it."""
+    settings = get_settings()
+    user_id = await _seed_online_rider(sessionmaker, went_online_s_ago=600)
+
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, RecordingDispatcher(), settings).reap_stale_riders()
+        await session.commit()
+
+    assert await _is_online(sessionmaker, user_id) is False
+
+
+async def test_reaper_leaves_heartbeating_rider_online(
+    fake_redis, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """A rider still heartbeating keeps their flag, however long they've been on."""
+    settings = get_settings()
+    user_id = await _seed_online_rider(sessionmaker, went_online_s_ago=600)
+    store = RiderLocationStore(fake_redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    await store.heartbeat(user_id, PICKUP_LAT, PICKUP_LNG)
+
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, RecordingDispatcher(), settings).reap_stale_riders()
+        await session.commit()
+
+    assert await _is_online(sessionmaker, user_id) is True
+
+
+async def test_reaper_spares_rider_who_just_went_online(
+    fake_redis, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """Going online and the first heartbeat are two round-trips. A reap landing in
+    between must not knock the rider straight back offline."""
+    settings = get_settings()
+    user_id = await _seed_online_rider(sessionmaker, went_online_s_ago=0)
+
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, RecordingDispatcher(), settings).reap_stale_riders()
+        await session.commit()
+
+    assert await _is_online(sessionmaker, user_id) is True
