@@ -128,9 +128,7 @@ class RegionService:
             )
 
         if rider is None:
-            rider = await self._riders.add(
-                new_rider(user_id, self._settings, region_id=region_id)
-            )
+            rider = await self._riders.add(new_rider(user_id, region_id=region_id))
         else:
             rider.region_id = region_id
             await self._riders.session.flush()

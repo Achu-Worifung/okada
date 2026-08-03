@@ -8,11 +8,10 @@ from fastapi import Depends
 from app.core.security import DbSession
 from app.modules.admin.repository import AdminRepository
 from app.modules.admin.service import AdminService
-from app.modules.riders.repository import RiderRepository
 
 
 def get_admin_service(session: DbSession) -> AdminService:
-    return AdminService(AdminRepository(session), RiderRepository(session))
+    return AdminService(AdminRepository(session))
 
 
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]

@@ -18,7 +18,6 @@ from app.modules.enums import (
     PackageSize,
     PaymentMethod,
     PaymentStatus,
-    RiderPayMode,
     VerificationStatus,
 )
 from app.modules.notifications.announcements import AnnouncementTarget
@@ -141,14 +140,12 @@ class AdminDriverRead(BaseModel):
     vehicle: str | None
     verification_status: VerificationStatus
 
-    # Service region + how the rider is paid (launch hourly vs. per-delivery).
+    # Service region the rider works in.
     region_id: uuid.UUID | None = None
-    pay_mode: RiderPayMode = RiderPayMode.PER_DELIVERY
-    hourly_rate: float | None = None
 
     completed_deliveries: int
     total_earned: float        # fare from delivered orders
-    hourly_earned: float = 0.0  # wages from completed shifts
+    hourly_earned: float = 0.0  # wages from completed shifts (launch hourly pay)
 
     documents: list[AdminDriverDocument] = []
 
@@ -163,15 +160,6 @@ class DocumentReviewRequest(BaseModel):
 
     status: DocumentStatus
     note: str | None = None
-
-
-class DriverPayUpdate(BaseModel):
-    """Switch a rider between hourly (launch) and per-delivery pay."""
-
-    pay_mode: RiderPayMode
-    # Per-rider hourly rate override (GH₵/hour); null falls back to the launch
-    # default. Ignored while the rider is on per-delivery pay.
-    hourly_rate: float | None = Field(default=None, ge=0)
 
 
 class AnnouncementCreate(BaseModel):

@@ -19,8 +19,6 @@ class RiderRead(BaseModel):
     vehicle: str | None
     current_lat: float | None
     current_lng: float | None
-    pay_mode: RiderPayMode
-    hourly_rate: float | None
 
 
 class RiderOnlineUpdate(BaseModel):

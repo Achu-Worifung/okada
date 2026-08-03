@@ -1,8 +1,10 @@
-"""Launch hourly pay — rider shift clock-in/out, wages, and the pay-mode switch.
+"""Launch hourly pay — shift clock-in/out, wages, and the global launch switch.
 
-New riders onboard in HOURLY mode (the launch default), clock shifts, and the
-wages fold into their withdrawable balance. An operator flips a rider to
-per-delivery from the admin console, after which they no longer clock shifts.
+Whether riders are paid hourly is a platform-wide launch setting (an income
+guarantee while sender demand is thin), toggled from the admin console — not a
+per-rider attribute. While it's on, riders clock shifts and the wages fold into
+their withdrawable balance; turning it off platform-wide stops shifts for
+everyone.
 """
 from __future__ import annotations
 
@@ -76,13 +78,20 @@ async def _user_id(client: AsyncClient, headers: dict[str, str]) -> str:
     return (await client.get("/api/v1/users/me", headers=headers)).json()["id"]
 
 
-async def test_new_rider_defaults_to_hourly(
-    client: AsyncClient, auth_headers: dict[str, str]
+async def test_earnings_reflects_global_pay_mode(
+    client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
 ) -> None:
-    me = await client.get("/api/v1/riders/me", headers=auth_headers)
-    assert me.status_code == 200, me.text
-    assert me.json()["pay_mode"] == "hourly"
-    assert me.json()["hourly_rate"] == get_settings().launch_hourly_rate
+    # Launch hourly pay is on by default → riders read as hourly.
+    before = await client.get("/api/v1/riders/earnings", headers=auth_headers)
+    assert before.status_code == 200, before.text
+    assert before.json()["pay_mode"] == "hourly"
+
+    # Turn it off platform-wide → everyone is on per-delivery.
+    await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"hourly_pay_enabled": False}
+    )
+    after = await client.get("/api/v1/riders/earnings", headers=auth_headers)
+    assert after.json()["pay_mode"] == "per_delivery"
 
 
 async def test_clock_in_out_lifecycle(
@@ -120,7 +129,6 @@ async def test_hourly_wages_count_toward_earnings(
     auth_headers: dict[str, str],
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    import uuid
 
     uid = uuid.UUID(await _user_id(client, auth_headers))
     started = datetime.now(UTC) - timedelta(hours=2)
@@ -149,7 +157,6 @@ async def test_clock_in_blocked_after_daily_hour_limit(
     auth_headers: dict[str, str],
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    import uuid
 
     await client.get("/api/v1/riders/me", headers=auth_headers)  # hourly rider row
     uid = uuid.UUID(await _user_id(client, auth_headers))
@@ -178,7 +185,6 @@ async def test_clock_out_caps_wages_at_the_limit(
     auth_headers: dict[str, str],
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    import uuid
 
     await client.get("/api/v1/riders/me", headers=auth_headers)
     uid = uuid.UUID(await _user_id(client, auth_headers))
@@ -287,25 +293,45 @@ async def test_dispatch_skips_a_rider_over_the_cap(
     assert still.json()["status"] == "pending"
 
 
-async def test_admin_switch_to_per_delivery_stops_shifts(
+async def test_admin_toggles_launch_hourly_pay_globally(
     client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
 ) -> None:
-    # Become a rider so the admin driver lookup finds the row.
-    await client.patch(
-        "/api/v1/users/me", headers=auth_headers, json={"role": "rider", "name": "Kofi"}
-    )
     await client.get("/api/v1/riders/me", headers=auth_headers)  # ensure rider row
-    uid = await _user_id(client, auth_headers)
 
-    switched = await client.patch(
-        f"/api/v1/admin/drivers/{uid}/pay",
-        headers=_ADMIN,
-        json={"pay_mode": "per_delivery"},
+    # On by default, at the configured rate.
+    settings = await client.get("/api/v1/admin/settings", headers=_ADMIN)
+    assert settings.status_code == 200, settings.text
+    assert settings.json()["hourly_pay_enabled"] is True
+    assert settings.json()["hourly_rate"] == get_settings().launch_hourly_rate
+
+    # A shift can be clocked while it's on.
+    ci = await client.post("/api/v1/riders/shifts/clock-in", headers=auth_headers)
+    assert ci.status_code == 201, ci.text
+    await client.post("/api/v1/riders/shifts/clock-out", headers=auth_headers)
+
+    # Operator turns the incentive off platform-wide.
+    off = await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"hourly_pay_enabled": False}
     )
-    assert switched.status_code == 200, switched.text
-    assert switched.json()["pay_mode"] == "per_delivery"
-    assert switched.json()["hourly_rate"] is None
+    assert off.status_code == 200, off.text
+    assert off.json()["hourly_pay_enabled"] is False
 
-    # Per-delivery riders don't clock shifts.
+    # Now no one can clock a shift — everyone's on per-delivery.
     blocked = await client.post("/api/v1/riders/shifts/clock-in", headers=auth_headers)
     assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["details"]["reason"] == "hourly_pay_disabled"
+
+
+async def test_admin_can_change_the_hourly_rate(
+    client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
+) -> None:
+    await client.get("/api/v1/riders/me", headers=auth_headers)
+    upd = await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"hourly_rate": 20.0}
+    )
+    assert upd.status_code == 200, upd.text
+    assert upd.json()["hourly_rate"] == 20.0
+
+    # A new shift captures the current platform rate.
+    shift = await client.post("/api/v1/riders/shifts/clock-in", headers=auth_headers)
+    assert shift.json()["hourly_rate"] == 20.0

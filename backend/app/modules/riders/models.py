@@ -1,4 +1,4 @@
-"""Rider ORM model — service region, pay mode, availability and last location."""
+"""Rider ORM model — service region, availability and last-known location."""
 from __future__ import annotations
 
 import uuid
@@ -7,9 +7,8 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base, str_enum
+from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
-from app.modules.enums import RiderPayMode
 
 
 class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -30,16 +29,10 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     current_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     current_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    # --- Compensation ------------------------------------------------------
-    # How this rider is paid. New riders onboard in the launch default (hourly)
-    # and an operator moves them to per-delivery from the admin console. The rate
-    # is a per-rider override; when null the launch rate from config applies.
-    pay_mode: Mapped[RiderPayMode] = mapped_column(
-        str_enum(RiderPayMode, "rider_pay_mode"),
-        default=RiderPayMode.PER_DELIVERY,
-        nullable=False,
-    )
-    hourly_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Note: whether a rider is paid hourly is a *platform-wide* launch setting
+    # (see the platform module), not a per-rider attribute — so there's no
+    # pay-mode column here. While the launch incentive is on, every rider can
+    # clock hourly shifts; when it's off, everyone is on per-delivery pay.
 
 
 class RiderShift(UUIDPrimaryKeyMixin, TimestampMixin, Base):

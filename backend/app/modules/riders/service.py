@@ -1,4 +1,4 @@
-"""Rider business logic — profile, availability, service region and pay mode."""
+"""Rider business logic — profile, availability, service region and shifts."""
 from __future__ import annotations
 
 import uuid
@@ -6,45 +6,26 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError
-from app.modules.enums import RiderPayMode
+from app.modules.platform.service import PlatformSettingsService
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import RiderOnlineUpdate
 
 
-def launch_pay_defaults(settings: Settings) -> tuple[RiderPayMode, float | None]:
-    """The pay mode (and rate) a brand-new rider onboards with.
-
-    During launch that's a flat hourly wage; otherwise the standard
-    per-delivery model. Kept in one place so every rider-creation path agrees.
-    """
-    if settings.launch_hourly_pay:
-        return RiderPayMode.HOURLY, settings.launch_hourly_rate
-    return RiderPayMode.PER_DELIVERY, None
-
-
-def new_rider(
-    user_id: uuid.UUID, settings: Settings, *, region_id: uuid.UUID | None = None
-) -> Rider:
-    """A fresh Rider row with the launch-appropriate pay mode applied."""
-    pay_mode, hourly_rate = launch_pay_defaults(settings)
-    return Rider(
-        user_id=user_id,
-        region_id=region_id,
-        pay_mode=pay_mode,
-        hourly_rate=hourly_rate,
-    )
+def new_rider(user_id: uuid.UUID, *, region_id: uuid.UUID | None = None) -> Rider:
+    """A fresh Rider row. Whether they're paid hourly is a platform-wide launch
+    setting, not stored per rider — so nothing pay-related is set here."""
+    return Rider(user_id=user_id, region_id=region_id)
 
 
 class RiderService:
-    def __init__(self, repository: RiderRepository, settings: Settings) -> None:
+    def __init__(self, repository: RiderRepository) -> None:
         self._repository = repository
-        self._settings = settings
 
     async def get_or_create(self, user_id: uuid.UUID) -> Rider:
         rider = await self._repository.get_by_user(user_id)
         if rider is None:
-            rider = await self._repository.add(new_rider(user_id, self._settings))
+            rider = await self._repository.add(new_rider(user_id))
         return rider
 
     async def set_online(self, user_id: uuid.UUID, payload: RiderOnlineUpdate) -> Rider:
@@ -98,11 +79,12 @@ async def is_over_hour_limit(
 
 
 class ShiftService:
-    """Hourly-shift clock-in/out for launch riders.
+    """Hourly-shift clock-in/out, gated on the platform launch incentive.
 
-    Only hourly-paid riders keep shifts; a per-delivery rider is paid per fare
-    and has nothing to clock. Wages are frozen at clock-out from the elapsed
-    time and the rate captured at clock-in.
+    Riders can clock shifts only while the launch hourly-pay switch is on (the
+    guarantee that pays them for time available when there aren't deliveries to
+    take). Wages are frozen at clock-out from the elapsed time and the platform
+    rate captured at clock-in.
 
     A fatigue cap (``max_shift_hours``) limits how long a rider may be on shift
     within any rolling 24 hours: they can't clock in once they've hit it, and a
@@ -115,19 +97,26 @@ class ShiftService:
         shifts: RiderShiftRepository,
         riders: RiderRepository,
         settings: Settings,
+        platform: PlatformSettingsService,
     ) -> None:
         self._shifts = shifts
         self._riders = riders
         self._settings = settings
+        self._platform = platform
 
     async def at_daily_limit(self, user_id: uuid.UUID) -> bool:
         """Whether the rider has hit their fatigue cap in the last 24 hours."""
         return await is_over_hour_limit(self._shifts, user_id, self._settings)
 
     async def clock_in(self, user_id: uuid.UUID) -> RiderShift:
-        rider = await self._riders.get_by_user(user_id)
-        if rider is None or rider.pay_mode is not RiderPayMode.HOURLY:
-            raise ConflictError("Shifts are only for hourly-paid riders.")
+        platform = await self._platform.get()
+        if not platform.hourly_pay_enabled:
+            raise ConflictError(
+                "Hourly pay isn't active right now — you're paid per delivery.",
+                details={"reason": "hourly_pay_disabled"},
+            )
+        if await self._riders.get_by_user(user_id) is None:
+            raise ConflictError("Only riders can clock in for a shift.")
         if await self._shifts.active_for_user(user_id) is not None:
             raise ConflictError("You are already clocked in.")
         if await self.at_daily_limit(user_id):
@@ -136,14 +125,11 @@ class ShiftService:
                 "limit for the day. Take a break — you can clock in again later.",
                 details={"max_shift_hours": self._settings.max_shift_hours},
             )
-        rate = rider.hourly_rate
-        if rate is None:
-            rate = self._settings.launch_hourly_rate
         return await self._shifts.add(
             RiderShift(
                 user_id=user_id,
                 started_at=datetime.now(UTC),
-                hourly_rate=rate,
+                hourly_rate=platform.hourly_rate,
             )
         )
 
