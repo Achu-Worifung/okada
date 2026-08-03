@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ValidationError
 from app.modules.enums import UserRole
 from app.modules.notifications.fcm import FirebaseSender
-from app.modules.notifications.models import Notification
+from app.modules.notifications.models import Announcement, Notification
 from app.modules.notifications.repository import DeviceTokenRepository
 from app.modules.riders.models import Rider
 from app.modules.users.models import User
@@ -51,6 +51,29 @@ class AnnouncementService:
         result = await self._session.execute(stmt)
         return [row[0] for row in result.all()]
 
+    async def audience_size(
+        self, target: AnnouncementTarget, region_id: uuid.UUID | None
+    ) -> int:
+        """How many people this target would reach, without sending anything."""
+        return len(await self._recipients(target, region_id))
+
+    async def find_by_key(self, idempotency_key: str) -> Announcement | None:
+        result = await self._session.execute(
+            select(Announcement).where(
+                Announcement.idempotency_key == idempotency_key
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def recent(self, *, limit: int) -> list[Announcement]:
+        """The broadcast log, newest first."""
+        result = await self._session.execute(
+            select(Announcement)
+            .order_by(Announcement.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
     async def broadcast(
         self,
         *,
@@ -58,9 +81,19 @@ class AnnouncementService:
         body: str,
         target: AnnouncementTarget,
         region_id: uuid.UUID | None = None,
-    ) -> int:
-        """Deliver an announcement to the target audience; returns the recipient
-        count."""
+        idempotency_key: str | None = None,
+    ) -> Announcement:
+        """Deliver an announcement to the target audience and log it.
+
+        Replaying a key that already sent returns the original record without
+        fanning out a second time — a broadcast can't be recalled, so a retry
+        after a lost response must not double-push.
+        """
+        if idempotency_key is not None:
+            existing = await self.find_by_key(idempotency_key)
+            if existing is not None:
+                return existing
+
         user_ids = await self._recipients(target, region_id)
         if user_ids:
             self._session.add_all(
@@ -83,4 +116,15 @@ class AnnouncementService:
                     data={"type": "announcement", "channel": "announcements"},
                     android_channel_id="announcements",
                 )
-        return len(user_ids)
+
+        record = Announcement(
+            title=title[:120],
+            body=body[:255],
+            target=str(target),
+            region_id=region_id,
+            recipient_count=len(user_ids),
+            idempotency_key=idempotency_key,
+        )
+        self._session.add(record)
+        await self._session.flush()
+        return record

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { Fragment, useCallback, useId, useRef, useState } from "react";
+import { Button } from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
 import type { IconName } from "@/content/site";
 import type {
@@ -103,43 +104,115 @@ export function VerificationPill({ status }: { status: VerificationStatus }) {
   );
 }
 
-/** A pill-group tab bar. */
+export type TabSpec<T extends string> = {
+  id: T;
+  label: string;
+  icon: IconName;
+  badge?: number;
+  /** Read aloud in place of the bare numeral ("3" tells a screen reader nothing). */
+  badgeLabel?: string;
+  /** Starts a new group in the bar — reading tabs vs. tabs that change things. */
+  startsGroup?: boolean;
+};
+
+/** Stable ids so tab and panel can point at each other. */
+export const tabButtonId = (id: string) => `admin-tab-${id}`;
+export const tabPanelId = (id: string) => `admin-panel-${id}`;
+
+/**
+ * A pill-group tab bar implementing the full ARIA tab pattern.
+ *
+ * The half-version (role + aria-selected, no `aria-controls`, no roving
+ * tabindex) is worse than plain buttons: it promises a screen reader an
+ * interaction model that isn't there. Arrow/Home/End move between tabs, only
+ * the active tab is in the tab order, and each button names its panel.
+ */
 export function Tabs<T extends string>({
   tabs,
   active,
   onChange,
 }: {
-  tabs: { id: T; label: string; icon: IconName; badge?: number }[];
+  tabs: TabSpec<T>[];
   active: T;
   onChange: (id: T) => void;
 }) {
+  const refs = useRef(new Map<T, HTMLButtonElement>());
+
+  function move(offset: number) {
+    const index = tabs.findIndex((t) => t.id === active);
+    // Wrap, per the ARIA authoring practices for a tablist.
+    const next = tabs[(index + offset + tabs.length) % tabs.length];
+    onChange(next.id);
+    refs.current.get(next.id)?.focus();
+  }
+
+  function jump(to: 0 | -1) {
+    const next = to === 0 ? tabs[0] : tabs[tabs.length - 1];
+    onChange(next.id);
+    refs.current.get(next.id)?.focus();
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    const handlers: Record<string, () => void> = {
+      ArrowRight: () => move(1),
+      ArrowLeft: () => move(-1),
+      Home: () => jump(0),
+      End: () => jump(-1),
+    };
+    const handler = handlers[event.key];
+    if (!handler) return;
+    event.preventDefault();
+    handler();
+  }
+
   return (
     <div
       role="tablist"
       aria-label="Admin sections"
-      className="flex flex-wrap gap-1 rounded-field bg-soft p-1"
+      onKeyDown={onKeyDown}
+      className="flex flex-wrap items-center gap-1 rounded-field bg-soft p-1"
     >
       {tabs.map((tab) => {
         const on = active === tab.id;
         return (
-          <button
-            key={tab.id}
-            role="tab"
-            type="button"
-            aria-selected={on}
-            onClick={() => onChange(tab.id)}
-            className={`inline-flex h-10 items-center gap-2 rounded-[10px] px-4 text-small font-bold transition-colors duration-150 ${
-              on ? "bg-surface text-ink shadow-sm" : "text-secondary hover:text-ink"
-            }`}
-          >
-            <Icon name={tab.icon} size={17} strokeWidth={2} />
-            {tab.label}
-            {tab.badge !== undefined && tab.badge > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-signal px-1.5 text-[0.6875rem] font-extrabold text-white">
-                {tab.badge}
-              </span>
+          <Fragment key={tab.id}>
+            {tab.startsGroup && (
+              <span
+                aria-hidden="true"
+                className="mx-1.5 hidden h-6 w-px flex-none bg-border sm:block"
+              />
             )}
-          </button>
+            <button
+              ref={(node) => {
+                if (node) refs.current.set(tab.id, node);
+                else refs.current.delete(tab.id);
+              }}
+              role="tab"
+              type="button"
+              id={tabButtonId(tab.id)}
+              aria-selected={on}
+              aria-controls={tabPanelId(tab.id)}
+              // Roving tabindex: one stop for the whole bar, arrows do the rest.
+              tabIndex={on ? 0 : -1}
+              onClick={() => onChange(tab.id)}
+              className={`inline-flex h-11 items-center gap-2 rounded-[10px] px-4 text-small font-bold transition-colors duration-150 ${
+                on ? "bg-surface text-ink" : "text-secondary hover:text-ink"
+              }`}
+            >
+              <Icon name={tab.icon} size={17} strokeWidth={2} aria-hidden="true" />
+              {tab.label}
+              {tab.badge !== undefined && tab.badge > 0 && (
+                <span
+                  className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-signal px-1.5 text-micro font-extrabold text-white"
+                  aria-label={
+                    tab.badgeLabel ? `${tab.badge} ${tab.badgeLabel}` : undefined
+                  }
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          </Fragment>
         );
       })}
     </div>
@@ -171,7 +244,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-11 w-full rounded-field border border-border bg-surface pl-10 pr-3.5 text-small text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none"
+        className="h-11 w-full rounded-field border border-border bg-surface pl-10 pr-3.5 text-small text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
     </div>
   );
@@ -197,7 +270,7 @@ export function FilterChips<T extends string>({
             type="button"
             onClick={() => onChange(option.id)}
             aria-pressed={on}
-            className={`h-9 rounded-full border px-3.5 text-micro font-bold transition-colors duration-150 ${
+            className={`h-11 rounded-full border px-4 text-micro font-bold transition-colors duration-150 ${
               on
                 ? "border-signal bg-tint text-tint-ink"
                 : "border-border text-secondary hover:border-slate hover:text-ink"
@@ -208,6 +281,48 @@ export function FilterChips<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+/** When this view last read the server. Every panel that can go stale shows it. */
+export function UpdatedStamp({ at }: { at: Date | null }) {
+  if (!at) return null;
+  return (
+    <span className="hidden text-micro text-muted sm:inline">
+      Updated{" "}
+      {at.toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })}
+    </span>
+  );
+}
+
+/** The one refresh control. Panels compose this rather than re-cutting it. */
+export function RefreshButton({
+  onRefresh,
+  busy,
+  label = "Refresh now",
+}: {
+  onRefresh: () => void;
+  busy: boolean;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onRefresh}
+      aria-label={label}
+      className="inline-flex h-11 w-11 items-center justify-center rounded-field border border-border text-secondary transition-colors duration-150 hover:border-slate hover:text-ink"
+    >
+      <Icon
+        name="refresh"
+        size={16}
+        strokeWidth={2.2}
+        className={busy ? "animate-spin" : ""}
+      />
+    </button>
   );
 }
 
@@ -227,29 +342,13 @@ export function RefreshBar({
 }) {
   return (
     <div className="flex items-center gap-3">
-      {updatedAt && (
-        <span className="hidden text-micro text-muted sm:inline">
-          Updated {updatedAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-        </span>
-      )}
-      <button
-        type="button"
-        onClick={onRefresh}
-        aria-label="Refresh now"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-field border border-border text-secondary transition-colors duration-150 hover:border-slate hover:text-ink"
-      >
-        <Icon
-          name="refresh"
-          size={16}
-          strokeWidth={2.2}
-          className={busy ? "animate-spin" : ""}
-        />
-      </button>
+      <UpdatedStamp at={updatedAt} />
+      <RefreshButton onRefresh={onRefresh} busy={busy} />
       <button
         type="button"
         onClick={onToggle}
         aria-pressed={live}
-        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-micro font-bold transition-colors duration-150 ${
+        className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-micro font-bold transition-colors duration-150 ${
           live
             ? "border-signal bg-tint text-tint-ink"
             : "border-border text-secondary hover:border-slate"
@@ -262,6 +361,176 @@ export function RefreshBar({
         {live ? "Live" : "Paused"}
       </button>
     </div>
+  );
+}
+
+/** A labelled on/off switch — used by the launch controls. */
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className="flex items-start justify-between gap-5">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-small font-bold text-ink">
+          {label}
+        </label>
+        {hint && (
+          <p id={hintId} className="mt-1 text-micro text-secondary">
+            {hint}
+          </p>
+        )}
+      </div>
+      {/* The visible track is 28px, but the button is padded out to a 44px
+          target — the switch reads small and still takes a thumb. */}
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={hint ? hintId : undefined}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className="group relative -my-2 grid h-11 w-12 flex-none place-items-center disabled:pointer-events-none disabled:opacity-55"
+      >
+        <span
+          aria-hidden="true"
+          className={`relative block h-7 w-12 rounded-full transition-colors duration-200 ${
+            checked ? "bg-signal" : "bg-border"
+          }`}
+        >
+          {/* `left-0` is load-bearing: without it the knob falls back to its
+              static position, which a button's inherited `text-align: center`
+              puts at the middle of the track — so the offset below lands it
+              half-way off the end. Anchor first, then translate. */}
+          <span
+            className={`absolute left-0 top-1 h-5 w-5 rounded-full border border-slate/25 bg-surface transition-transform duration-200 ease-[var(--ease-out-quart)] ${
+              checked ? "translate-x-6" : "translate-x-1"
+            }`}
+          />
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * A two-step inline confirm for an action that can't be undone.
+ *
+ * The house pattern (see `developers/key-card.tsx`) — the trigger swaps for a
+ * committed verb plus a way out, and the consequence appears *with* the choice
+ * rather than after it. Deliberately not a modal: the system has none, and a
+ * dialog that can be dismissed by reflex is weaker than a button whose label
+ * states what is about to happen.
+ *
+ * `confirmLabel` should name the consequence and its scale ("Yes, send to 4,182
+ * people"), never a bare "Confirm".
+ */
+export function ConfirmAction({
+  label,
+  confirmLabel,
+  consequence,
+  tone = "primary",
+  busy,
+  disabled,
+  onConfirm,
+  armed,
+  onArmedChange,
+}: {
+  label: React.ReactNode;
+  confirmLabel: React.ReactNode;
+  consequence: React.ReactNode;
+  tone?: "primary" | "danger";
+  busy?: boolean;
+  disabled?: boolean;
+  onConfirm: () => void;
+  armed: boolean;
+  onArmedChange: (armed: boolean) => void;
+}) {
+  const id = useId();
+
+  // Explicit `type="button"` on both: these live inside forms, and arming a
+  // confirm must not also fire the form's submit.
+  if (!armed) {
+    return (
+      <Button type="button" disabled={disabled} onClick={() => onArmedChange(true)}>
+        {label}
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p
+        id={id}
+        role="alert"
+        className="flex items-start gap-2 rounded-field border border-[#f0dfc0] bg-[#fbf1de] p-3.5 text-small font-semibold text-[#8a5e13]"
+      >
+        <Icon name="alert" size={17} strokeWidth={2.2} className="mt-px flex-none" />
+        <span>{consequence}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant={tone === "danger" ? "danger" : "primary"}
+          busy={busy}
+          onClick={onConfirm}
+          aria-describedby={id}
+          autoFocus
+        >
+          {confirmLabel}
+        </Button>
+        <button
+          type="button"
+          onClick={() => onArmedChange(false)}
+          className="px-3 py-3 text-small font-bold text-secondary transition-colors hover:text-ink"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A titled card — the section container for the launch/region/broadcast views. */
+export function Panel({
+  title,
+  description,
+  action,
+  children,
+}: {
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-card border border-border bg-surface p-5 sm:p-6 w-full">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          {/* One heading scale across the console: this matches the Overview
+              section headings rather than sitting at body size beside its own
+              description. */}
+          <h2 className="text-h3 text-ink">{title}</h2>
+          {description && (
+            <p className="measure mt-1.5 text-small text-secondary">{description}</p>
+          )}
+        </div>
+        {action}
+      </div>
+      <div className="mt-5">{children}</div>
+    </section>
   );
 }
 
@@ -310,7 +579,7 @@ export function Pager({
           type="button"
           disabled={!canPrev}
           onClick={() => onOffset(Math.max(0, offset - limit))}
-          className="inline-flex h-9 items-center gap-1 rounded-field border border-border px-3 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
+          className="inline-flex h-11 items-center gap-1.5 rounded-field border border-border px-3.5 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
         >
           <Icon name="chevronLeft" size={15} strokeWidth={2.2} />
           Prev
@@ -319,7 +588,7 @@ export function Pager({
           type="button"
           disabled={!canNext}
           onClick={() => onOffset(offset + limit)}
-          className="inline-flex h-9 items-center gap-1 rounded-field border border-border px-3 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
+          className="inline-flex h-11 items-center gap-1.5 rounded-field border border-border px-3.5 text-micro font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
         >
           Next
           <Icon name="chevronRight" size={15} strokeWidth={2.2} />

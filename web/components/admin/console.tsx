@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BroadcastPanel } from "@/components/admin/broadcast-panel";
 import { DriversPanel } from "@/components/admin/drivers-panel";
 import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
-import { Tabs } from "@/components/admin/ui";
+import { RegionsPanel } from "@/components/admin/regions-panel";
+import { SettingsPanel } from "@/components/admin/settings-panel";
+import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/admin/ui";
 import { Icon, SomaMark } from "@/components/icons";
 import {
   ApiError,
@@ -14,9 +17,10 @@ import {
   readAdminKey,
   writeAdminKey,
   type AdminOverview,
+  type PlatformSettings,
 } from "@/lib/admin-api";
 
-type Tab = "overview" | "orders" | "drivers";
+type Tab = "overview" | "orders" | "drivers" | "regions" | "broadcast" | "settings";
 
 const OVERVIEW_POLL_MS = 15000;
 
@@ -32,6 +36,7 @@ const OVERVIEW_POLL_MS = 15000;
 export function AdminConsole() {
   const [adminKey, setAdminKey] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [restoring, setRestoring] = useState(true);
 
@@ -39,6 +44,7 @@ export function AdminConsole() {
     writeAdminKey(null);
     setAdminKey(null);
     setOverview(null);
+    setSettings(null);
     setTab("overview");
   }, []);
 
@@ -46,6 +52,20 @@ export function AdminConsole() {
     async (key: string) => {
       try {
         setOverview(await adminApi.overview(key));
+      } catch (caught) {
+        if (caught instanceof ApiError && caught.status === 403) signOut();
+      }
+    },
+    [signOut],
+  );
+
+  /** The launch settings colour the rest of the console (an hourly-pay stat on
+   *  the overview, wage columns on the roster), so they're loaded once here and
+   *  passed down rather than fetched per panel. */
+  const refreshSettings = useCallback(
+    async (key: string) => {
+      try {
+        setSettings(await adminApi.settings(key));
       } catch (caught) {
         if (caught instanceof ApiError && caught.status === 403) signOut();
       }
@@ -78,6 +98,13 @@ export function AdminConsole() {
       cancelled = true;
     };
   }, []);
+
+  // Re-read on every tab change rather than once per session: the settings
+  // colour three other tabs, one shared key means a second operator can change
+  // them under you, and it's one small request.
+  useEffect(() => {
+    if (adminKey) refreshSettings(adminKey);
+  }, [adminKey, tab, refreshSettings]);
 
   // Poll headline metrics so the badges track reality.
   const keyRef = useRef<string | null>(null);
@@ -122,20 +149,45 @@ export function AdminConsole() {
 
   return (
     <Shell onSignOut={signOut}>
+      {/* Six tabs is past what reads as one flat list, so the bar is split:
+          three views that only report, three that change the platform. */}
       <Tabs<Tab>
-        tabs={[
-          { id: "overview", label: "Overview", icon: "grid" },
-          { id: "orders", label: "Live orders", icon: "package", badge: badges.orders },
-          { id: "drivers", label: "Drivers", icon: "bike", badge: badges.drivers },
-        ]}
+        tabs={
+          [
+            { id: "overview", label: "Overview", icon: "grid" },
+            {
+              id: "orders",
+              label: "Live orders",
+              icon: "package",
+              badge: badges.orders,
+              badgeLabel: "orders needing attention",
+            },
+            {
+              id: "drivers",
+              label: "Drivers",
+              icon: "bike",
+              badge: badges.drivers,
+              badgeLabel: "drivers to review",
+            },
+            { id: "regions", label: "Regions", icon: "pin", startsGroup: true },
+            { id: "broadcast", label: "Broadcasts", icon: "signal" },
+            { id: "settings", label: "Hourly pay", icon: "wallet" },
+          ] satisfies TabSpec<Tab>[]
+        }
         active={tab}
         onChange={setTab}
       />
 
-      <div className="mt-8">
+      <div
+        role="tabpanel"
+        id={tabPanelId(tab)}
+        aria-labelledby={tabButtonId(tab)}
+        tabIndex={-1}
+        className="mt-8 focus-visible:outline-none"
+      >
         {tab === "overview" &&
           (overview ? (
-            <OverviewPanel data={overview} />
+            <OverviewPanel data={overview} settings={settings} />
           ) : (
             <p className="py-12 text-center text-small text-muted" role="status">
               Loading metrics…
@@ -149,6 +201,28 @@ export function AdminConsole() {
             adminKey={adminKey}
             onAuthError={signOut}
             onReviewed={() => refreshOverview(adminKey)}
+            settings={settings}
+          />
+        )}
+        {tab === "regions" && (
+          <RegionsPanel
+            adminKey={adminKey}
+            onAuthError={signOut}
+            settings={settings}
+          />
+        )}
+        {tab === "broadcast" && (
+          <BroadcastPanel
+            adminKey={adminKey}
+            onAuthError={signOut}
+            overview={overview}
+          />
+        )}
+        {tab === "settings" && (
+          <SettingsPanel
+            adminKey={adminKey}
+            onAuthError={signOut}
+            onSaved={setSettings}
           />
         )}
       </div>

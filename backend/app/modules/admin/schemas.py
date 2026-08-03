@@ -170,7 +170,34 @@ class AnnouncementCreate(BaseModel):
     target: AnnouncementTarget = AnnouncementTarget.ALL
     # Required only when ``target`` is ``region``.
     region_id: uuid.UUID | None = None
+    # Minted per composed message by the client. Replaying it returns the
+    # original send instead of fanning out again — the retry-safety valve for
+    # an operator on a connection that drops mid-request.
+    idempotency_key: str | None = Field(default=None, max_length=64)
 
 
-class AnnouncementResult(BaseModel):
+class AnnouncementRead(BaseModel):
+    """One past broadcast, for the log."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    body: str
+    target: AnnouncementTarget
+    region_id: uuid.UUID | None
+    recipient_count: int
+    created_at: datetime
+
+
+class AnnouncementResult(AnnouncementRead):
+    """The result of a send. ``replayed`` marks a response served from the
+    idempotency log rather than a fresh fan-out, so the UI can say so."""
+
+    replayed: bool = False
+
+
+class AudienceSize(BaseModel):
+    """How many people a target would reach — asked before sending."""
+
     recipients: int

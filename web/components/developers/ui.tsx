@@ -41,7 +41,11 @@ export function Field({
         aria-describedby={hint ? hintId : undefined}
         // 48px tall: the same target size as the app's fields, so this doesn't
         // read as a web form bolted onto a product built for thumbs.
-        className="mt-2 h-12 w-full rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:outline-none"
+        //
+        // The border shift is the *mouse* affordance; the ring is the keyboard
+        // one. A 1px hue change is not a focus indicator you can follow across
+        // a nine-field form, so `focus-visible` keeps the global ring.
+        className="mt-2 h-12 w-full rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
       {hint && (
         <p id={hintId} className="mt-1.5 text-micro text-muted">
@@ -76,19 +80,32 @@ export function Select<T extends string>({
       >
         {label}
       </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        aria-describedby={hint ? hintId : undefined}
-        className="mt-2 h-12 w-full appearance-none rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 hover:border-slate focus:border-signal focus:outline-none focus-visible:outline-none"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {/* `appearance-none` strips the native indicator, so the chevron below
+          puts it back. Without it this reads as a text input and never gets
+          opened — which on the broadcast composer means the default audience
+          (the widest one) ships unexamined. */}
+      <div className="relative mt-2">
+        <select
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value as T)}
+          aria-describedby={hint ? hintId : undefined}
+          className="h-12 w-full appearance-none rounded-field border border-border bg-surface pl-4 pr-11 text-body text-ink transition-colors duration-150 hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <Icon
+          name="chevronDown"
+          size={18}
+          strokeWidth={2.2}
+          aria-hidden="true"
+          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted"
+        />
+      </div>
       {hint && (
         <p id={hintId} className="mt-1.5 text-micro text-muted">
           {hint}

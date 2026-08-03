@@ -35,7 +35,7 @@ export function writeAdminKey(key: string | null): void {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   params?: Record<string, string | number | undefined | null>;
 };
@@ -202,8 +202,11 @@ export type AdminDriver = {
   is_online: boolean;
   vehicle: string | null;
   verification_status: VerificationStatus;
+  region_id: string | null;
   completed_deliveries: number;
   total_earned: number;
+  /** Wages from completed shifts, while the launch hourly-pay incentive is on. */
+  hourly_earned: number;
   documents: AdminDriverDocument[];
 };
 
@@ -211,6 +214,45 @@ export type AdminDriverPage = {
   total: number;
   items: AdminDriver[];
 };
+
+/** The platform-wide launch controls (`app/modules/platform/schemas.py`). */
+export type PlatformSettings = {
+  hourly_pay_enabled: boolean;
+  hourly_rate: number;
+  /** Read-only, from server config: the cap a region falls back to. */
+  default_region_rider_cap: number;
+};
+
+/** A service area, with its rider cap and how full it is. */
+export type AdminRegion = {
+  id: string;
+  name: string;
+  slug: string;
+  is_active: boolean;
+  rider_cap: number;
+  rider_count: number;
+  accepting_riders: boolean;
+  /** null when the region falls back to the platform default cap. */
+  rider_cap_override: number | null;
+  created_at: string;
+};
+
+export type AnnouncementTarget = "all" | "senders" | "riders" | "region";
+
+/** One past broadcast, from the log. */
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  target: AnnouncementTarget;
+  region_id: string | null;
+  recipient_count: number;
+  created_at: string;
+};
+
+/** A send result — `replayed` means the server recognised the idempotency key
+ *  and returned the original send rather than pushing again. */
+export type AnnouncementResult = Announcement & { replayed: boolean };
 
 /**
  * Fetch a driver document's file as an object URL for an `<img>`/`<iframe>`.
@@ -264,4 +306,63 @@ export const adminApi = {
       `/admin/drivers/documents/${documentId}/review`,
       { method: "POST", body },
     ),
+
+  settings: (key: string) => adminRequest<PlatformSettings>(key, "/admin/settings"),
+
+  updateSettings: (
+    key: string,
+    body: { hourly_pay_enabled?: boolean; hourly_rate?: number },
+  ) =>
+    adminRequest<PlatformSettings>(key, "/admin/settings", {
+      method: "PATCH",
+      body,
+    }),
+
+  regions: (key: string) => adminRequest<AdminRegion[]>(key, "/admin/regions"),
+
+  createRegion: (
+    key: string,
+    body: { name: string; slug: string; rider_cap?: number | null; is_active: boolean },
+  ) => adminRequest<AdminRegion>(key, "/admin/regions", { method: "POST", body }),
+
+  updateRegion: (
+    key: string,
+    regionId: string,
+    body: { name?: string; rider_cap?: number | null; is_active?: boolean },
+  ) =>
+    adminRequest<AdminRegion>(key, `/admin/regions/${regionId}`, {
+      method: "PATCH",
+      body,
+    }),
+
+  /** The broadcast log, newest first. */
+  announcements: (key: string, limit = 20) =>
+    adminRequest<Announcement[]>(key, "/admin/notifications", {
+      params: { limit },
+    }),
+
+  /** How many people a target would reach — asked before sending, never after. */
+  audienceSize: (
+    key: string,
+    params: { target: AnnouncementTarget; region_id?: string | null },
+  ) =>
+    adminRequest<{ recipients: number }>(key, "/admin/notifications/audience", {
+      params: { target: params.target, region_id: params.region_id ?? undefined },
+    }),
+
+  broadcast: (
+    key: string,
+    body: {
+      title: string;
+      body: string;
+      target: AnnouncementTarget;
+      region_id?: string | null;
+      /** Minted per composed message; replaying it can't double-send. */
+      idempotency_key: string;
+    },
+  ) =>
+    adminRequest<AnnouncementResult>(key, "/admin/notifications", {
+      method: "POST",
+      body,
+    }),
 };

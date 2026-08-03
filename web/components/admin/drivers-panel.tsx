@@ -6,6 +6,7 @@ import {
   EmptyState,
   FilterChips,
   Pager,
+  RefreshButton,
   SearchInput,
   VerificationPill,
   money,
@@ -20,6 +21,7 @@ import {
   type AdminDriverDocument,
   type AdminDriverPage,
   type DocumentStatus,
+  type PlatformSettings,
   type VerificationStatus,
 } from "@/lib/admin-api";
 
@@ -50,10 +52,12 @@ export function DriversPanel({
   adminKey,
   onAuthError,
   onReviewed,
+  settings,
 }: {
   adminKey: string;
   onAuthError: () => void;
   onReviewed: () => void;
+  settings: PlatformSettings | null;
 }) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -61,9 +65,27 @@ export function DriversPanel({
   const [offset, setOffset] = useState(0);
 
   const [page, setPage] = useState<AdminDriverPage | null>(null);
+  const [regionNames, setRegionNames] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  // Drivers carry a region id, not a name — resolve them once for the roster.
+  useEffect(() => {
+    let cancelled = false;
+    adminApi
+      .regions(adminKey)
+      .then((list) => {
+        if (cancelled) return;
+        setRegionNames(Object.fromEntries(list.map((r) => [r.id, r.name])));
+      })
+      .catch(() => {
+        // Only costs the region label; the roster is still usable without it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminKey]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -121,14 +143,7 @@ export function DriversPanel({
             onChange={setQuery}
             placeholder="Search by name or phone"
           />
-          <button
-            type="button"
-            onClick={load}
-            aria-label="Refresh drivers"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-field border border-border text-secondary transition-colors duration-150 hover:border-slate hover:text-ink"
-          >
-            <Icon name="refresh" size={16} strokeWidth={2.2} className={busy ? "animate-spin" : ""} />
-          </button>
+          <RefreshButton onRefresh={load} busy={busy} label="Refresh drivers" />
         </div>
         <FilterChips
           options={VERIFY_FILTERS}
@@ -164,6 +179,10 @@ export function DriversPanel({
               key={driver.user_id}
               driver={driver}
               adminKey={adminKey}
+              regionName={
+                driver.region_id ? regionNames[driver.region_id] : undefined
+              }
+              settings={settings}
               expanded={expanded === driver.user_id}
               onToggle={() =>
                 setExpanded((cur) => (cur === driver.user_id ? null : driver.user_id))
@@ -185,6 +204,8 @@ export function DriversPanel({
 function DriverRow({
   driver,
   adminKey,
+  regionName,
+  settings,
   expanded,
   onToggle,
   onAuthError,
@@ -192,6 +213,8 @@ function DriverRow({
 }: {
   driver: AdminDriver;
   adminKey: string;
+  regionName?: string;
+  settings: PlatformSettings | null;
   expanded: boolean;
   onToggle: () => void;
   onAuthError: () => void;
@@ -224,6 +247,7 @@ function DriverRow({
           <p className="mt-0.5 truncate text-micro text-secondary">
             {driver.phone}
             {driver.vehicle ? ` · ${driver.vehicle}` : ""}
+            {regionName ? ` · ${regionName}` : ""}
             {" · joined "}
             {relativeTime(driver.joined_at)}
           </p>
@@ -233,7 +257,9 @@ function DriverRow({
           <p className="text-micro text-muted">deliveries</p>
         </div>
         <div className="hidden flex-none text-right md:block">
-          <p className="text-small font-bold text-ink">{money(driver.total_earned)}</p>
+          <p className="text-small font-bold text-ink">
+            {money(driver.total_earned + driver.hourly_earned)}
+          </p>
           <p className="text-micro text-muted">earned</p>
         </div>
         <VerificationPill status={driver.verification_status} />
@@ -246,14 +272,98 @@ function DriverRow({
       </button>
 
       {expanded && (
-        <DriverDocuments
-          driver={driver}
-          adminKey={adminKey}
-          onAuthError={onAuthError}
-          onReviewed={onReviewed}
-        />
+        <>
+          <DriverEarnings driver={driver} settings={settings} />
+          <DriverDocuments
+            driver={driver}
+            adminKey={adminKey}
+            onAuthError={onAuthError}
+            onReviewed={onReviewed}
+          />
+        </>
       )}
     </li>
+  );
+}
+
+/**
+ * The two halves of what a driver has made. Kept split because they come from
+ * different places — fares are per delivery, wages accrue per clocked shift
+ * under the launch hourly-pay incentive — and payouts reconcile against both.
+ */
+function DriverEarnings({
+  driver,
+  settings,
+}: {
+  driver: AdminDriver;
+  settings: PlatformSettings | null;
+}) {
+  // Hide the wage line entirely on a platform that has never run hourly pay,
+  // rather than showing every driver a GHS 0.00 that means nothing to them.
+  const showWages = driver.hourly_earned > 0 || settings?.hourly_pay_enabled === true;
+
+  return (
+    <div className="border-t border-divider bg-soft/40 px-4 pt-4 sm:px-5 sm:pt-5">
+      <h3 className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
+        Earnings
+      </h3>
+      <dl
+        className={`mt-3 grid gap-3 ${showWages ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}
+      >
+        <EarningsCell
+          label="Delivery fares"
+          value={money(driver.total_earned)}
+          sub={`${driver.completed_deliveries} completed`}
+        />
+        {showWages && (
+          <EarningsCell
+            label="Hourly wages"
+            value={money(driver.hourly_earned)}
+            sub={
+              settings?.hourly_pay_enabled
+                ? `${money(settings.hourly_rate)}/hr, shifts clocked`
+                : "Hourly pay is currently off"
+            }
+          />
+        )}
+        <EarningsCell
+          label="Total"
+          value={money(driver.total_earned + driver.hourly_earned)}
+          sub="Lifetime, before payouts"
+          strong
+        />
+      </dl>
+    </div>
+  );
+}
+
+function EarningsCell({
+  label,
+  value,
+  sub,
+  strong,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={`rounded-card border bg-surface p-4 ${
+        strong ? "border-tint-border" : "border-border"
+      }`}
+    >
+      <dt className="text-micro text-muted">{label}</dt>
+      <dd
+        className={`mt-1 text-body font-extrabold tracking-[-0.02em] ${
+          strong ? "text-tint-ink" : "text-ink"
+        }`}
+      >
+        {value}
+      </dd>
+      <p className="mt-0.5 text-micro text-secondary">{sub}</p>
+    </div>
   );
 }
 
@@ -382,7 +492,7 @@ function DocumentCard({
         <p className="text-small font-bold text-ink">
           {DOC_LABELS[doc.type] ?? doc.type.replace(/_/g, " ")}
         </p>
-        <span className={`rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${badge}`}>
+        <span className={`rounded-full px-2 py-0.5 text-micro font-bold ${badge}`}>
           {doc.status}
         </span>
       </div>
@@ -417,28 +527,32 @@ function DocumentCard({
 
       {rejecting ? (
         <div className="mt-3 flex flex-col gap-2">
+          <label htmlFor={`reject-note-${doc.id}`} className="sr-only">
+            Reason for rejecting this document
+          </label>
           <input
+            id={`reject-note-${doc.id}`}
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={255}
             placeholder="Reason (shown to the driver)"
             autoFocus
-            className="h-10 w-full rounded-field border border-border bg-surface px-3 text-small text-ink placeholder:text-muted focus:border-signal focus:outline-none"
+            className="h-11 w-full rounded-field border border-border bg-surface px-3 text-small text-ink placeholder:text-muted focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
           />
           <div className="flex gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={() => review("rejected")}
-              className="inline-flex h-9 items-center rounded-button border border-[#f0cfce] px-3.5 text-small font-bold text-[#a3211e] transition-colors hover:bg-[#fdf3f2] disabled:opacity-55"
+              className="inline-flex h-11 items-center rounded-button border border-[#f0cfce] px-4 text-small font-bold text-[#a3211e] transition-colors hover:bg-[#fdf3f2] disabled:opacity-55"
             >
               {busy ? "Working…" : "Confirm reject"}
             </button>
             <button
               type="button"
               onClick={() => setRejecting(false)}
-              className="inline-flex h-9 items-center rounded-button px-3 text-small font-bold text-secondary hover:text-ink"
+              className="inline-flex h-11 items-center rounded-button px-3.5 text-small font-bold text-secondary hover:text-ink"
             >
               Cancel
             </button>
@@ -450,7 +564,7 @@ function DocumentCard({
             type="button"
             disabled={busy || doc.status === "approved"}
             onClick={() => review("approved")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-button bg-signal px-3.5 text-small font-bold text-white transition-colors hover:bg-[#00693c] disabled:pointer-events-none disabled:opacity-45"
+            className="inline-flex h-11 items-center gap-1.5 rounded-button bg-signal px-4 text-small font-bold text-white transition-colors hover:bg-[#00693c] disabled:pointer-events-none disabled:opacity-45"
           >
             <Icon name="check" size={15} strokeWidth={2.4} />
             Approve
@@ -459,7 +573,7 @@ function DocumentCard({
             type="button"
             disabled={busy || doc.status === "rejected"}
             onClick={() => setRejecting(true)}
-            className="inline-flex h-9 items-center rounded-button border border-border px-3.5 text-small font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
+            className="inline-flex h-11 items-center rounded-button border border-border px-4 text-small font-bold text-ink transition-colors hover:border-slate disabled:pointer-events-none disabled:opacity-45"
           >
             Reject
           </button>

@@ -23,11 +23,16 @@ from app.modules.admin.schemas import (
     AdminDriverRead,
     AdminOverview,
     AnnouncementCreate,
+    AnnouncementRead,
     AnnouncementResult,
+    AudienceSize,
     DocumentReviewRequest,
 )
 from app.modules.enums import DeliveryStatus
-from app.modules.notifications.announcements import AnnouncementService
+from app.modules.notifications.announcements import (
+    AnnouncementService,
+    AnnouncementTarget,
+)
 from app.modules.notifications.fcm import get_firebase_sender
 from app.modules.platform.deps import PlatformSettingsServiceDep
 from app.modules.platform.schemas import PlatformSettingsRead, PlatformSettingsUpdate
@@ -105,8 +110,9 @@ async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDrive
 
 @router.get("/settings", response_model=PlatformSettingsRead)
 async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsRead:
-    """Platform launch controls — currently the hourly-pay incentive."""
-    return PlatformSettingsRead.model_validate(await service.get())
+    """Platform launch controls — the hourly-pay incentive, plus the read-only
+    default region rider cap the console needs to name."""
+    return await service.read()
 
 
 @router.patch("/settings", response_model=PlatformSettingsRead)
@@ -115,7 +121,7 @@ async def update_settings(
 ) -> PlatformSettingsRead:
     """Turn the launch hourly-pay incentive on/off platform-wide, or change its
     rate. Off means every rider is on per-delivery pay and can't clock shifts."""
-    return PlatformSettingsRead.model_validate(await service.update(payload))
+    return await service.update(payload)
 
 
 # --- Regions --------------------------------------------------------------
@@ -148,20 +154,53 @@ async def update_region(
 # --- Broadcast notifications ---------------------------------------------
 
 
+@router.get("/notifications", response_model=list[AnnouncementRead])
+async def list_notifications(
+    service: AnnouncementServiceDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[AnnouncementRead]:
+    """The broadcast log, newest first — what was sent, to whom, and how many
+    people it reached. A send can't be recalled, so this is the only way to
+    answer "did that go out?" after a request times out."""
+    return [
+        AnnouncementRead.model_validate(a) for a in await service.recent(limit=limit)
+    ]
+
+
+@router.get("/notifications/audience", response_model=AudienceSize)
+async def notification_audience(
+    service: AnnouncementServiceDep,
+    target: Annotated[AnnouncementTarget, Query()] = AnnouncementTarget.ALL,
+    region_id: Annotated[uuid.UUID | None, Query()] = None,
+) -> AudienceSize:
+    """How many people a target would reach. Lets the console show the blast
+    radius on the button *before* the irreversible click."""
+    return AudienceSize(recipients=await service.audience_size(target, region_id))
+
+
 @router.post("/notifications", response_model=AnnouncementResult, status_code=201)
 async def broadcast_notification(
     payload: AnnouncementCreate, service: AnnouncementServiceDep
 ) -> AnnouncementResult:
     """Send a notification (title + body) to a chosen audience — everyone, all
     senders, all riders, or the riders of one region. Delivered to each
-    recipient's in-app inbox and pushed when FCM is configured."""
-    count = await service.broadcast(
+    recipient's in-app inbox and pushed when FCM is configured.
+
+    Pass ``idempotency_key`` to make a retry safe: replaying a key that already
+    sent returns the original record untouched instead of pushing twice."""
+    replayed = payload.idempotency_key is not None and (
+        await service.find_by_key(payload.idempotency_key) is not None
+    )
+    record = await service.broadcast(
         title=payload.title,
         body=payload.body,
         target=payload.target,
         region_id=payload.region_id,
+        idempotency_key=payload.idempotency_key,
     )
-    return AnnouncementResult(recipients=count)
+    return AnnouncementResult(
+        **AnnouncementRead.model_validate(record).model_dump(), replayed=replayed
+    )
 
 
 @router.post(

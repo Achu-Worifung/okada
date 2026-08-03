@@ -11,7 +11,7 @@ from app.modules.api_keys.models import ApiKey
 from app.modules.calls.models import CallEvent, CallSession
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.developers.models import DeveloperAccount
-from app.modules.notifications.models import DeviceToken, Notification
+from app.modules.notifications.models import Announcement, DeviceToken, Notification
 from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
 from app.modules.payouts.models import Payout
@@ -38,6 +38,7 @@ __all__ = [
     "Payment",
     "SavedPaymentMethod",
     "Payout",
+    "Announcement",
     "DeviceToken",
     "Notification",
     "RiderDocument",

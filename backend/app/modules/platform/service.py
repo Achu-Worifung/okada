@@ -4,7 +4,7 @@ from __future__ import annotations
 from app.core.config import Settings
 from app.modules.platform.models import PlatformSettings
 from app.modules.platform.repository import PlatformSettingsRepository
-from app.modules.platform.schemas import PlatformSettingsUpdate
+from app.modules.platform.schemas import PlatformSettingsRead, PlatformSettingsUpdate
 
 
 class PlatformSettingsService:
@@ -21,7 +21,23 @@ class PlatformSettingsService:
             hourly_rate=self._settings.launch_hourly_rate,
         )
 
-    async def update(self, payload: PlatformSettingsUpdate) -> PlatformSettings:
+    def _read(self, row: PlatformSettings) -> PlatformSettingsRead:
+        """The stored row plus the config-only values the console needs to read.
+
+        ``default_region_rider_cap`` isn't operator-editable, so it lives in
+        config rather than the table — but it has to travel with the settings
+        payload, because it's the number the regions UI has to name.
+        """
+        return PlatformSettingsRead(
+            hourly_pay_enabled=row.hourly_pay_enabled,
+            hourly_rate=row.hourly_rate,
+            default_region_rider_cap=self._settings.default_region_rider_cap,
+        )
+
+    async def read(self) -> PlatformSettingsRead:
+        return self._read(await self.get())
+
+    async def update(self, payload: PlatformSettingsUpdate) -> PlatformSettingsRead:
         row = await self.get()
         data = payload.model_dump(exclude_unset=True)
         if "hourly_pay_enabled" in data:
@@ -29,4 +45,4 @@ class PlatformSettingsService:
         if "hourly_rate" in data:
             row.hourly_rate = data["hourly_rate"]
         await self._repo.session.flush()
-        return row
+        return self._read(row)

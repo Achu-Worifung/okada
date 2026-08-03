@@ -37,7 +37,7 @@ async def test_broadcast_to_everyone_reaches_the_inbox(
         json={"title": "We're live!", "body": "OkadaDrop has launched.", "target": "all"},
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["recipients"] >= 1
+    assert resp.json()["recipient_count"] >= 1
 
     inbox = (await client.get("/api/v1/notifications", headers=auth_headers)).json()
     announcement = next(n for n in inbox["items"] if n["type"] == "announcement")
@@ -58,7 +58,7 @@ async def test_broadcast_targets_riders_only(
         json={"title": "Rider bonus", "body": "Double pay today.", "target": "riders"},
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["recipients"] == 1
+    assert resp.json()["recipient_count"] == 1
 
     rider_inbox = (await client.get("/api/v1/notifications", headers=rider)).json()
     assert any(n["title"] == "Rider bonus" for n in rider_inbox["items"])
@@ -90,7 +90,7 @@ async def test_broadcast_to_a_region(
         },
     )
     assert resp.status_code == 201, resp.text
-    assert resp.json()["recipients"] == 1
+    assert resp.json()["recipient_count"] == 1
 
     inbox = (await client.get("/api/v1/notifications", headers=rider)).json()
     assert any(n["title"] == "Tema update" for n in inbox["items"])
@@ -105,3 +105,71 @@ async def test_region_target_requires_region_id(
         json={"title": "x", "body": "y", "target": "region"},
     )
     assert resp.status_code == 422, resp.text
+
+
+async def test_replaying_an_idempotency_key_does_not_send_twice(
+    client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
+) -> None:
+    """The retry-after-timeout path: same key, same response, one delivery.
+
+    An operator on a dropped connection can't tell "never arrived" from
+    "committed, response lost", so the safe move has to be to just send again.
+    """
+    payload = {
+        "title": "Fare update",
+        "body": "New pricing from Monday.",
+        "target": "all",
+        "idempotency_key": "op-console-abc123",
+    }
+    first = await client.post("/api/v1/admin/notifications", headers=_ADMIN, json=payload)
+    assert first.status_code == 201, first.text
+    assert first.json()["replayed"] is False
+
+    second = await client.post("/api/v1/admin/notifications", headers=_ADMIN, json=payload)
+    assert second.status_code == 201, second.text
+    assert second.json()["replayed"] is True
+    # Same record, not a second fan-out.
+    assert second.json()["id"] == first.json()["id"]
+    assert second.json()["recipient_count"] == first.json()["recipient_count"]
+
+    inbox = (await client.get("/api/v1/notifications", headers=auth_headers)).json()
+    matching = [n for n in inbox["items"] if n["title"] == "Fare update"]
+    assert len(matching) == 1
+
+
+async def test_broadcast_log_lists_sends_newest_first(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    for title in ("First notice", "Second notice"):
+        resp = await client.post(
+            "/api/v1/admin/notifications",
+            headers=_ADMIN,
+            json={"title": title, "body": "Body text.", "target": "all"},
+        )
+        assert resp.status_code == 201, resp.text
+
+    log = await client.get("/api/v1/admin/notifications", headers=_ADMIN)
+    assert log.status_code == 200, log.text
+    titles = [a["title"] for a in log.json()]
+    assert titles[:2] == ["Second notice", "First notice"]
+    assert all("recipient_count" in a for a in log.json())
+
+
+async def test_audience_size_counts_without_sending(
+    client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
+) -> None:
+    """The blast radius has to be knowable *before* the irreversible click."""
+    resp = await client.get(
+        "/api/v1/admin/notifications/audience",
+        headers=_ADMIN,
+        params={"target": "all"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["recipients"] >= 1
+
+    # Nothing was delivered by asking.
+    inbox = (await client.get("/api/v1/notifications", headers=auth_headers)).json()
+    assert not any(n["type"] == "announcement" for n in inbox["items"])
+
+    log = (await client.get("/api/v1/admin/notifications", headers=_ADMIN)).json()
+    assert log == []

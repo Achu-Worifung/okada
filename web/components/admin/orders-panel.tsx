@@ -236,7 +236,7 @@ function PaymentBadge({ method, status }: { method: string; status: string }) {
   const paid = status === "paid";
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-micro font-bold ${
         paid ? "bg-tint text-tint-ink" : "bg-soft text-slate"
       }`}
     >

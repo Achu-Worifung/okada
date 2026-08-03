@@ -1,13 +1,23 @@
 "use client";
 
 import { StatCard, money } from "@/components/admin/ui";
-import type { AdminOverview, DeliveryStatus } from "@/lib/admin-api";
+import type {
+  AdminOverview,
+  DeliveryStatus,
+  PlatformSettings,
+} from "@/lib/admin-api";
 
 /**
  * The landing view: headline counters plus a proportional breakdown of every
  * order by its current lifecycle state.
  */
-export function OverviewPanel({ data }: { data: AdminOverview }) {
+export function OverviewPanel({
+  data,
+  settings,
+}: {
+  data: AdminOverview;
+  settings: PlatformSettings | null;
+}) {
   return (
     <div>
       <section aria-label="Key metrics">
@@ -72,6 +82,24 @@ export function OverviewPanel({ data }: { data: AdminOverview }) {
             sub="Per delivered order"
           />
         </div>
+
+        {/* The launch incentive is a standing cost while it's on, so it belongs
+            on the landing view rather than only behind its own tab. */}
+        {settings && (
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-4">
+            <StatCard
+              icon="clock"
+              label="Hourly pay"
+              value={settings.hourly_pay_enabled ? "On" : "Off"}
+              sub={
+                settings.hourly_pay_enabled
+                  ? `${money(settings.hourly_rate)} per rider hour`
+                  : "Riders earn per delivery only"
+              }
+              tone={settings.hourly_pay_enabled ? "signal" : "neutral"}
+            />
+          </div>
+        )}
       </section>
 
       <section className="mt-10" aria-label="Orders by status">
