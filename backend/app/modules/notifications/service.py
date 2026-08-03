@@ -72,6 +72,18 @@ class NotificationService:
             android_channel_id="delivery_updates",
         )
 
+    async def notify_milestone(
+        self, user_id: uuid.UUID, *, title: str, body: str
+    ) -> None:
+        tokens = await self._repository.tokens_for_user(user_id)
+        await self._sender.send(
+            tokens,
+            title=title,
+            body=body,
+            data={"type": "milestone", "channel": "announcements"},
+            android_channel_id="announcements",
+        )
+
 
 class InboxNotifier:
     """Persists every notification to the recipient's in-app inbox (the bell),
@@ -109,3 +121,16 @@ class InboxNotifier:
                 )
             )
         await self._push.notify_status(delivery)
+
+    async def notify_milestone(
+        self, user_id: uuid.UUID, *, title: str, body: str
+    ) -> None:
+        await self._repo.add(
+            Notification(
+                user_id=user_id,
+                type="milestone",
+                title=title[:120],
+                body=body[:255],
+            )
+        )
+        await self._push.notify_milestone(user_id, title=title, body=body)

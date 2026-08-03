@@ -18,6 +18,7 @@ from app.modules.deliveries.schemas import (
     StopComplete,
 )
 from app.modules.payouts.repository import PayoutRepository
+from app.modules.regions.deps import RegionServiceDep
 from app.modules.riders.deps import (
     DeliveryServiceDep,
     DispatchServiceDep,
@@ -26,15 +27,17 @@ from app.modules.riders.deps import (
 )
 from app.modules.riders.location_store import eta_minutes_from_km
 from app.modules.riders.privacy import haversine_km, snap_position
-from app.modules.riders.repository import RiderRepository
+from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import (
     NearbyRiderRead,
     RiderEarningsRead,
     RiderLocationUpdate,
     RiderOnlineUpdate,
     RiderRead,
+    RiderRegionUpdate,
+    ShiftRead,
 )
-from app.modules.riders.service import RiderService
+from app.modules.riders.service import RiderService, ShiftService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.verification.deps import VerificationServiceDep
 from app.providers.maps.base import GeoPoint
@@ -43,17 +46,81 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
 
-def get_rider_service(session: DbSession) -> RiderService:
-    return RiderService(RiderRepository(session))
+def get_rider_service(
+    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
+) -> RiderService:
+    return RiderService(RiderRepository(session), settings)
 
 
 RiderServiceDep = Annotated[RiderService, Depends(get_rider_service)]
+
+
+def get_shift_service(
+    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
+) -> ShiftService:
+    return ShiftService(
+        RiderShiftRepository(session), RiderRepository(session), settings
+    )
+
+
+ShiftServiceDep = Annotated[ShiftService, Depends(get_shift_service)]
 
 
 @router.get("/me", response_model=RiderRead)
 async def read_rider(user_id: CurrentUserId, service: RiderServiceDep) -> RiderRead:
     rider = await service.get_or_create(user_id)
     return RiderRead.model_validate(rider)
+
+
+@router.post("/region", response_model=RiderRead)
+async def set_region(
+    payload: RiderRegionUpdate,
+    user_id: CurrentUserId,
+    regions: RegionServiceDep,
+) -> RiderRead:
+    """Pick (or change) the service region the rider works in.
+
+    Rejected with 409 when the chosen region has already reached its rider cap,
+    so the app can steer the rider to a region that's still open."""
+    rider = await regions.assign_rider(user_id, payload.region_id)
+    return RiderRead.model_validate(rider)
+
+
+# --- Hourly shifts (launch pay) ------------------------------------------
+
+
+@router.post("/shifts/clock-in", response_model=ShiftRead, status_code=201)
+async def clock_in(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
+    """Start a shift. Hourly-paid riders earn wages for the time on shift."""
+    shift = await service.clock_in(user_id)
+    return ShiftRead.model_validate(shift)
+
+
+@router.post("/shifts/clock-out", response_model=ShiftRead)
+async def clock_out(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
+    """End the current shift; wages are frozen from the elapsed time."""
+    shift = await service.clock_out(user_id)
+    return ShiftRead.model_validate(shift)
+
+
+@router.get("/shifts/active", response_model=ShiftRead)
+async def active_shift(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
+    """The rider's currently-open shift, or 404 when they're clocked out."""
+    shift = await service.active(user_id)
+    if shift is None:
+        raise NotFoundError("You are not clocked in.")
+    return ShiftRead.model_validate(shift)
+
+
+@router.get("/shifts", response_model=list[ShiftRead])
+async def list_shifts(
+    user_id: CurrentUserId, service: ShiftServiceDep, pagination: PaginationDep
+) -> list[ShiftRead]:
+    """The rider's shift history, newest first."""
+    shifts = await service.list_for_user(
+        user_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return [ShiftRead.model_validate(s) for s in shifts]
 
 
 @router.post("/online", response_model=RiderRead)
@@ -267,16 +334,26 @@ async def rider_delivery_history(
 
 @router.get("/earnings", response_model=RiderEarningsRead)
 async def rider_earnings(
-    user_id: CurrentUserId, service: DeliveryServiceDep, session: DbSession
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    rider_service: RiderServiceDep,
+    session: DbSession,
 ) -> RiderEarningsRead:
-    """Lifetime completed-delivery count, fare earned, and withdrawable balance."""
-    completed, total = await service.earnings_for_rider(user_id)
+    """Completed-delivery count and earnings — fare from deliveries plus wages
+    from hourly shifts — with the withdrawable balance."""
+    completed, delivery_earned = await service.earnings_for_rider(user_id)
+    hourly_earned = await RiderShiftRepository(session).total_earnings(user_id)
     withdrawn = await PayoutRepository(session).withdrawn_total(user_id)
+    rider = await rider_service.get_or_create(user_id)
+    total = round(delivery_earned + hourly_earned, 2)
     return RiderEarningsRead(
         completed_deliveries=completed,
         total_earned=total,
         total_withdrawn=withdrawn,
         available_balance=round(total - withdrawn, 2),
+        pay_mode=rider.pay_mode,
+        delivery_earned=round(delivery_earned, 2),
+        hourly_earned=round(hourly_earned, 2),
     )
 
 

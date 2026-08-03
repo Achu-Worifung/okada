@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.security import CurrentUserId, DbSession
 from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import UserRead, UserUpdate
+from app.modules.users.schemas import OnboardingRead, UserRead, UserUpdate
 from app.modules.users.service import UserService
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -32,6 +32,25 @@ async def update_me(
 ) -> UserRead:
     user = await service.update(user_id, payload)
     return UserRead.model_validate(user)
+
+
+@router.get("/me/onboarding", response_model=OnboardingRead)
+async def read_onboarding(
+    user_id: CurrentUserId, service: UserServiceDep
+) -> OnboardingRead:
+    """The walkthrough state the app uses to show each coach mark once."""
+    user = await service.get(user_id)
+    return OnboardingRead.model_validate(user)
+
+
+@router.post("/me/onboarding/{walkthrough}", response_model=OnboardingRead)
+async def complete_walkthrough(
+    walkthrough: str, user_id: CurrentUserId, service: UserServiceDep
+) -> OnboardingRead:
+    """Mark a walkthrough dismissed. ``walkthrough`` is ``sender_send`` (how to
+    send a package) or ``rider_cashout`` (how to cash out)."""
+    user = await service.mark_walkthrough_seen(user_id, walkthrough)
+    return OnboardingRead.model_validate(user)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, response_model=None)

@@ -4,10 +4,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.repository import BaseRepository
-from app.modules.riders.models import Rider
+from app.modules.riders.models import Rider, RiderShift
 
 
 class RiderRepository(BaseRepository[Rider]):
@@ -39,3 +39,37 @@ class RiderRepository(BaseRepository[Rider]):
             select(Rider).where(Rider.user_id == user_id).with_for_update()
         )
         return result.scalar_one_or_none()
+
+
+class RiderShiftRepository(BaseRepository[RiderShift]):
+    model = RiderShift
+
+    async def active_for_user(self, user_id: uuid.UUID) -> RiderShift | None:
+        """The rider's currently-open shift (clocked in, not yet out), if any."""
+        result = await self.session.execute(
+            select(RiderShift).where(
+                RiderShift.user_id == user_id, RiderShift.ended_at.is_(None)
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def list_for_user(
+        self, user_id: uuid.UUID, *, limit: int, offset: int
+    ) -> list[RiderShift]:
+        result = await self.session.execute(
+            select(RiderShift)
+            .where(RiderShift.user_id == user_id)
+            .order_by(RiderShift.started_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(result.scalars().all())
+
+    async def total_earnings(self, user_id: uuid.UUID) -> float:
+        """Sum of wages over the rider's completed (closed) shifts."""
+        result = await self.session.execute(
+            select(func.coalesce(func.sum(RiderShift.earnings), 0.0)).where(
+                RiderShift.user_id == user_id, RiderShift.ended_at.is_not(None)
+            )
+        )
+        return float(result.scalar_one())

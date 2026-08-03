@@ -16,7 +16,8 @@ from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
 from app.modules.payouts.models import Payout
 from app.modules.places.models import SavedPlace
-from app.modules.riders.models import Rider
+from app.modules.regions.models import Region
+from app.modules.riders.models import Rider, RiderShift
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
 
@@ -29,7 +30,9 @@ __all__ = [
     "Delivery",
     "DeliveryEvent",
     "DeliveryStop",
+    "Region",
     "Rider",
+    "RiderShift",
     "Payment",
     "SavedPaymentMethod",
     "Payout",

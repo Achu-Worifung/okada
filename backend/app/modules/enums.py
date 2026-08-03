@@ -13,6 +13,19 @@ class UserRole(StrEnum):
     RIDER = "rider"
 
 
+class RiderPayMode(StrEnum):
+    """How a rider is compensated.
+
+    During launch riders are paid a flat hourly wage for the time they spend on
+    shift; once the market matures they move to the standard per-delivery model
+    (a cut of each fare). A rider's mode is set at onboarding (from the launch
+    default) and can be switched by an operator from the admin console.
+    """
+
+    HOURLY = "hourly"              # launch: paid for time on shift
+    PER_DELIVERY = "per_delivery"  # steady state: paid per completed delivery
+
+
 class PackageSize(StrEnum):
     SMALL = "small"
     MEDIUM = "medium"

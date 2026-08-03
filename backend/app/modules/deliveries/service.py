@@ -16,6 +16,7 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    ValidationError,
 )
 from app.core.logging import get_logger
 from app.core.storage import FileStorage
@@ -104,9 +105,13 @@ class DeliveryService:
         call_teardown: CallTeardown | None = None,
         webhook_emitter: WebhookEmitter | None = None,
         web_base_url: str = "https://okadadrop.com",
+        max_delivery_distance_km: float = 0.0,
     ) -> None:
         self._repository = repository
         self._pricing = pricing
+        # A single delivery is one rider end-to-end; a route beyond this is
+        # refused at booking. 0 disables the cap.
+        self._max_distance_km = max_delivery_distance_km
         self._geo = geo
         self._payments = payments
         self._broadcaster = broadcaster
@@ -233,7 +238,17 @@ class DeliveryService:
         pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
         route = [pickup, *(GeoPoint(w.lat, w.lng, w.address) for w in waypoints),
                  GeoPoint(final.lat, final.lng, final.address)]
-        fare = self._pricing.quote(await self._route_distance_km(route))
+        distance_km = await self._route_distance_km(route)
+        if self._max_distance_km and distance_km > self._max_distance_km:
+            raise ValidationError(
+                "This delivery is too far for a single rider. Try a closer "
+                "drop-off or split it into separate deliveries.",
+                details={
+                    "distance_km": distance_km,
+                    "max_distance_km": self._max_distance_km,
+                },
+            )
+        fare = self._pricing.quote(distance_km)
 
         delivery = Delivery(
             sender_id=sender.id,
@@ -584,10 +599,43 @@ class DeliveryService:
             except Exception:  # noqa: BLE001 - teardown must not fail a transition
                 logger.warning("call_teardown_failed", delivery_id=str(delivery.id))
         await self._notifier.notify_status(delivery)  # best-effort sender push
+        # A rider finishing their very first delivery gets a congratulations,
+        # which also cues the app's cash-out walkthrough.
+        if payload.status is DeliveryStatus.DELIVERED:
+            await self._maybe_celebrate_first_ride(delivery)
         # Notify a partner (if this delivery was booked via the API) of the
         # status change over their webhook — once the row is actually committed.
         self._enqueue_webhook_after_commit(delivery.id, payload.status)
         return await self._reload(delivery.id)
+
+    async def _maybe_celebrate_first_ride(self, delivery: Delivery) -> None:
+        """On a rider's *first* completed delivery, congratulate them (once).
+
+        Flips ``rider_first_ride_celebrated`` so the app knows to show the
+        cash-out walkthrough right after, and so the congratulations is never
+        sent twice. Best-effort — a push failure must not fail the delivery."""
+        rider_id = delivery.rider_id
+        if rider_id is None:
+            return
+        user = await self._repository.session.get(User, rider_id)
+        if user is None or user.rider_first_ride_celebrated:
+            return
+        # This delivery's DELIVERED status is already flushed (the event write
+        # above flushes), so the count includes it. Exactly 1 ⇒ it's their first.
+        completed, _ = await self._repository.earnings_for_rider(rider_id)
+        if completed != 1:
+            return
+        user.rider_first_ride_celebrated = True
+        await self._repository.session.flush()
+        try:
+            await self._notifier.notify_milestone(
+                rider_id,
+                title="Congratulations on your first delivery! 🎉",
+                body="You've completed your first ride. Here's how to cash out "
+                "your earnings.",
+            )
+        except Exception:  # noqa: BLE001 - a push must never fail the transition
+            logger.warning("first_ride_celebration_failed", rider_id=str(rider_id))
 
     async def _append_event(
         self,

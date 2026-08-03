@@ -16,7 +16,7 @@ from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payouts.models import Payout
 from app.modules.payouts.repository import PayoutRepository
 from app.modules.payouts.schemas import PayoutCreate
-from app.modules.riders.repository import RiderRepository
+from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.providers.payments_paystack.base import (
     PaystackStatus,
     PaystackTransfersProvider,
@@ -36,16 +36,23 @@ class PayoutService:
         deliveries: DeliveryRepository,
         riders: RiderRepository,
         transfers: PaystackTransfersProvider,
+        shifts: RiderShiftRepository,
     ) -> None:
         self._repository = repository
         self._methods = methods
         self._deliveries = deliveries
         self._riders = riders
         self._transfers = transfers
+        self._shifts = shifts
 
     async def balance(self, user_id: uuid.UUID) -> tuple[int, float, float, float]:
-        """(completed deliveries, total earned, total withdrawn, available)."""
-        completed, earned = await self._deliveries.earnings_for_rider(user_id)
+        """(completed deliveries, total earned, total withdrawn, available).
+
+        Earnings are the sum of delivery fares and hourly-shift wages, so a
+        launch rider paid hourly can withdraw exactly what they've clocked."""
+        completed, delivery_earned = await self._deliveries.earnings_for_rider(user_id)
+        hourly_earned = await self._shifts.total_earnings(user_id)
+        earned = round(delivery_earned + hourly_earned, 2)
         withdrawn = await self._repository.withdrawn_total(user_id)
         available = round(earned - withdrawn, 2)
         return completed, earned, withdrawn, available

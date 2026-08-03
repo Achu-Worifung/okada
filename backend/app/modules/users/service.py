@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import uuid
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.modules.enums import UserRole
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import UserUpdate
+
+# The walkthroughs a client can dismiss, mapped to the User column they set.
+_WALKTHROUGH_FLAGS = {
+    "sender_send": "sender_walkthrough_seen",
+    "rider_cashout": "rider_cashout_walkthrough_seen",
+}
 
 
 class UserService:
@@ -35,6 +41,18 @@ class UserService:
             user.avatar_initial = payload.name.strip()[:1].upper() or None
         if payload.role is not None:
             user.role = payload.role
+        return user
+
+    async def mark_walkthrough_seen(self, user_id: uuid.UUID, key: str) -> User:
+        """Record that a first-run walkthrough was dismissed (idempotent)."""
+        column = _WALKTHROUGH_FLAGS.get(key)
+        if column is None:
+            raise ValidationError(
+                "Unknown walkthrough.",
+                details={"walkthrough": key, "known": sorted(_WALKTHROUGH_FLAGS)},
+            )
+        user = await self.get(user_id)
+        setattr(user, column, True)
         return user
 
     async def delete(self, user_id: uuid.UUID) -> None:

@@ -9,10 +9,11 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from app.core.deps import PaginationDep
+from app.core.security import DbSession
 from app.modules.admin.deps import AdminServiceDep
 from app.modules.admin.schemas import (
     AdminDeliveryDetail,
@@ -21,13 +22,29 @@ from app.modules.admin.schemas import (
     AdminDriverPage,
     AdminDriverRead,
     AdminOverview,
+    AnnouncementCreate,
+    AnnouncementResult,
     DocumentReviewRequest,
+    DriverPayUpdate,
 )
 from app.modules.enums import DeliveryStatus
+from app.modules.notifications.announcements import AnnouncementService
+from app.modules.notifications.fcm import get_firebase_sender
+from app.modules.regions.deps import RegionServiceDep
+from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
 from app.modules.verification.deps import AdminGuard, VerificationServiceDep
 from app.modules.verification.router import _sniff_media_type
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[AdminGuard])
+
+
+def get_announcement_service(session: DbSession) -> AnnouncementService:
+    return AnnouncementService(session, get_firebase_sender())
+
+
+AnnouncementServiceDep = Annotated[
+    AnnouncementService, Depends(get_announcement_service)
+]
 
 
 @router.get("/overview", response_model=AdminOverview)
@@ -80,6 +97,60 @@ async def list_drivers(
 @router.get("/drivers/{user_id}", response_model=AdminDriverRead)
 async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDriverRead:
     return await service.get_driver(user_id)
+
+
+@router.patch("/drivers/{user_id}/pay", response_model=AdminDriverRead)
+async def set_driver_pay(
+    user_id: uuid.UUID, payload: DriverPayUpdate, service: AdminServiceDep
+) -> AdminDriverRead:
+    """Switch a rider between launch hourly pay and per-delivery pay."""
+    return await service.set_pay_mode(user_id, payload.pay_mode, payload.hourly_rate)
+
+
+# --- Regions --------------------------------------------------------------
+
+
+@router.get("/regions", response_model=list[AdminRegionRead])
+async def list_regions(service: RegionServiceDep) -> list[AdminRegionRead]:
+    """Every service area (active or not) with its rider cap and fill level."""
+    return await service.list_admin()
+
+
+@router.post("/regions", response_model=AdminRegionRead, status_code=201)
+async def create_region(
+    payload: RegionCreate, service: RegionServiceDep
+) -> AdminRegionRead:
+    """Open a new service area riders can sign up to."""
+    await service.create(payload)
+    return next(r for r in await service.list_admin() if r.slug == payload.slug)
+
+
+@router.patch("/regions/{region_id}", response_model=AdminRegionRead)
+async def update_region(
+    region_id: uuid.UUID, payload: RegionUpdate, service: RegionServiceDep
+) -> AdminRegionRead:
+    """Change a region's name, rider cap, or active state."""
+    await service.update(region_id, payload)
+    return next(r for r in await service.list_admin() if r.id == region_id)
+
+
+# --- Broadcast notifications ---------------------------------------------
+
+
+@router.post("/notifications", response_model=AnnouncementResult, status_code=201)
+async def broadcast_notification(
+    payload: AnnouncementCreate, service: AnnouncementServiceDep
+) -> AnnouncementResult:
+    """Send a notification (title + body) to a chosen audience — everyone, all
+    senders, all riders, or the riders of one region. Delivered to each
+    recipient's in-app inbox and pushed when FCM is configured."""
+    count = await service.broadcast(
+        title=payload.title,
+        body=payload.body,
+        target=payload.target,
+        region_id=payload.region_id,
+    )
+    return AnnouncementResult(recipients=count)
 
 
 @router.post(

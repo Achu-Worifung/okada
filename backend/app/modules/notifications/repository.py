@@ -18,6 +18,14 @@ class DeviceTokenRepository(BaseRepository[DeviceToken]):
         )
         return [row[0] for row in result.all()]
 
+    async def tokens_for_users(self, user_ids: list[uuid.UUID]) -> list[str]:
+        if not user_ids:
+            return []
+        result = await self.session.execute(
+            select(DeviceToken.token).where(DeviceToken.user_id.in_(user_ids))
+        )
+        return [row[0] for row in result.all()]
+
     async def upsert(
         self, user_id: uuid.UUID, token: str, platform: str
     ) -> DeviceToken:

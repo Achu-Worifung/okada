@@ -59,6 +59,7 @@ def get_delivery_service(
             CeleryWebhookEmitter() if redis_enabled() else NullWebhookEmitter()
         ),
         web_base_url=settings.web_base_url,
+        max_delivery_distance_km=settings.max_delivery_distance_km,
     )
 
 
