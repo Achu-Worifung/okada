@@ -106,6 +106,77 @@ async def test_hourly_wages_count_toward_earnings(
     assert body["available_balance"] == 30.0
 
 
+async def test_clock_in_blocked_after_daily_hour_limit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    import uuid
+
+    await client.get("/api/v1/riders/me", headers=auth_headers)  # hourly rider row
+    uid = uuid.UUID(await _user_id(client, auth_headers))
+    now = datetime.now(UTC)
+    cap = get_settings().max_shift_hours
+    # A completed shift covering the whole daily allowance, within the last 24h.
+    async with sessionmaker() as session:
+        session.add(
+            RiderShift(
+                user_id=uid,
+                started_at=now - timedelta(hours=cap),
+                ended_at=now,
+                hourly_rate=15.0,
+                earnings=cap * 15.0,
+            )
+        )
+        await session.commit()
+
+    resp = await client.post("/api/v1/riders/shifts/clock-in", headers=auth_headers)
+    assert resp.status_code == 409, resp.text
+    assert "limit" in resp.json()["error"]["message"].lower()
+
+
+async def test_clock_out_caps_wages_at_the_limit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    import uuid
+
+    await client.get("/api/v1/riders/me", headers=auth_headers)
+    uid = uuid.UUID(await _user_id(client, auth_headers))
+    cap = get_settings().max_shift_hours
+    # An open shift that's been running well past the cap (rider left it on).
+    async with sessionmaker() as session:
+        session.add(
+            RiderShift(
+                user_id=uid,
+                started_at=datetime.now(UTC) - timedelta(hours=cap + 3),
+                ended_at=None,
+                hourly_rate=15.0,
+                earnings=0.0,
+            )
+        )
+        await session.commit()
+
+    resp = await client.post("/api/v1/riders/shifts/clock-out", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    # Paid for the cap, not the full (cap + 3) hours it ran.
+    assert resp.json()["earnings"] == round(cap * 15.0, 2)
+
+
+async def test_active_shift_reports_auto_clock_out_time(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    await client.get("/api/v1/riders/me", headers=auth_headers)
+    await client.post("/api/v1/riders/shifts/clock-in", headers=auth_headers)
+
+    active = await client.get("/api/v1/riders/shifts/active", headers=auth_headers)
+    assert active.status_code == 200, active.text
+    body = active.json()
+    assert body["must_end_by"] is not None
+    assert body["must_end_by"] > body["started_at"]
+
+
 async def test_admin_switch_to_per_delivery_stops_shifts(
     client: AsyncClient, auth_headers: dict[str, str], _admin_key: None
 ) -> None:

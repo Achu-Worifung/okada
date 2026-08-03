@@ -26,6 +26,7 @@ from app.modules.riders.deps import (
     RiderLocationStoreDep,
 )
 from app.modules.riders.location_store import eta_minutes_from_km
+from app.modules.riders.models import RiderShift
 from app.modules.riders.privacy import haversine_km, snap_position
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import (
@@ -66,6 +67,13 @@ def get_shift_service(
 ShiftServiceDep = Annotated[ShiftService, Depends(get_shift_service)]
 
 
+def _shift_read(shift: RiderShift, service: ShiftService) -> ShiftRead:
+    """Serialize a shift, filling in the auto–clock-out time for an open one."""
+    read = ShiftRead.model_validate(shift)
+    read.must_end_by = service.must_end_by(shift)
+    return read
+
+
 @router.get("/me", response_model=RiderRead)
 async def read_rider(user_id: CurrentUserId, service: RiderServiceDep) -> RiderRead:
     rider = await service.get_or_create(user_id)
@@ -91,16 +99,20 @@ async def set_region(
 
 @router.post("/shifts/clock-in", response_model=ShiftRead, status_code=201)
 async def clock_in(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
-    """Start a shift. Hourly-paid riders earn wages for the time on shift."""
+    """Start a shift. Hourly-paid riders earn wages for the time on shift.
+
+    Rejected with 409 once the rider has hit the daily hour limit — the app
+    reads ``must_end_by`` on the returned shift to auto–clock-out at the cap."""
     shift = await service.clock_in(user_id)
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.post("/shifts/clock-out", response_model=ShiftRead)
 async def clock_out(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
-    """End the current shift; wages are frozen from the elapsed time."""
+    """End the current shift; wages are frozen from the elapsed time (capped at
+    the hours still left in the rider's daily allowance)."""
     shift = await service.clock_out(user_id)
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.get("/shifts/active", response_model=ShiftRead)
@@ -109,7 +121,7 @@ async def active_shift(user_id: CurrentUserId, service: ShiftServiceDep) -> Shif
     shift = await service.active(user_id)
     if shift is None:
         raise NotFoundError("You are not clocked in.")
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.get("/shifts", response_model=list[ShiftRead])
@@ -120,7 +132,7 @@ async def list_shifts(
     shifts = await service.list_for_user(
         user_id, limit=pagination.limit, offset=pagination.offset
     )
-    return [ShiftRead.model_validate(s) for s in shifts]
+    return [_shift_read(s, service) for s in shifts]
 
 
 @router.post("/online", response_model=RiderRead)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError
@@ -62,12 +62,23 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
+def _hours_label(hours: float) -> str:
+    """A tidy '8-hour' / '8.5-hour' label for user-facing messages."""
+    text = str(int(hours)) if hours == int(hours) else str(hours)
+    return f"{text}-hour"
+
+
 class ShiftService:
     """Hourly-shift clock-in/out for launch riders.
 
     Only hourly-paid riders keep shifts; a per-delivery rider is paid per fare
     and has nothing to clock. Wages are frozen at clock-out from the elapsed
     time and the rate captured at clock-in.
+
+    A fatigue cap (``max_shift_hours``) limits how long a rider may be on shift
+    within any rolling 24 hours: they can't clock in once they've hit it, and a
+    shift's wages never exceed the hours still left in that allowance — so no one
+    can work (or bill) a straight 8-hour stretch and immediately start another.
     """
 
     def __init__(
@@ -80,12 +91,29 @@ class ShiftService:
         self._riders = riders
         self._settings = settings
 
+    async def _worked_seconds_recently(self, user_id: uuid.UUID) -> float:
+        """Seconds the rider has been on completed shifts in the last 24 hours."""
+        since = datetime.now(UTC) - timedelta(hours=24)
+        recent = await self._shifts.completed_since(user_id, since)
+        return sum(
+            max((_aware(s.ended_at) - _aware(s.started_at)).total_seconds(), 0.0)
+            for s in recent
+            if s.ended_at is not None
+        )
+
     async def clock_in(self, user_id: uuid.UUID) -> RiderShift:
         rider = await self._riders.get_by_user(user_id)
         if rider is None or rider.pay_mode is not RiderPayMode.HOURLY:
             raise ConflictError("Shifts are only for hourly-paid riders.")
         if await self._shifts.active_for_user(user_id) is not None:
             raise ConflictError("You are already clocked in.")
+        cap_s = self._settings.max_shift_hours * 3600
+        if cap_s and await self._worked_seconds_recently(user_id) >= cap_s:
+            raise ConflictError(
+                f"You've reached your {_hours_label(self._settings.max_shift_hours)} "
+                "limit for the day. Take a break — you can clock in again later.",
+                details={"max_shift_hours": self._settings.max_shift_hours},
+            )
         rate = rider.hourly_rate
         if rate is None:
             rate = self._settings.launch_hourly_rate
@@ -102,11 +130,28 @@ class ShiftService:
         if shift is None:
             raise ConflictError("You are not clocked in.")
         ended = datetime.now(UTC)
-        hours = max((ended - _aware(shift.started_at)).total_seconds() / 3600, 0.0)
+        elapsed = max((ended - _aware(shift.started_at)).total_seconds(), 0.0)
+        # Pay only up to what's left of the 24h allowance, so the day's wages
+        # never exceed the cap even across back-to-back shifts.
+        cap_s = self._settings.max_shift_hours * 3600
+        if cap_s:
+            allowance = max(cap_s - await self._worked_seconds_recently(user_id), 0.0)
+            paid = min(elapsed, allowance)
+        else:
+            paid = elapsed
         shift.ended_at = ended
-        shift.earnings = round(hours * shift.hourly_rate, 2)
+        shift.earnings = round(paid / 3600 * shift.hourly_rate, 2)
         await self._shifts.session.flush()
         return shift
+
+    def must_end_by(self, shift: RiderShift) -> datetime | None:
+        """When an open shift hits the single-stretch cap and should auto-end.
+
+        None for a closed shift or when the cap is disabled — the app polls this
+        to clock a rider out at the limit rather than let a shift run forever."""
+        if shift.ended_at is not None or not self._settings.max_shift_hours:
+            return None
+        return _aware(shift.started_at) + timedelta(hours=self._settings.max_shift_hours)
 
     async def active(self, user_id: uuid.UUID) -> RiderShift | None:
         return await self._shifts.active_for_user(user_id)
