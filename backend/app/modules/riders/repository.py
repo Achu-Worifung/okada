@@ -73,3 +73,19 @@ class RiderShiftRepository(BaseRepository[RiderShift]):
             )
         )
         return float(result.scalar_one())
+
+    async def completed_since(
+        self, user_id: uuid.UUID, since: datetime
+    ) -> list[RiderShift]:
+        """Closed shifts the rider started on/after ``since``.
+
+        Durations are summed in Python (dialect-agnostic — no interval maths in
+        SQL) to measure how long they've been on shift in a recent window."""
+        result = await self.session.execute(
+            select(RiderShift).where(
+                RiderShift.user_id == user_id,
+                RiderShift.ended_at.is_not(None),
+                RiderShift.started_at >= since,
+            )
+        )
+        return list(result.scalars().all())

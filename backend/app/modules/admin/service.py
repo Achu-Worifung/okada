@@ -24,12 +24,10 @@ from app.modules.enums import (
     DeliveryStatus,
     DocumentStatus,
     DocumentType,
-    RiderPayMode,
     UserRole,
     VerificationStatus,
 )
 from app.modules.riders.models import Rider
-from app.modules.riders.repository import RiderRepository
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
 from app.modules.verification.service import derive_status
@@ -54,11 +52,8 @@ def _start_of_today() -> datetime:
 
 
 class AdminService:
-    def __init__(
-        self, repository: AdminRepository, riders: RiderRepository
-    ) -> None:
+    def __init__(self, repository: AdminRepository) -> None:
         self._repo = repository
-        self._riders = riders
 
     # --- Overview ---------------------------------------------------------
 
@@ -213,30 +208,6 @@ class AdminService:
         hourly = (await self._repo.hourly_earnings_by_rider([user_id])).get(user_id, 0.0)
         return self._driver_row(user, rider, docs, earnings, hourly)
 
-    async def set_pay_mode(
-        self,
-        user_id: uuid.UUID,
-        pay_mode: RiderPayMode,
-        hourly_rate: float | None,
-    ) -> AdminDriverRead:
-        """Switch a rider between hourly (launch) and per-delivery pay."""
-        found = await self._repo.get_driver(user_id)
-        if found is None or found[0].role is not UserRole.RIDER:
-            raise NotFoundError("Driver not found.")
-        _, rider = found
-        # A rate only makes sense while hourly; drop it otherwise so a rider
-        # flipped to per-delivery doesn't carry a stale rate.
-        rate = hourly_rate if pay_mode is RiderPayMode.HOURLY else None
-        if rider is None:
-            await self._riders.add(
-                Rider(user_id=user_id, pay_mode=pay_mode, hourly_rate=rate)
-            )
-        else:
-            rider.pay_mode = pay_mode
-            rider.hourly_rate = rate
-            await self._riders.session.flush()
-        return await self.get_driver(user_id)
-
     @staticmethod
     def _driver_row(
         user: User,
@@ -256,8 +227,6 @@ class AdminService:
             vehicle=rider.vehicle if rider else None,
             verification_status=derive_status(documents),
             region_id=rider.region_id if rider else None,
-            pay_mode=rider.pay_mode if rider else RiderPayMode.PER_DELIVERY,
-            hourly_rate=rider.hourly_rate if rider else None,
             completed_deliveries=completed,
             total_earned=round(total, 2),
             hourly_earned=round(hourly_earned, 2),

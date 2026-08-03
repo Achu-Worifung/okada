@@ -19,8 +19,6 @@ class RiderRead(BaseModel):
     vehicle: str | None
     current_lat: float | None
     current_lng: float | None
-    pay_mode: RiderPayMode
-    hourly_rate: float | None
 
 
 class RiderOnlineUpdate(BaseModel):
@@ -73,4 +71,7 @@ class ShiftRead(BaseModel):
     ended_at: datetime | None
     hourly_rate: float
     earnings: float
+    # For an open shift: when it hits the fatigue cap and should auto–clock-out.
+    # Null once closed (or when the cap is disabled).
+    must_end_by: datetime | None = None
 

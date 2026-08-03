@@ -226,7 +226,7 @@ live; the delivery ends `delivered` / `paid`.
 | WS     | `/track/{id}?token=`          | Live status/location stream      |
 | POST   | `/admin/notifications`        | Broadcast a push/inbox announcement |
 | GET/POST | `/admin/regions`            | Manage service areas + rider caps |
-| PATCH  | `/admin/drivers/{id}/pay`     | Switch a rider hourly ↔ per-delivery |
+| GET/PATCH | `/admin/settings`          | Launch hourly-pay switch (on/off + rate) |
 | POST   | `/developer/register` · `/login` | Self-serve partner account    |
 | GET    | `/developer/keys` · `POST`    | List / mint API keys             |
 | POST   | `/partner/deliveries`         | Book a delivery with an API key   |

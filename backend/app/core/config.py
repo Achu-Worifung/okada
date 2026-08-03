@@ -161,6 +161,10 @@ class Settings(BaseSettings):
     # per-delivery from the admin console once the market can sustain it.
     launch_hourly_pay: bool = True
     launch_hourly_rate: float = 15.0  # GH₵ per hour on shift
+    # Fatigue cap: the most a rider may be clocked on within any rolling 24h.
+    # A rider can't clock in once they've hit it, a single shift's wages are
+    # capped at it, and the app uses it to auto–clock-out. Set to 0 to disable.
+    max_shift_hours: float = 8.0
 
     @field_validator("cors_origins", mode="before")
     @classmethod

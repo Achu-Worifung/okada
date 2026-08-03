@@ -1,4 +1,4 @@
-"""service regions, rider hourly pay + shifts, and onboarding flags
+"""service regions, launch hourly pay (shifts + platform switch), onboarding
 
 Revision ID: 0015_regions_hourly_onboarding
 Revises: 0014_developer_accounts
@@ -6,8 +6,11 @@ Create Date: 2026-08-03
 
 Adds:
   * ``regions`` — service areas riders sign up to, each with a rider cap.
-  * ``riders.region_id`` / ``riders.pay_mode`` / ``riders.hourly_rate``.
+  * ``riders.region_id``.
   * ``rider_shifts`` — hourly clock-in/out spans for launch riders.
+  * ``platform_settings`` — the platform-wide launch hourly-pay switch (a single
+    row created lazily by the app; whether riders are paid hourly is a global
+    launch state, not a per-rider attribute).
   * ``users`` walkthrough flags (sender/rider coach marks + first-ride flag).
 
 Seeds a starter set of Ghana service regions (rider_cap NULL ⇒ the platform
@@ -24,8 +27,6 @@ revision: str = "0015_regions_hourly_onboarding"
 down_revision: str | None = "0014_developer_accounts"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
-
-rider_pay_mode = sa.Enum("hourly", "per_delivery", name="rider_pay_mode")
 
 _SEED_REGIONS = [
     ("Greater Accra", "greater-accra"),
@@ -58,8 +59,7 @@ def upgrade() -> None:
         ],
     )
 
-    # --- riders: region + pay mode ---------------------------------------
-    rider_pay_mode.create(op.get_bind(), checkfirst=True)
+    # --- riders: service region ------------------------------------------
     op.add_column(
         "riders",
         sa.Column(
@@ -70,11 +70,16 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_riders_region_id", "riders", ["region_id"])
-    op.add_column(
-        "riders",
-        sa.Column("pay_mode", rider_pay_mode, nullable=False, server_default="per_delivery"),
+
+    # --- platform_settings (launch hourly-pay switch) --------------------
+    op.create_table(
+        "platform_settings",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("hourly_pay_enabled", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("hourly_rate", sa.Float(), nullable=False, server_default="15"),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
-    op.add_column("riders", sa.Column("hourly_rate", sa.Float(), nullable=True))
 
     # --- rider_shifts -----------------------------------------------------
     op.create_table(
@@ -118,11 +123,10 @@ def downgrade() -> None:
     op.drop_index("ix_rider_shifts_user_id", table_name="rider_shifts")
     op.drop_table("rider_shifts")
 
-    op.drop_column("riders", "hourly_rate")
-    op.drop_column("riders", "pay_mode")
+    op.drop_table("platform_settings")
+
     op.drop_index("ix_riders_region_id", table_name="riders")
     op.drop_column("riders", "region_id")
-    rider_pay_mode.drop(op.get_bind(), checkfirst=True)
 
     op.drop_index("ix_regions_slug", table_name="regions")
     op.drop_table("regions")

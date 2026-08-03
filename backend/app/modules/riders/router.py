@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep
-from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ProviderError,
+)
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -17,7 +22,9 @@ from app.modules.deliveries.schemas import (
     DeliveryStatusUpdate,
     StopComplete,
 )
+from app.modules.enums import RiderPayMode
 from app.modules.payouts.repository import PayoutRepository
+from app.modules.platform.deps import PlatformSettingsServiceDep
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.riders.deps import (
     DeliveryServiceDep,
@@ -26,6 +33,7 @@ from app.modules.riders.deps import (
     RiderLocationStoreDep,
 )
 from app.modules.riders.location_store import eta_minutes_from_km
+from app.modules.riders.models import RiderShift
 from app.modules.riders.privacy import haversine_km, snap_position
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import (
@@ -46,24 +54,31 @@ logger = get_logger(__name__)
 
 router = APIRouter(prefix="/riders", tags=["riders"])
 
-def get_rider_service(
-    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
-) -> RiderService:
-    return RiderService(RiderRepository(session), settings)
+def get_rider_service(session: DbSession) -> RiderService:
+    return RiderService(RiderRepository(session))
 
 
 RiderServiceDep = Annotated[RiderService, Depends(get_rider_service)]
 
 
 def get_shift_service(
-    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+    platform: PlatformSettingsServiceDep,
 ) -> ShiftService:
     return ShiftService(
-        RiderShiftRepository(session), RiderRepository(session), settings
+        RiderShiftRepository(session), RiderRepository(session), settings, platform
     )
 
 
 ShiftServiceDep = Annotated[ShiftService, Depends(get_shift_service)]
+
+
+def _shift_read(shift: RiderShift, service: ShiftService) -> ShiftRead:
+    """Serialize a shift, filling in the auto–clock-out time for an open one."""
+    read = ShiftRead.model_validate(shift)
+    read.must_end_by = service.must_end_by(shift)
+    return read
 
 
 @router.get("/me", response_model=RiderRead)
@@ -91,16 +106,20 @@ async def set_region(
 
 @router.post("/shifts/clock-in", response_model=ShiftRead, status_code=201)
 async def clock_in(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
-    """Start a shift. Hourly-paid riders earn wages for the time on shift."""
+    """Start a shift. Hourly-paid riders earn wages for the time on shift.
+
+    Rejected with 409 once the rider has hit the daily hour limit — the app
+    reads ``must_end_by`` on the returned shift to auto–clock-out at the cap."""
     shift = await service.clock_in(user_id)
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.post("/shifts/clock-out", response_model=ShiftRead)
 async def clock_out(user_id: CurrentUserId, service: ShiftServiceDep) -> ShiftRead:
-    """End the current shift; wages are frozen from the elapsed time."""
+    """End the current shift; wages are frozen from the elapsed time (capped at
+    the hours still left in the rider's daily allowance)."""
     shift = await service.clock_out(user_id)
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.get("/shifts/active", response_model=ShiftRead)
@@ -109,7 +128,7 @@ async def active_shift(user_id: CurrentUserId, service: ShiftServiceDep) -> Shif
     shift = await service.active(user_id)
     if shift is None:
         raise NotFoundError("You are not clocked in.")
-    return ShiftRead.model_validate(shift)
+    return _shift_read(shift, service)
 
 
 @router.get("/shifts", response_model=list[ShiftRead])
@@ -120,7 +139,7 @@ async def list_shifts(
     shifts = await service.list_for_user(
         user_id, limit=pagination.limit, offset=pagination.offset
     )
-    return [ShiftRead.model_validate(s) for s in shifts]
+    return [_shift_read(s, service) for s in shifts]
 
 
 @router.post("/online", response_model=RiderRead)
@@ -128,6 +147,7 @@ async def set_online(
     payload: RiderOnlineUpdate,
     user_id: CurrentUserId,
     service: RiderServiceDep,
+    shifts: ShiftServiceDep,
     locations: RiderLocationStoreDep,
     verification: VerificationServiceDep,
 ) -> RiderRead:
@@ -137,6 +157,14 @@ async def set_online(
         raise ForbiddenError(
             "Complete rider verification before going online.",
             details={"reason": "verification_required"},
+        )
+    # A rider who's hit their fatigue cap can't go back online to keep taking
+    # jobs. Going offline is always allowed.
+    if payload.is_online and await shifts.at_daily_limit(user_id):
+        raise ConflictError(
+            "You've reached your daily hour limit. Take a break — you can go "
+            "online again later.",
+            details={"reason": "hour_limit_reached"},
         )
     rider = await service.set_online(user_id, payload)
     # Mirror availability into the live geo-index/presence.
@@ -336,7 +364,7 @@ async def rider_delivery_history(
 async def rider_earnings(
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
-    rider_service: RiderServiceDep,
+    platform: PlatformSettingsServiceDep,
     session: DbSession,
 ) -> RiderEarningsRead:
     """Completed-delivery count and earnings — fare from deliveries plus wages
@@ -344,14 +372,18 @@ async def rider_earnings(
     completed, delivery_earned = await service.earnings_for_rider(user_id)
     hourly_earned = await RiderShiftRepository(session).total_earnings(user_id)
     withdrawn = await PayoutRepository(session).withdrawn_total(user_id)
-    rider = await rider_service.get_or_create(user_id)
+    # Pay mode is a platform-wide launch state, the same for every rider.
+    settings = await platform.get()
+    pay_mode = (
+        RiderPayMode.HOURLY if settings.hourly_pay_enabled else RiderPayMode.PER_DELIVERY
+    )
     total = round(delivery_earned + hourly_earned, 2)
     return RiderEarningsRead(
         completed_deliveries=completed,
         total_earned=total,
         total_withdrawn=withdrawn,
         available_balance=round(total - withdrawn, 2),
-        pay_mode=rider.pay_mode,
+        pay_mode=pay_mode,
         delivery_earned=round(delivery_earned, 2),
         hourly_earned=round(hourly_earned, 2),
     )

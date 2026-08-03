@@ -25,11 +25,12 @@ from app.modules.admin.schemas import (
     AnnouncementCreate,
     AnnouncementResult,
     DocumentReviewRequest,
-    DriverPayUpdate,
 )
 from app.modules.enums import DeliveryStatus
 from app.modules.notifications.announcements import AnnouncementService
 from app.modules.notifications.fcm import get_firebase_sender
+from app.modules.platform.deps import PlatformSettingsServiceDep
+from app.modules.platform.schemas import PlatformSettingsRead, PlatformSettingsUpdate
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
 from app.modules.verification.deps import AdminGuard, VerificationServiceDep
@@ -99,12 +100,22 @@ async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDrive
     return await service.get_driver(user_id)
 
 
-@router.patch("/drivers/{user_id}/pay", response_model=AdminDriverRead)
-async def set_driver_pay(
-    user_id: uuid.UUID, payload: DriverPayUpdate, service: AdminServiceDep
-) -> AdminDriverRead:
-    """Switch a rider between launch hourly pay and per-delivery pay."""
-    return await service.set_pay_mode(user_id, payload.pay_mode, payload.hourly_rate)
+# --- Launch settings ------------------------------------------------------
+
+
+@router.get("/settings", response_model=PlatformSettingsRead)
+async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsRead:
+    """Platform launch controls — currently the hourly-pay incentive."""
+    return PlatformSettingsRead.model_validate(await service.get())
+
+
+@router.patch("/settings", response_model=PlatformSettingsRead)
+async def update_settings(
+    payload: PlatformSettingsUpdate, service: PlatformSettingsServiceDep
+) -> PlatformSettingsRead:
+    """Turn the launch hourly-pay incentive on/off platform-wide, or change its
+    rate. Off means every rider is on per-delivery pay and can't clock shifts."""
+    return PlatformSettingsRead.model_validate(await service.update(payload))
 
 
 # --- Regions --------------------------------------------------------------
