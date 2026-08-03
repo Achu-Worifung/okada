@@ -19,13 +19,29 @@ _MAX_DESTINATIONS_PER_REQUEST = 25
 
 
 class GoogleGeoProvider(GeoProvider):
-    def __init__(self, api_key: str) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        country_code: str | None = None,
+        bias: tuple[float, float] | None = None,
+    ) -> None:
         self._key = api_key
+        # ISO 3166-1 alpha-2 to restrict results to; None searches worldwide.
+        self._country_code = country_code.lower() if country_code else None
+        # Optional (lat, lng) centre that pulls nearby results up the ranking.
+        self._bias = bias
 
     async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
+        params = {"input": query, "key": self._key}
+        if self._country_code is not None:
+            params["components"] = f"country:{self._country_code}"
+        if self._bias is not None:
+            # A radius-less point bias: prefer results near here, don't exclude
+            # anything further out.
+            params["locationbias"] = f"point:{self._bias[0]},{self._bias[1]}"
         data = await self._get(
-            "https://maps.googleapis.com/maps/api/place/autocomplete/json",
-            {"input": query, "components": "country:gh", "key": self._key},
+            "https://maps.googleapis.com/maps/api/place/autocomplete/json", params
         )
         suggestions: list[PlaceSuggestion] = []
         for item in data.get("predictions", []):

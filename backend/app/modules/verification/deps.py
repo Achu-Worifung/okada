@@ -1,6 +1,7 @@
 """Dependencies for the verification module: the service and the admin guard."""
 from __future__ import annotations
 
+import hashlib
 import secrets
 from typing import Annotated
 
@@ -10,13 +11,14 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenError
 from app.core.security import DbSession
 from app.core.storage import build_file_storage
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.verification.repository import RiderDocumentRepository
 from app.modules.verification.service import VerificationService
 
 
 def get_verification_service(
     session: DbSession,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> VerificationService:
     return VerificationService(
         RiderDocumentRepository(session),
@@ -31,6 +33,8 @@ VerificationServiceDep = Annotated[
 
 
 async def require_admin(
+    # Raw config, not runtime settings: the key that gates every admin route
+    # must not depend on a database read, nor be reachable from the console.
     settings: Annotated[Settings, Depends(get_settings)],
     x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
 ) -> None:
@@ -48,3 +52,20 @@ async def require_admin(
 
 
 AdminGuard = Depends(require_admin)
+
+
+async def admin_actor(
+    x_admin_key: Annotated[str | None, Header(alias="X-Admin-Key")] = None,
+) -> str:
+    """A short fingerprint of the admin key, for audit rows.
+
+    Hashed, never the key itself — an audit log is read far more widely than the
+    secret that authorises writes. Only reachable behind :data:`AdminGuard`, so
+    by the time this runs the key is known good.
+    """
+    if not x_admin_key:
+        return "unknown"
+    return hashlib.sha256(x_admin_key.encode()).hexdigest()[:12]
+
+
+AdminActorDep = Annotated[str, Depends(admin_actor)]

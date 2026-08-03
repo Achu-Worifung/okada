@@ -144,6 +144,19 @@ class ServerErrorEnvelopeMiddleware:
             await response(scope, receive, send)
 
 
+def _serialisable(errors: list[dict]) -> list[dict]:
+    """Pydantic errors, with the ``ctx`` payload rendered as text.
+
+    A validator that raises ``ValueError`` puts the exception *object* in
+    ``ctx``, which json.dumps can't encode — so without this, a custom field
+    validator turns its own 422 into a 500.
+    """
+    return [
+        {**e, "ctx": {k: str(v) for k, v in e["ctx"].items()}} if e.get("ctx") else e
+        for e in errors
+    ]
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach handlers that render the uniform error envelope."""
 
@@ -162,7 +175,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=_envelope(
                 "validation_error",
                 "Request validation failed.",
-                {"errors": exc.errors()},
+                {"errors": _serialisable(exc.errors())},
             ),
         )
 

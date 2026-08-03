@@ -75,6 +75,33 @@ GOOGLE_MAPS_API_KEY=...     # Places + Distance Matrix (+ Maps SDK for the app)
 PAYSTACK_SECRET_KEY=...     # Paystack Transactions (test or live secret key)
 ```
 
+### Platform settings live in the database, not in `.env`
+
+The operational knobs — pricing, dispatch tuning, location-search scope, the
+rider shift cap, the delivery distance limit, rider verification and the launch
+hourly-pay incentive — are stored server-side and edited from the **admin
+console → Settings**. A change is live platform-wide on the next request, with
+no redeploy, and every change is written to a log in the same panel.
+
+The matching environment variables are **seeds**: each is read once, when the
+app first creates the settings row on an empty database, and ignored from then
+on. Editing `.env` afterwards changes nothing.
+
+Two deliberate exceptions stay in the environment, because a stored value would
+be a control that lies: `WEBHOOK_MAX_RETRIES` (Celery binds it when the worker
+starts) and the OTP/partner/developer rate limits (the limiter is intentionally
+database-free so it stays cheap in front of the auth path). Secrets, connection
+strings, `JWT_SECRET` and `ADMIN_API_KEY` stay in the environment too — the key
+that gates the console must not be editable from it.
+
+> **Location search** is worldwide by default, so the app can be booked and used
+> from anywhere. Set the country to `gh` under Settings → Location search to
+> confine autocomplete to Ghana for launch, and optionally set a search bias
+> (Accra is `5.6037`/`-0.1870`) to rank nearby results higher without excluding
+> the rest. Real geocoding needs no account — turning on "Use a real geocoder"
+> switches search to the free Photon + OSRM stack while OTP and payments stay
+> fake.
+
 > **In-trip calling** is masked: rider ↔ sender and rider ↔ recipient reach each
 > other through a temporary Twilio Proxy number for the life of the trip, so no
 > real number is ever exposed; the session is torn down when the trip completes.

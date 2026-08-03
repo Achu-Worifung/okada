@@ -19,33 +19,45 @@ logger = get_logger(__name__)
 # coordinates inside the place_id: "osm:<lat>,<lng>:<address>".
 _PLACE_ID_PREFIX = "osm:"
 
-# Bias + restrict results to Ghana (bbox = minLon,minLat,maxLon,maxLat).
-_GHANA_BBOX = "-3.26,4.73,1.20,11.18"
-_ACCRA = ("5.6037", "-0.1870")
+# Suggestions shown per search.
+_LIMIT = 8
 
 # Photon rejects generic client user agents (403), so identify the app.
 _HEADERS = {"User-Agent": "soma-delivery/0.1 (development)"}
 
 
 class PhotonGeoProvider(GeoProvider):
+    def __init__(
+        self,
+        *,
+        country_code: str | None = None,
+        bias: tuple[float, float] | None = None,
+    ) -> None:
+        # ISO 3166-1 alpha-2 to restrict results to; None searches worldwide.
+        self._country_code = country_code.lower() if country_code else None
+        # Optional (lat, lng) centre that pulls nearby results up the ranking.
+        self._bias = bias
+
     async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
         q = query.strip()
         if not q:
             return []
-        data = await self._get(
-            "https://photon.komoot.io/api/",
-            {
-                "q": q,
-                "limit": "8",
-                "lang": "en",
-                "lat": _ACCRA[0],
-                "lon": _ACCRA[1],
-                "bbox": _GHANA_BBOX,
-            },
-        )
+        # Photon has no country parameter — it is filtered from the response
+        # below — so over-fetch when restricted, or the whole page can be
+        # foreign matches that filter down to nothing.
+        limit = _LIMIT if self._country_code is None else _LIMIT * 4
+        params = {"q": q, "limit": str(limit), "lang": "en"}
+        if self._bias is not None:
+            bias_lat, bias_lng = self._bias
+            params["lat"], params["lon"] = f"{bias_lat:.6f}", f"{bias_lng:.6f}"
+        data = await self._get("https://photon.komoot.io/api/", params)
         suggestions: list[PlaceSuggestion] = []
         for feature in data.get("features", []):
             props = feature.get("properties", {})
+            if self._country_code is not None:
+                code = (props.get("countrycode") or "").lower()
+                if code != self._country_code:
+                    continue
             coords = feature.get("geometry", {}).get("coordinates") or []
             if len(coords) < 2:
                 continue
@@ -57,7 +69,9 @@ class PhotonGeoProvider(GeoProvider):
                 value = props.get(key)
                 if value and value != title and value not in detail_parts:
                     detail_parts.append(value)
-            subtitle = ", ".join(detail_parts) or props.get("country", "Ghana")
+            # The country disambiguates results now that search is worldwide, so
+            # it is the subtitle when nothing more specific is available.
+            subtitle = ", ".join(detail_parts) or props.get("country", "")
             address = ", ".join([title, *detail_parts])
 
             suggestions.append(
@@ -67,6 +81,8 @@ class PhotonGeoProvider(GeoProvider):
                     subtitle=subtitle,
                 )
             )
+            if len(suggestions) == _LIMIT:
+                break
         return suggestions
 
     async def resolve(self, place_id: str) -> GeoPoint:

@@ -18,15 +18,21 @@ from app.modules.api_keys import webhooks
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead
+from app.modules.platform.runtime import load_runtime_settings
 
 logger = get_logger(__name__)
 
+# Bound at import because Celery reads it off the decorator — the one webhook
+# knob that stays in config, since a stored value could not take effect until
+# the worker restarted.
 _settings = get_settings()
 
 
 async def _emit(delivery_id: uuid.UUID, status: str) -> None:
-    settings = get_settings()
     async with SessionFactory() as session:
+        # The timeout is operator-tunable, so read it from the settings row —
+        # unlike ``max_retries`` below, which Celery binds at import.
+        settings = await load_runtime_settings(session)
         delivery = await DeliveryRepository(session).get_with_events(delivery_id)
         if delivery is None:
             return

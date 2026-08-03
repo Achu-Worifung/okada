@@ -5,8 +5,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.schemas import (
     EtaResponse,
     FareBreakdown,
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/pricing", tags=["pricing"])
 
 
 def get_pricing_service(
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> PricingService:
     return PricingService(settings)
 

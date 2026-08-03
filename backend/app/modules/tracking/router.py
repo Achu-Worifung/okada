@@ -21,6 +21,7 @@ from app.core.redis import get_redis, redis_enabled
 from app.core.security import DbSession, decode_token
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.dispatch.offer_store import OfferStore
+from app.modules.platform.runtime import load_runtime_settings
 from app.modules.riders.deps import OptionalRiderLocationStoreDep
 from app.modules.tracking.broadcaster import (
     DeliveryBroadcaster,
@@ -71,6 +72,8 @@ async def track_delivery(
     websocket: WebSocket,
     delivery_id: uuid.UUID,
     token: Annotated[str, Query()],
+    # Raw config: this handler only needs the JWT secret, and a handshake that
+    # fails auth should be rejected without touching the database.
     settings: Annotated[Settings, Depends(get_settings)],
     broadcaster: Annotated[DeliveryBroadcaster, Depends(get_broadcaster)],
     session_factory: Annotated[
@@ -118,8 +121,13 @@ async def track_delivery(
 async def rider_stream(
     websocket: WebSocket,
     token: Annotated[str, Query()],
+    # As above: authenticate off raw config, then read the operator-tunable
+    # offer TTL below, once the connection is known to be legitimate.
     settings: Annotated[Settings, Depends(get_settings)],
     broadcaster: Annotated[DeliveryBroadcaster, Depends(get_broadcaster)],
+    session_factory: Annotated[
+        async_sessionmaker[AsyncSession], Depends(get_session_factory)
+    ],
 ) -> None:
     """Stream job offers (and other rider-directed events) to an online rider.
 
@@ -140,7 +148,9 @@ async def rider_stream(
     await websocket.accept()
 
     if redis_enabled():
-        offers = OfferStore(get_redis(), state_ttl_s=settings.dispatch_deadline_s + 60)
+        async with session_factory() as session:
+            deadline_s = (await load_runtime_settings(session)).dispatch_deadline_s
+        offers = OfferStore(get_redis(), state_ttl_s=deadline_s + 60)
         pending_offer = await offers.get_rider_offer(user_id)
         if pending_offer is not None:
             await websocket.send_json(pending_offer)

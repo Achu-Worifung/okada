@@ -215,12 +215,76 @@ export type AdminDriverPage = {
   items: AdminDriver[];
 };
 
-/** The platform-wide launch controls (`app/modules/platform/schemas.py`). */
+/**
+ * Every operator-tunable knob (`app/modules/platform/schemas.py`).
+ *
+ * These are stored server-side, not environment variables: the env seeds each
+ * one the first time the settings row is read and is ignored afterwards, so
+ * this console is where they actually live. A change is live platform-wide on
+ * the next request, with no redeploy.
+ */
 export type PlatformSettings = {
+  // Launch incentive
   hourly_pay_enabled: boolean;
   hourly_rate: number;
-  /** Read-only, from server config: the cap a region falls back to. */
+
+  // Maps / location search
+  maps_live: boolean;
+  /** ISO 3166-1 alpha-2, or "" for worldwide search. */
+  maps_country_code: string;
+  maps_bias_lat: number | null;
+  maps_bias_lng: number | null;
+
+  // Pricing
+  pricing_base_fare: number;
+  pricing_per_km: number;
+  pricing_service_fee: number;
+  pricing_min_fare: number;
+
+  // Delivery constraints
+  max_delivery_distance_km: number;
+
+  // Riders
+  max_shift_hours: number;
   default_region_rider_cap: number;
+
+  // Dispatch
+  dispatch_offer_timeout_s: number;
+  dispatch_offer_grace_s: number;
+  dispatch_radius_km: number;
+  dispatch_radius_max_km: number;
+  dispatch_radius_step_km: number;
+  dispatch_retry_backoff_s: number;
+  dispatch_deadline_s: number;
+  rider_presence_ttl_s: number;
+
+  // Verification
+  require_rider_verification: boolean;
+
+  // Webhooks
+  webhook_timeout_s: number;
+
+  /**
+   * Read-only: production enforces rider verification whatever the toggle
+   * says, so the console can show the switch as overridden rather than letting
+   * an operator believe they turned it off.
+   */
+  verification_enforced: boolean;
+};
+
+/** Any subset of the settings — omitted fields are left alone. */
+export type PlatformSettingsUpdate = Partial<
+  Omit<PlatformSettings, "verification_enforced">
+>;
+
+/** One field an operator changed (`GET /admin/settings/history`). */
+export type PlatformSettingsChange = {
+  field: string;
+  old_value: string;
+  new_value: string;
+  /** A fingerprint of the admin key used, not a person. */
+  actor: string;
+  created_at: string;
 };
 
 /** A service area, with its rider cap and how full it is. */
@@ -309,14 +373,14 @@ export const adminApi = {
 
   settings: (key: string) => adminRequest<PlatformSettings>(key, "/admin/settings"),
 
-  updateSettings: (
-    key: string,
-    body: { hourly_pay_enabled?: boolean; hourly_rate?: number },
-  ) =>
+  updateSettings: (key: string, body: PlatformSettingsUpdate) =>
     adminRequest<PlatformSettings>(key, "/admin/settings", {
       method: "PATCH",
       body,
     }),
+
+  settingsHistory: (key: string) =>
+    adminRequest<PlatformSettingsChange[]>(key, "/admin/settings/history"),
 
   regions: (key: string) => adminRequest<AdminRegion[]>(key, "/admin/regions"),
 

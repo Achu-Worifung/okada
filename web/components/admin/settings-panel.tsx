@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Button, Notice } from "@/components/developers/ui";
 import {
   ConfirmAction,
@@ -8,22 +8,38 @@ import {
   RefreshButton,
   Toggle,
   UpdatedStamp,
-  money,
+  relativeTime,
 } from "@/components/admin/ui";
-import { ApiError, adminApi, type PlatformSettings } from "@/lib/admin-api";
+import {
+  SECTIONS,
+  consequenceOf,
+  type Field,
+  type SettingKey,
+} from "@/components/admin/settings-fields";
+import {
+  ApiError,
+  adminApi,
+  type PlatformSettings,
+  type PlatformSettingsChange,
+  type PlatformSettingsUpdate,
+} from "@/lib/admin-api";
 
-/** A rate change this large is a decimal-point slip until proven otherwise. */
-const BIG_RATE_CHANGE = 0.25;
+/** What a field holds while it's being edited: text for numbers, bool for toggles. */
+type Draft = Record<SettingKey, string | boolean | null>;
 
 /**
- * Hourly pay: the platform-wide launch incentive.
+ * The platform's operating controls.
  *
- * One global switch, not a per-rider flag. Every transition here moves real
- * money for every rider on the platform immediately, so all three — on, off,
- * and a large rate change — go through a two-step confirm that names the
- * consequence. The plain rate nudge (a cedi either way) does not; making the
- * safe edit as expensive as the dangerous one just teaches people to click
- * through both.
+ * These are not environment variables. The server seeds each one from the
+ * environment the first time it reads the settings row and ignores it after
+ * that, so this panel is where they actually live — and every save is live
+ * platform-wide on the next request, with no deploy and no rollback but another
+ * save. That is the whole reason for the confirm-gates and the change log:
+ * there is no commit behind any of this.
+ *
+ * The form is generated from `settings-fields.ts` rather than written out. With
+ * this many inputs, hand-building each one is how a missing bound or a stale
+ * label gets in.
  */
 export function SettingsPanel({
   adminKey,
@@ -35,8 +51,8 @@ export function SettingsPanel({
   onSaved?: (settings: PlatformSettings) => void;
 }) {
   const [saved, setSaved] = useState<PlatformSettings | null>(null);
-  const [enabled, setEnabled] = useState(false);
-  const [rate, setRate] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [history, setHistory] = useState<PlatformSettingsChange[]>([]);
   const [readAt, setReadAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -46,8 +62,7 @@ export function SettingsPanel({
 
   const apply = useCallback((settings: PlatformSettings) => {
     setSaved(settings);
-    setEnabled(settings.hourly_pay_enabled);
-    setRate(String(settings.hourly_rate));
+    setDraft(toDraft(settings));
     setReadAt(new Date());
   }, []);
 
@@ -55,7 +70,11 @@ export function SettingsPanel({
     async ({ keepEdits }: { keepEdits: boolean } = { keepEdits: false }) => {
       setBusy(true);
       try {
-        const next = await adminApi.settings(adminKey);
+        const [next, log] = await Promise.all([
+          adminApi.settings(adminKey),
+          adminApi.settingsHistory(adminKey),
+        ]);
+        setHistory(log);
         // A background re-read must never overwrite something half-typed.
         if (keepEdits) {
           setSaved(next);
@@ -91,26 +110,27 @@ export function SettingsPanel({
     return () => window.removeEventListener("focus", onFocus);
   }, [load]);
 
-  const parsedRate = Number(rate);
-  const rateValid = rate.trim() !== "" && Number.isFinite(parsedRate) && parsedRate >= 0;
-  const togglingOn = saved !== null && enabled && !saved.hourly_pay_enabled;
-  const togglingOff = saved !== null && !enabled && saved.hourly_pay_enabled;
-  const rateChanged = saved !== null && rateValid && parsedRate !== saved.hourly_rate;
-  const dirty = togglingOn || togglingOff || rateChanged;
+  const { changed, invalid, patch } = useMemo(
+    () => diff(saved, draft),
+    [saved, draft],
+  );
 
-  // A rate that moves by a quarter is more likely a typo than a decision.
-  const bigRateJump =
-    saved !== null &&
-    rateChanged &&
-    saved.hourly_rate > 0 &&
-    Math.abs(parsedRate - saved.hourly_rate) / saved.hourly_rate >= BIG_RATE_CHANGE;
-
-  const needsConfirm = togglingOn || togglingOff || bigRateJump;
+  const consequences = useMemo(() => {
+    if (!saved || !draft) return [];
+    return changed
+      .map((key) => consequenceOf(key, saved, draft))
+      .filter((c): c is string => c !== null);
+  }, [changed, saved, draft]);
 
   // Drop the armed confirm the moment the thing being confirmed changes.
   useEffect(() => {
     setArmed(false);
-  }, [enabled, rate]);
+  }, [draft]);
+
+  function set(key: SettingKey, value: string | boolean | null) {
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+    setDone(null);
+  }
 
   function reset() {
     if (saved) apply(saved);
@@ -118,23 +138,20 @@ export function SettingsPanel({
   }
 
   async function save() {
-    if (!rateValid) return setError("Enter an hourly rate of 0 or more.");
+    if (invalid.length > 0) return;
     setBusy(true);
     setError(null);
     setDone(null);
     try {
-      const next = await adminApi.updateSettings(adminKey, {
-        hourly_pay_enabled: enabled,
-        hourly_rate: parsedRate,
-      });
+      const next = await adminApi.updateSettings(adminKey, patch);
       apply(next);
       setArmed(false);
       onSaved?.(next);
       setDone(
-        next.hourly_pay_enabled
-          ? `Hourly pay is on at ${money(next.hourly_rate)} per hour.`
-          : "Hourly pay is off — every rider is back on per-delivery pay.",
+        `Saved. ${changed.length} setting${changed.length === 1 ? "" : "s"} ` +
+          "now live across the platform.",
       );
+      setHistory(await adminApi.settingsHistory(adminKey));
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) return onAuthError();
       setError(
@@ -145,166 +162,377 @@ export function SettingsPanel({
     }
   }
 
-  if (loading) {
+  if (loading || !saved || !draft) {
     return (
       <p className="py-12 text-center text-small text-muted" role="status">
-        Loading the launch controls…
+        Loading the platform settings…
       </p>
     );
   }
 
+  const dirty = changed.length > 0;
+  const blocked = invalid.length > 0;
+
   return (
-    <div className="flex flex-col gap-5">
+    <form
+      className="flex flex-col gap-5"
+      // `validate` in this form is ours, not the browser's. Native validation
+      // treats `min` as the step base, so a field with min=0.1 and step=0.5
+      // calls a stored 2 a step mismatch — and silently refuses to submit the
+      // whole form, with no event and nothing on screen. One authority for
+      // what's valid, and it's the one that can explain itself.
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!dirty || blocked) return;
+        // Enter is a shortcut for reaching the button, not for skipping the
+        // confirm it would arm.
+        if (consequences.length > 0) setArmed(true);
+        else save();
+      }}
+    >
       {error && <Notice tone="error">{error}</Notice>}
       {done && !dirty && <Notice tone="success">{done}</Notice>}
 
-      <Panel
-        title="Hourly pay"
-        description="A launch-period incentive: riders earn a flat hourly wage for the shifts they clock, on top of per-delivery pay. One switch for the whole platform."
-        action={
-          <div className="flex items-center gap-3">
-            <UpdatedStamp at={readAt} />
-            <RefreshButton
-              onRefresh={() => load({ keepEdits: dirty })}
-              busy={busy}
-              label="Re-read the launch settings"
-            />
-            {saved && (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-micro font-bold ${
-                  saved.hourly_pay_enabled
-                    ? "bg-tint text-tint-ink"
-                    : "bg-soft text-muted"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    saved.hourly_pay_enabled ? "bg-signal" : "bg-muted"
-                  }`}
-                />
-                {saved.hourly_pay_enabled ? "On" : "Off"}
-              </span>
-            )}
-          </div>
-        }
-      >
-        <form
-          className="flex flex-col gap-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!dirty || !rateValid) return;
-            // Enter is a shortcut for reaching the button, not for skipping
-            // the confirm it would arm.
-            if (needsConfirm) setArmed(true);
-            else save();
-          }}
-        >
-          <Toggle
-            checked={enabled}
-            onChange={setEnabled}
-            label="Pay riders by the hour"
-            hint="Off means every rider earns per delivery only and can't clock a shift. Shifts already open finish and still pay."
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="measure text-small text-secondary">
+          Stored on the server, not in a config file. Every change takes effect
+          platform-wide on the next request.
+        </p>
+        <div className="flex items-center gap-3">
+          <UpdatedStamp at={readAt} />
+          <RefreshButton
+            onRefresh={() => load({ keepEdits: dirty })}
+            busy={busy}
+            label="Re-read the platform settings"
           />
+        </div>
+      </div>
 
-          <div>
-            <label
-              htmlFor="hourly-rate"
-              className="block text-small font-bold tracking-[-0.01em] text-ink"
+      {SECTIONS.map((section) => (
+        <Panel
+          key={section.id}
+          title={section.title}
+          description={section.description}
+        >
+          <div className="flex flex-col gap-6">
+            {section.fields.map((field) => (
+              <FieldInput
+                key={field.key}
+                field={field}
+                value={draft[field.key]}
+                savedValue={saved[field.key]}
+                onChange={(value) => set(field.key, value)}
+                // The one switch the server can override: production enforces
+                // verification whatever this says, so say so rather than
+                // letting someone believe they turned it off.
+                overridden={
+                  field.key === "require_rider_verification" &&
+                  saved.verification_enforced &&
+                  !saved.require_rider_verification
+                }
+              />
+            ))}
+          </div>
+        </Panel>
+      ))}
+
+      {/* The save bar sticks to the bottom: with six panels the button is
+          otherwise a scroll away from whatever was just typed. */}
+      <div className="sticky bottom-0 -mx-1 rounded-card border border-border bg-surface/95 p-4 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+        {blocked && (
+          <p role="alert" className="mb-3 text-small font-semibold text-[#a3211e]">
+            {invalid[0].message}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {consequences.length > 0 ? (
+            <ConfirmAction
+              label={saveLabel(changed.length)}
+              tone="danger"
+              confirmLabel={`Yes, save ${changed.length} change${
+                changed.length === 1 ? "" : "s"
+              }`}
+              consequence={
+                consequences.length === 1 ? (
+                  consequences[0]
+                ) : (
+                  <span>
+                    {consequences.map((c) => (
+                      <span key={c} className="block first:mt-0 mt-1.5">
+                        {c}
+                      </span>
+                    ))}
+                  </span>
+                )
+              }
+              busy={busy}
+              disabled={!dirty || blocked}
+              armed={armed}
+              onArmedChange={setArmed}
+              onConfirm={save}
+            />
+          ) : (
+            <Button type="submit" busy={busy} disabled={!dirty || blocked}>
+              {saveLabel(changed.length)}
+            </Button>
+          )}
+          {dirty && !armed && (
+            <button
+              type="button"
+              onClick={reset}
+              className="px-3 py-3 text-small font-bold text-secondary transition-colors hover:text-ink"
             >
-              Hourly rate
-            </label>
-            <div className="relative mt-2">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-body font-bold text-muted"
-              >
-                GHS
-              </span>
-              <input
-                id="hourly-rate"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.5"
-                value={rate}
-                onChange={(e) => setRate(e.target.value)}
-                // A stray scroll over a focused number input must not move
-                // platform-wide pay.
-                onWheel={(e) => e.currentTarget.blur()}
-                aria-describedby="hourly-rate-hint"
-                className="h-12 w-full rounded-field border border-border bg-surface pl-16 pr-4 text-body text-ink transition-colors duration-150 hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
-              />
-            </div>
-            <p id="hourly-rate-hint" className="mt-1.5 text-micro text-muted">
-              {rateValid ? (
-                <>
-                  A rider on an 8-hour shift earns {money(parsedRate * 8)} in wages.
-                  {rateChanged && saved && (
-                    <> Currently {money(saved.hourly_rate)}/hour.</>
-                  )}
-                </>
-              ) : (
-                "Enter a rate of 0 or more."
-              )}
-            </p>
-          </div>
+              Discard
+            </button>
+          )}
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {needsConfirm ? (
-              <ConfirmAction
-                label="Save changes"
-                tone={togglingOff ? "danger" : "primary"}
-                confirmLabel={
-                  togglingOff
-                    ? "Yes, turn hourly pay off"
-                    : togglingOn
-                      ? `Yes, pay ${money(parsedRate)}/hour`
-                      : `Yes, change to ${money(parsedRate)}/hour`
-                }
-                consequence={
-                  togglingOff ? (
-                    <>
-                      Every rider goes back to per-delivery pay and can&rsquo;t clock a
-                      shift. Shifts already open finish and still pay.
-                    </>
-                  ) : togglingOn ? (
-                    <>
-                      This starts paying every rider on the platform{" "}
-                      {money(parsedRate)} an hour. Wages accrue as soon as they clock
-                      a shift.
-                    </>
-                  ) : (
-                    <>
-                      That&rsquo;s a jump from {money(saved!.hourly_rate)} to{" "}
-                      {money(parsedRate)} an hour —{" "}
-                      {money(parsedRate * 8)} per 8-hour shift, for every rider.
-                    </>
-                  )
-                }
-                busy={busy}
-                disabled={!dirty || !rateValid}
-                armed={armed}
-                onArmedChange={setArmed}
-                onConfirm={save}
-              />
-            ) : (
-              <Button type="submit" busy={busy} disabled={!dirty || !rateValid}>
-                Save changes
-              </Button>
-            )}
-            {dirty && !armed && (
-              <button
-                type="button"
-                onClick={reset}
-                className="px-3 py-3 text-small font-bold text-secondary transition-colors hover:text-ink"
-              >
-                Discard
-              </button>
-            )}
-          </div>
-        </form>
-      </Panel>
+      <ChangeLog entries={history} />
+    </form>
+  );
+}
+
+function saveLabel(count: number): string {
+  if (count === 0) return "Save changes";
+  return `Save ${count} change${count === 1 ? "" : "s"}`;
+}
+
+// --- One field ------------------------------------------------------------
+
+function FieldInput({
+  field,
+  value,
+  savedValue,
+  onChange,
+  overridden,
+}: {
+  field: Field;
+  value: string | boolean | null;
+  savedValue: string | number | boolean | null;
+  onChange: (value: string | boolean | null) => void;
+  overridden?: boolean;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const changed = value !== toDraftValue(savedValue);
+
+  if (field.kind === "toggle") {
+    return (
+      <div className={changed ? "border-l-2 border-signal pl-4 -ml-[18px]" : undefined}>
+        <Toggle
+          checked={value === true}
+          onChange={onChange}
+          label={field.label}
+          hint={
+            overridden
+              ? `${field.hint} Production overrides this — verification stays on there whatever this switch says.`
+              : field.hint
+          }
+        />
+      </div>
+    );
+  }
+
+  const text = typeof value === "string" ? value : "";
+  const error = validate(field, text);
+
+  return (
+    <div className={changed ? "border-l-2 border-signal pl-4 -ml-[18px]" : undefined}>
+      <label
+        htmlFor={id}
+        className="block text-small font-bold tracking-[-0.01em] text-ink"
+      >
+        {field.label}
+      </label>
+      <div className="relative mt-2 max-w-sm">
+        {field.kind === "number" && field.unit && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-body font-bold text-muted ${
+              field.unitSide === "right" ? "right-4" : "left-4"
+            }`}
+          >
+            {field.unit}
+          </span>
+        )}
+        <input
+          id={id}
+          type={field.kind === "number" ? "number" : "text"}
+          inputMode={field.kind === "number" ? "decimal" : undefined}
+          value={text}
+          step={field.kind === "number" ? field.step : undefined}
+          min={field.kind === "number" ? field.min : undefined}
+          max={field.kind === "number" ? field.max : undefined}
+          maxLength={field.kind === "country" ? 2 : undefined}
+          placeholder={
+            field.kind === "country"
+              ? "worldwide"
+              : field.kind === "number" && field.nullable
+                ? "not set"
+                : undefined
+          }
+          onChange={(e) =>
+            onChange(
+              field.kind === "country"
+                ? e.target.value.trim().toLowerCase()
+                : e.target.value,
+            )
+          }
+          // A stray scroll over a focused number input must not change a
+          // platform-wide value.
+          onWheel={(e) => e.currentTarget.blur()}
+          aria-describedby={hintId}
+          aria-invalid={error ? true : undefined}
+          className={`h-12 w-full rounded-field border bg-surface text-body text-ink transition-colors duration-150 hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2 ${
+            error ? "border-[#f0cfce]" : "border-border"
+          } ${
+            field.kind === "number" && field.unit && field.unitSide !== "right"
+              ? "pl-16 pr-4"
+              : field.kind === "number" && field.unit
+                ? "pl-4 pr-16"
+                : "px-4"
+          }`}
+        />
+      </div>
+      <p
+        id={hintId}
+        className={`mt-1.5 text-micro ${error ? "font-semibold text-[#a3211e]" : "text-secondary"}`}
+      >
+        {error ?? field.hint}
+      </p>
     </div>
   );
+}
+
+// --- The change log -------------------------------------------------------
+
+function ChangeLog({ entries }: { entries: PlatformSettingsChange[] }) {
+  return (
+    <Panel
+      title="Change log"
+      description="A settings edit has no commit and no diff behind it, so this is the only record of how the platform came to be configured the way it is."
+    >
+      {entries.length === 0 ? (
+        <p className="text-small text-secondary">
+          Nothing has been changed yet.
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border">
+          {entries.map((entry, index) => (
+            <li
+              key={`${entry.created_at}-${entry.field}-${index}`}
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2.5 first:pt-0 last:pb-0 text-small"
+            >
+              <span className="font-bold text-ink">{labelFor(entry.field)}</span>
+              <span className="text-muted line-through">{entry.old_value}</span>
+              <span aria-hidden="true" className="text-muted">
+                →
+              </span>
+              <span className="font-semibold text-ink">{entry.new_value}</span>
+              <span className="ml-auto text-micro text-muted">
+                {relativeTime(entry.created_at)} · key {entry.actor.slice(0, 6)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+const LABELS: Record<string, string> = Object.fromEntries(
+  SECTIONS.flatMap((s) => s.fields.map((f) => [f.key, f.label])),
+);
+
+function labelFor(field: string): string {
+  return LABELS[field] ?? field;
+}
+
+// --- Draft <-> settings ---------------------------------------------------
+
+function toDraftValue(value: string | number | boolean | null): string | boolean | null {
+  if (typeof value === "boolean") return value;
+  if (value === null) return "";
+  return String(value);
+}
+
+function toDraft(settings: PlatformSettings): Draft {
+  const draft = {} as Draft;
+  for (const section of SECTIONS) {
+    for (const field of section.fields) {
+      draft[field.key] = toDraftValue(settings[field.key]);
+    }
+  }
+  return draft;
+}
+
+function validate(field: Field, text: string): string | null {
+  if (field.kind === "country") {
+    if (text === "") return null;
+    return /^[a-z]{2}$/.test(text)
+      ? null
+      : "Use a two-letter country code (e.g. gh), or leave it empty for worldwide.";
+  }
+  if (field.kind !== "number") return null;
+  if (text.trim() === "") {
+    return field.nullable ? null : "Enter a value.";
+  }
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed)) return "Enter a number.";
+  if (field.min !== undefined && parsed < field.min) {
+    return `Can't be below ${field.min}.`;
+  }
+  if (field.max !== undefined && parsed > field.max) {
+    return `Can't be above ${field.max}.`;
+  }
+  return null;
+}
+
+/** What changed, what's unusable, and the patch body for the changed fields. */
+function diff(saved: PlatformSettings | null, draft: Draft | null) {
+  const changed: SettingKey[] = [];
+  const invalid: { key: SettingKey; message: string }[] = [];
+  const patch: PlatformSettingsUpdate = {};
+  if (!saved || !draft) return { changed, invalid, patch };
+
+  for (const section of SECTIONS) {
+    for (const field of section.fields) {
+      const value = draft[field.key];
+      if (value === toDraftValue(saved[field.key])) continue;
+      changed.push(field.key);
+
+      if (typeof value === "boolean") {
+        assign(patch, field.key, value);
+        continue;
+      }
+      const text = value ?? "";
+      const message = validate(field, text);
+      if (message) {
+        invalid.push({ key: field.key, message: `${field.label}: ${message}` });
+        continue;
+      }
+      if (field.kind === "country") {
+        assign(patch, field.key, text);
+      } else if (text.trim() === "") {
+        // Only reachable for a nullable field — an explicit null is how the
+        // server is told to clear the search bias.
+        assign(patch, field.key, null);
+      } else {
+        assign(patch, field.key, Number(text));
+      }
+    }
+  }
+  return { changed, invalid, patch };
+}
+
+function assign(
+  patch: PlatformSettingsUpdate,
+  key: SettingKey,
+  value: string | number | boolean | null,
+) {
+  // The key/value pairing is guaranteed by the field spec, but TypeScript can't
+  // follow it across the union of value types.
+  (patch as Record<string, unknown>)[key] = value;
 }

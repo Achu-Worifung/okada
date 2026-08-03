@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends
 
-from app.core.config import Settings, get_settings
 from app.core.redis import redis_enabled
 from app.core.security import DbSession
 from app.modules.deliveries.factory import build_delivery_service
@@ -19,6 +18,7 @@ from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.riders.location_store import RiderLocationStore
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ RedisDep = Annotated["Redis", Depends(get_redis_client)]
 
 def get_rider_location_store(
     redis: RedisDep,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> RiderLocationStore:
     return RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
 
@@ -46,7 +46,7 @@ RiderLocationStoreDep = Annotated[RiderLocationStore, Depends(get_rider_location
 
 
 def get_optional_rider_location_store(
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> RiderLocationStore | None:
     """The location store, or None on a deployment running without Redis.
 
@@ -71,7 +71,7 @@ OptionalRiderLocationStoreDep = Annotated[
 
 def get_offer_store(
     redis: RedisDep,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> OfferStore:
     # Same TTL slack the dispatch service uses, so both agree on when state expires.
     return OfferStore(redis, state_ttl_s=settings.dispatch_deadline_s + 60)
@@ -83,7 +83,7 @@ OfferStoreDep = Annotated[OfferStore, Depends(get_offer_store)]
 def get_dispatch_service(
     session: DbSession,
     redis: RedisDep,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> DispatchService:
     dispatcher = CeleryDispatcher() if redis_enabled() else NullDispatcher()
     return build_dispatch_service(session, redis, settings, dispatcher)
@@ -94,7 +94,7 @@ DispatchServiceDep = Annotated[DispatchService, Depends(get_dispatch_service)]
 
 def get_delivery_service(
     session: DbSession,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> DeliveryService:
     return build_delivery_service(session, settings)
 

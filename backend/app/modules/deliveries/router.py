@@ -28,6 +28,7 @@ from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.users.repository import UserRepository
@@ -41,7 +42,7 @@ def get_delivery_service(
     session: DbSession,
     geo: GeoProviderDep,
     paystack: PaystackProviderDep,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
     broadcaster: Annotated[DeliveryBroadcaster, Depends(get_broadcaster)],
 ) -> DeliveryService:
     return DeliveryService(

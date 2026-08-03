@@ -171,7 +171,7 @@ export function AdminConsole() {
             },
             { id: "regions", label: "Regions", icon: "pin", startsGroup: true },
             { id: "broadcast", label: "Broadcasts", icon: "signal" },
-            { id: "settings", label: "Hourly pay", icon: "wallet" },
+            { id: "settings", label: "Settings", icon: "wallet" },
           ] satisfies TabSpec<Tab>[]
         }
         active={tab}

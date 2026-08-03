@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from app.core.config import Settings, get_settings
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.providers.maps.base import GeoProvider
 from app.providers.maps.factory import build_geo_provider
 from app.providers.payments_paystack.base import PaystackProvider
@@ -32,7 +33,8 @@ def get_sms_verifier(settings: Annotated[Settings, Depends(get_settings)]) -> Sm
     return build_sms_verifier(settings)
 
 
-def get_geo_provider(settings: Annotated[Settings, Depends(get_settings)]) -> GeoProvider:
+def get_geo_provider(settings: RuntimeSettingsDep) -> GeoProvider:
+    # Runtime settings, not raw config: place-search scope is operator-owned.
     return build_geo_provider(settings)
 
 

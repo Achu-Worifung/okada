@@ -10,16 +10,18 @@ from __future__ import annotations
 import uuid
 
 from app.core.celery_app import celery_app, run_async
-from app.core.config import get_settings
 from app.core.database import SessionFactory
 from app.core.redis import get_redis
 from app.modules.dispatch.dispatcher import CeleryDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
+from app.modules.platform.runtime import load_runtime_settings
 
 
 async def _with_service(coro_name: str, *args) -> None:
-    settings = get_settings()
     async with SessionFactory() as session:
+        # Dispatch tuning is operator-owned, so the worker reads the settings
+        # row too rather than only ever seeing the environment it booted with.
+        settings = await load_runtime_settings(session)
         service = build_dispatch_service(
             session, get_redis(), settings, CeleryDispatcher()
         )

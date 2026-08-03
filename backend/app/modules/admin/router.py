@@ -35,10 +35,18 @@ from app.modules.notifications.announcements import (
 )
 from app.modules.notifications.fcm import get_firebase_sender
 from app.modules.platform.deps import PlatformSettingsServiceDep
-from app.modules.platform.schemas import PlatformSettingsRead, PlatformSettingsUpdate
+from app.modules.platform.schemas import (
+    PlatformSettingsChange,
+    PlatformSettingsRead,
+    PlatformSettingsUpdate,
+)
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
-from app.modules.verification.deps import AdminGuard, VerificationServiceDep
+from app.modules.verification.deps import (
+    AdminActorDep,
+    AdminGuard,
+    VerificationServiceDep,
+)
 from app.modules.verification.router import _sniff_media_type
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[AdminGuard])
@@ -105,23 +113,45 @@ async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDrive
     return await service.get_driver(user_id)
 
 
-# --- Launch settings ------------------------------------------------------
+# --- Platform settings ----------------------------------------------------
 
 
 @router.get("/settings", response_model=PlatformSettingsRead)
 async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsRead:
-    """Platform launch controls — the hourly-pay incentive, plus the read-only
-    default region rider cap the console needs to name."""
+    """Every operator-tunable knob: pricing, dispatch, location search, rider
+    limits, verification and the hourly-pay incentive.
+
+    These are stored, not environment variables. The env seeds each one the
+    first time this is read and is ignored afterwards."""
     return await service.read()
 
 
 @router.patch("/settings", response_model=PlatformSettingsRead)
 async def update_settings(
-    payload: PlatformSettingsUpdate, service: PlatformSettingsServiceDep
+    payload: PlatformSettingsUpdate,
+    service: PlatformSettingsServiceDep,
+    actor: AdminActorDep,
 ) -> PlatformSettingsRead:
-    """Turn the launch hourly-pay incentive on/off platform-wide, or change its
-    rate. Off means every rider is on per-delivery pay and can't clock shifts."""
-    return await service.update(payload)
+    """Change any subset of the platform settings — omitted fields are left alone.
+
+    Every change takes effect on the next request platform-wide, with no
+    redeploy, and every changed field is written to the audit log."""
+    return await service.update(payload, actor=actor)
+
+
+@router.get("/settings/history", response_model=list[PlatformSettingsChange])
+async def settings_history(
+    service: PlatformSettingsServiceDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[PlatformSettingsChange]:
+    """What changed, from what to what, and when — newest first.
+
+    A settings edit has no commit and no diff behind it, so this is the only
+    record of how the platform came to be configured the way it is."""
+    return [
+        PlatformSettingsChange.model_validate(c)
+        for c in await service.recent_changes(limit=limit)
+    ]
 
 
 # --- Regions --------------------------------------------------------------

@@ -133,6 +133,24 @@ class Settings(BaseSettings):
 
     google_maps_api_key: str | None = None
 
+    # Maps can go live independently of PROVIDERS_LIVE: real geocoding costs
+    # nothing (Photon + OSRM need no account), so dev can search real addresses
+    # without also standing up live SMS and payments. None → follow
+    # PROVIDERS_LIVE; true/false override it either way.
+    maps_live: bool | None = None
+
+    # Place-search scope — an ISO 3166-1 alpha-2 country code (e.g. "gh") that
+    # restricts autocomplete to that country. Unset means worldwide search, so
+    # the app can be tested from anywhere; set MAPS_COUNTRY_CODE=gh to lock
+    # search back to Ghana for launch.
+    maps_country_code: str | None = None
+
+    # Optional centre that biases search toward nearby results. Both must be set
+    # to take effect; unset ranks results without a geographic preference.
+    # Accra is 5.6037,-0.1870.
+    maps_bias_lat: float | None = None
+    maps_bias_lng: float | None = None
+
     paystack_base_url: str = "https://api.paystack.co"
     paystack_secret_key: str | None = None
 
@@ -166,6 +184,14 @@ class Settings(BaseSettings):
     # capped at it, and the app uses it to auto–clock-out. Set to 0 to disable.
     max_shift_hours: float = 8.0
 
+    @field_validator("maps_country_code", mode="before")
+    @classmethod
+    def _normalise_country_code(cls, value: object) -> object:
+        """Lower-case the code and treat an empty string as "no restriction"."""
+        if isinstance(value, str):
+            return value.strip().lower() or None
+        return value
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -182,6 +208,18 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def maps_provider_live(self) -> bool:
+        """Whether to hit a real geocoder, or the canned dev provider."""
+        return self.providers_live if self.maps_live is None else self.maps_live
+
+    @property
+    def maps_search_bias(self) -> tuple[float, float] | None:
+        """The (lat, lng) search bias centre, or None when either half is unset."""
+        if self.maps_bias_lat is None or self.maps_bias_lng is None:
+            return None
+        return (self.maps_bias_lat, self.maps_bias_lng)
 
     @property
     def verification_enforced(self) -> bool:

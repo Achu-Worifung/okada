@@ -6,7 +6,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
-from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep
 from app.core.exceptions import (
     ConflictError,
@@ -25,6 +24,7 @@ from app.modules.deliveries.schemas import (
 from app.modules.enums import RiderPayMode
 from app.modules.payouts.repository import PayoutRepository
 from app.modules.platform.deps import PlatformSettingsServiceDep
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.riders.deps import (
     DeliveryServiceDep,
@@ -63,7 +63,7 @@ RiderServiceDep = Annotated[RiderService, Depends(get_rider_service)]
 
 def get_shift_service(
     session: DbSession,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
     platform: PlatformSettingsServiceDep,
 ) -> ShiftService:
     return ShiftService(
@@ -255,7 +255,7 @@ async def nearby_riders(
 async def current_offer(
     user_id: CurrentUserId,
     offers: OfferStoreDep,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: RuntimeSettingsDep,
 ) -> dict:
     """The job offer currently outstanding for the calling rider, if any.
 
