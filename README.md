@@ -213,6 +213,10 @@ live; the delivery ends `delivered` / `paid`.
 | POST   | `/auth/otp/request`           | Send an SMS code                 |
 | POST   | `/auth/otp/verify`            | Verify code → JWT + user         |
 | GET    | `/users/me`                   | Current profile                  |
+| GET/POST | `/users/me/onboarding`      | Walkthrough state / mark one seen |
+| GET    | `/regions`                    | Active service areas (with rider caps) |
+| POST   | `/riders/region`              | Rider picks a region (enforces the cap) |
+| POST   | `/riders/shifts/clock-in` · `clock-out` | Launch hourly-pay shifts |
 | GET    | `/places/autocomplete?q=`     | Place search                     |
 | GET    | `/places/resolve?place_id=`   | Resolve a place to coordinates   |
 | POST   | `/pricing/quote`              | Fare for a distance              |
@@ -220,6 +224,9 @@ live; the delivery ends `delivered` / `paid`.
 | GET    | `/deliveries` · `/{id}`       | List / fetch deliveries          |
 | POST   | `/deliveries/{id}/status`     | Advance lifecycle                |
 | WS     | `/track/{id}?token=`          | Live status/location stream      |
+| POST   | `/admin/notifications`        | Broadcast a push/inbox announcement |
+| GET/POST | `/admin/regions`            | Manage service areas + rider caps |
+| PATCH  | `/admin/drivers/{id}/pay`     | Switch a rider hourly ↔ per-delivery |
 | POST   | `/developer/register` · `/login` | Self-serve partner account    |
 | GET    | `/developer/keys` · `POST`    | List / mint API keys             |
 | POST   | `/partner/deliveries`         | Book a delivery with an API key   |

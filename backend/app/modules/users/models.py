@@ -1,7 +1,7 @@
 """User ORM model — phone-authenticated account with a role."""
 from __future__ import annotations
 
-from sqlalchemy import String
+from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
@@ -18,3 +18,21 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         str_enum(UserRole, "user_role"), default=UserRole.SENDER, nullable=False
     )
     avatar_initial: Mapped[str | None] = mapped_column(String(2), nullable=True)
+
+    # --- Onboarding / walkthrough state -----------------------------------
+    # First-run coach marks are shown once and then remembered server-side so a
+    # user re-installing or switching devices doesn't see them again. The sender
+    # "how to send a package" walkthrough and the rider "how to cash out"
+    # walkthrough are each dismissed independently.
+    sender_walkthrough_seen: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    rider_cashout_walkthrough_seen: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    # Set the first time a rider completes a delivery, when we send the
+    # congratulations push. The app reads it to surface the cash-out walkthrough
+    # exactly once, right after that first ride.
+    rider_first_ride_celebrated: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )

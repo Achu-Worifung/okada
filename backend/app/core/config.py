@@ -142,6 +142,26 @@ class Settings(BaseSettings):
     pricing_service_fee: float = 2.0
     pricing_min_fare: float = 12.0
 
+    # Delivery constraints. A single delivery is carried end-to-end by one rider,
+    # so a route beyond this is refused at booking — the sender is asked to split
+    # it or use a different service. Sized for intra-city okada runs (cross-Accra
+    # is well under this); it exists to stop inter-city distances no one rider
+    # should take. Set to 0 to disable the cap.
+    max_delivery_distance_km: float = 30.0
+
+    # Service areas (regions). Riders pick a region at signup and each region
+    # caps how many riders it will take, so supply stays balanced against demand
+    # while we roll out city by city. A region may override this with its own cap;
+    # this is the fallback when it doesn't.
+    default_region_rider_cap: int = 50
+
+    # Launch rider compensation. While bootstrapping supply we pay riders a flat
+    # hourly wage for time on shift rather than a cut of each fare; new riders
+    # onboard in HOURLY mode when this is on, and an operator flips them to
+    # per-delivery from the admin console once the market can sustain it.
+    launch_hourly_pay: bool = True
+    launch_hourly_rate: float = 15.0  # GH₵ per hour on shift
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

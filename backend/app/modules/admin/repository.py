@@ -16,7 +16,7 @@ from sqlalchemy.orm import aliased, selectinload
 
 from app.modules.deliveries.models import Delivery, DeliveryStop
 from app.modules.enums import DeliveryStatus, DocumentStatus, DocumentType, UserRole
-from app.modules.riders.models import Rider
+from app.modules.riders.models import Rider, RiderShift
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
 
@@ -254,3 +254,19 @@ class AdminRepository:
             rider_id: (int(count), float(total))
             for rider_id, count, total in result.all()
         }
+
+    async def hourly_earnings_by_rider(
+        self, rider_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, float]:
+        """Total wages from completed (closed) shifts, per rider."""
+        if not rider_ids:
+            return {}
+        result = await self.session.execute(
+            select(RiderShift.user_id, func.coalesce(func.sum(RiderShift.earnings), 0.0))
+            .where(
+                RiderShift.user_id.in_(rider_ids),
+                RiderShift.ended_at.is_not(None),
+            )
+            .group_by(RiderShift.user_id)
+        )
+        return {user_id: float(total) for user_id, total in result.all()}

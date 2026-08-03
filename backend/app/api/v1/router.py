@@ -18,6 +18,7 @@ from app.modules.payments.webhook import router as payments_webhook_router
 from app.modules.payouts.router import router as payouts_router
 from app.modules.places.router import router as places_router
 from app.modules.pricing.router import router as pricing_router
+from app.modules.regions.router import router as regions_router
 from app.modules.riders.router import router as riders_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
@@ -35,6 +36,7 @@ api_router.include_router(payments_router)
 api_router.include_router(payment_methods_router)
 api_router.include_router(payments_webhook_router)
 api_router.include_router(riders_router)
+api_router.include_router(regions_router)
 api_router.include_router(payouts_router)
 api_router.include_router(tracking_router)
 api_router.include_router(notifications_router)

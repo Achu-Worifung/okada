@@ -9,6 +9,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.enums import UserRole
 
 
+class OnboardingRead(BaseModel):
+    """First-run walkthrough state, so the app shows each coach mark once."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    sender_walkthrough_seen: bool
+    rider_cashout_walkthrough_seen: bool
+    rider_first_ride_celebrated: bool
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -18,6 +28,12 @@ class UserRead(BaseModel):
     role: UserRole
     avatar_initial: str | None
     created_at: datetime
+
+    # Onboarding / walkthrough flags — carried on the profile so the client can
+    # decide what to show without a second round-trip.
+    sender_walkthrough_seen: bool = False
+    rider_cashout_walkthrough_seen: bool = False
+    rider_first_ride_celebrated: bool = False
 
 
 class UserUpdate(BaseModel):
