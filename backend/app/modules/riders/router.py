@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep
-from app.core.exceptions import ForbiddenError, NotFoundError, ProviderError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ProviderError,
+)
 from app.core.logging import get_logger
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -140,6 +145,7 @@ async def set_online(
     payload: RiderOnlineUpdate,
     user_id: CurrentUserId,
     service: RiderServiceDep,
+    shifts: ShiftServiceDep,
     locations: RiderLocationStoreDep,
     verification: VerificationServiceDep,
 ) -> RiderRead:
@@ -149,6 +155,14 @@ async def set_online(
         raise ForbiddenError(
             "Complete rider verification before going online.",
             details={"reason": "verification_required"},
+        )
+    # A rider who's hit their fatigue cap can't go back online to keep taking
+    # jobs. Going offline is always allowed.
+    if payload.is_online and await shifts.at_daily_limit(user_id):
+        raise ConflictError(
+            "You've reached your daily hour limit. Take a break — you can go "
+            "online again later.",
+            details={"reason": "hour_limit_reached"},
         )
     rider = await service.set_online(user_id, payload)
     # Mirror availability into the live geo-index/presence.

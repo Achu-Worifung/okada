@@ -25,13 +25,18 @@ from app.modules.dispatch.offer_store import OfferStore
 from app.modules.enums import DeliveryStatus
 from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.riders.location_store import NearbyRider, RiderLocationStore
-from app.modules.riders.repository import RiderRepository
+from app.modules.riders.repository import RiderRepository, RiderShiftRepository
+from app.modules.riders.service import is_over_hour_limit
 from app.modules.tracking.broadcaster import Broadcaster, rider_channel
 
 # Slack on top of the presence TTL before the reconciler trusts "no presence key"
 # as proof a rider is gone, covering the gap between a rider flipping online and
 # their first heartbeat landing.
 _PRESENCE_GRACE_S = 30
+
+# How many nearby riders to pull per attempt so we can skip any that have hit
+# their fatigue cap and still offer to the nearest eligible one.
+_CANDIDATE_BATCH = 10
 
 
 def _age_seconds(created_at: datetime) -> float:
@@ -51,12 +56,14 @@ class DispatchService:
         broadcaster: Broadcaster,
         dispatcher: Dispatcher,
         settings: Settings,
+        shifts: RiderShiftRepository | None = None,
         notifier: Notifier | None = None,
     ) -> None:
         self._repo = repository
         self._deliveries = deliveries
         self._locations = locations
         self._riders = riders
+        self._shifts = shifts
         self._offers = offers
         self._broadcaster = broadcaster
         self._dispatcher = dispatcher
@@ -83,12 +90,14 @@ class DispatchService:
             delivery.pickup_lat,
             delivery.pickup_lng,
             radius_km=radius,
-            limit=1,
+            limit=_CANDIDATE_BATCH,
             exclude=tried,
         )
 
-        if not candidates:
-            # No untried rider in range — widen (capped) and retry after a backoff.
+        rider = await self._nearest_eligible(delivery_id, candidates)
+        if rider is None:
+            # No eligible untried rider in range — widen (capped) and retry
+            # after a backoff.
             next_radius = min(
                 radius + self._settings.dispatch_radius_step_km,
                 self._settings.dispatch_radius_max_km,
@@ -99,7 +108,6 @@ class DispatchService:
             )
             return
 
-        rider = candidates[0]
         event = self._offer_event(delivery, rider)
         # The key must outlive the countdown: if it expired first, the timeout
         # task would find nothing and the delivery would never be re-dispatched.
@@ -112,6 +120,23 @@ class DispatchService:
         self._dispatcher.schedule_timeout(
             delivery_id, rider.user_id, countdown=self._settings.dispatch_offer_timeout_s
         )
+
+    async def _nearest_eligible(
+        self, delivery_id: uuid.UUID, candidates: list[NearbyRider]
+    ) -> NearbyRider | None:
+        """The nearest candidate who hasn't hit their fatigue cap.
+
+        A rider over their daily hour limit is never offered work and is marked
+        tried, so widening the radius doesn't reconsider them for this delivery.
+        """
+        for cand in candidates:
+            if self._shifts is not None and await is_over_hour_limit(
+                self._shifts, cand.user_id, self._settings
+            ):
+                await self._offers.add_tried(delivery_id, cand.user_id)
+                continue
+            return cand
+        return None
 
     async def handle_timeout(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> None:
         """An offer window elapsed — if still outstanding, move to the next rider."""

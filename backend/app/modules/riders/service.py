@@ -68,6 +68,35 @@ def _hours_label(hours: float) -> str:
     return f"{text}-hour"
 
 
+async def worked_seconds_recently(
+    shifts: RiderShiftRepository, user_id: uuid.UUID
+) -> float:
+    """Seconds the rider has spent on completed shifts in the last 24 hours.
+
+    Shared by the shift, online and dispatch paths so they all measure fatigue
+    against the same rolling window."""
+    since = datetime.now(UTC) - timedelta(hours=24)
+    recent = await shifts.completed_since(user_id, since)
+    return sum(
+        max((_aware(s.ended_at) - _aware(s.started_at)).total_seconds(), 0.0)
+        for s in recent
+        if s.ended_at is not None
+    )
+
+
+async def is_over_hour_limit(
+    shifts: RiderShiftRepository, user_id: uuid.UUID, settings: Settings
+) -> bool:
+    """Whether the rider has hit their fatigue cap in the last 24 hours.
+
+    False when the cap is disabled, and for any rider with no recent shifts —
+    so per-delivery riders (who don't clock shifts) are never affected."""
+    cap_s = settings.max_shift_hours * 3600
+    if not cap_s:
+        return False
+    return await worked_seconds_recently(shifts, user_id) >= cap_s
+
+
 class ShiftService:
     """Hourly-shift clock-in/out for launch riders.
 
@@ -91,15 +120,9 @@ class ShiftService:
         self._riders = riders
         self._settings = settings
 
-    async def _worked_seconds_recently(self, user_id: uuid.UUID) -> float:
-        """Seconds the rider has been on completed shifts in the last 24 hours."""
-        since = datetime.now(UTC) - timedelta(hours=24)
-        recent = await self._shifts.completed_since(user_id, since)
-        return sum(
-            max((_aware(s.ended_at) - _aware(s.started_at)).total_seconds(), 0.0)
-            for s in recent
-            if s.ended_at is not None
-        )
+    async def at_daily_limit(self, user_id: uuid.UUID) -> bool:
+        """Whether the rider has hit their fatigue cap in the last 24 hours."""
+        return await is_over_hour_limit(self._shifts, user_id, self._settings)
 
     async def clock_in(self, user_id: uuid.UUID) -> RiderShift:
         rider = await self._riders.get_by_user(user_id)
@@ -107,8 +130,7 @@ class ShiftService:
             raise ConflictError("Shifts are only for hourly-paid riders.")
         if await self._shifts.active_for_user(user_id) is not None:
             raise ConflictError("You are already clocked in.")
-        cap_s = self._settings.max_shift_hours * 3600
-        if cap_s and await self._worked_seconds_recently(user_id) >= cap_s:
+        if await self.at_daily_limit(user_id):
             raise ConflictError(
                 f"You've reached your {_hours_label(self._settings.max_shift_hours)} "
                 "limit for the day. Take a break — you can clock in again later.",
@@ -135,7 +157,8 @@ class ShiftService:
         # never exceed the cap even across back-to-back shifts.
         cap_s = self._settings.max_shift_hours * 3600
         if cap_s:
-            allowance = max(cap_s - await self._worked_seconds_recently(user_id), 0.0)
+            worked = await worked_seconds_recently(self._shifts, user_id)
+            allowance = max(cap_s - worked, 0.0)
             paid = min(elapsed, allowance)
         else:
             paid = elapsed

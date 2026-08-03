@@ -6,6 +6,7 @@ per-delivery from the admin console, after which they no longer clock shifts.
 """
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -13,9 +14,18 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
+from app.modules.dispatch.factory import build_dispatch_service
+from app.modules.dispatch.offer_store import OfferStore
+from app.modules.riders.location_store import RiderLocationStore
 from app.modules.riders.models import RiderShift
 
 _ADMIN = {"X-Admin-Key": "test-admin-key"}
+_PICKUP = (5.5560, -0.1820)
+
+
+class _NoopDispatcher:
+    def enqueue_dispatch(self, *a, **k) -> None: ...
+    def schedule_timeout(self, *a, **k) -> None: ...
 
 
 @pytest.fixture
@@ -24,6 +34,34 @@ def _admin_key(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ADMIN_API_KEY", "test-admin-key")
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def _no_verification(monkeypatch: pytest.MonkeyPatch):
+    """Treat every rider as verified so tests reach the fatigue gate directly."""
+    get_settings.cache_clear()
+    monkeypatch.setenv("REQUIRE_RIDER_VERIFICATION", "false")
+    yield
+    get_settings.cache_clear()
+
+
+async def _seed_full_day_shift(
+    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID
+) -> None:
+    """A completed shift covering the whole daily allowance, within the last 24h."""
+    now = datetime.now(UTC)
+    cap = get_settings().max_shift_hours
+    async with sessionmaker() as session:
+        session.add(
+            RiderShift(
+                user_id=user_id,
+                started_at=now - timedelta(hours=cap),
+                ended_at=now,
+                hourly_rate=15.0,
+                earnings=cap * 15.0,
+            )
+        )
+        await session.commit()
 
 
 async def _auth(client: AsyncClient, phone: str) -> dict[str, str]:
@@ -175,6 +213,78 @@ async def test_active_shift_reports_auto_clock_out_time(
     body = active.json()
     assert body["must_end_by"] is not None
     assert body["must_end_by"] > body["started_at"]
+
+
+async def test_over_cap_rider_cannot_go_online(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sessionmaker: async_sessionmaker[AsyncSession],
+    _no_verification: None,
+) -> None:
+    await client.get("/api/v1/riders/me", headers=auth_headers)  # hourly rider row
+    uid = uuid.UUID(await _user_id(client, auth_headers))
+    await _seed_full_day_shift(sessionmaker, uid)
+
+    online = await client.post(
+        "/api/v1/riders/online",
+        headers=auth_headers,
+        json={"is_online": True, "current_lat": _PICKUP[0], "current_lng": _PICKUP[1]},
+    )
+    assert online.status_code == 409, online.text
+    assert online.json()["error"]["details"]["reason"] == "hour_limit_reached"
+
+    # Going *offline* is always allowed, even over the cap.
+    offline = await client.post(
+        "/api/v1/riders/online", headers=auth_headers, json={"is_online": False}
+    )
+    assert offline.status_code == 200, offline.text
+
+
+async def test_dispatch_skips_a_rider_over_the_cap(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    # Sender books a delivery.
+    booking = {
+        "pickup_address": "Osu, Accra",
+        "pickup_lat": _PICKUP[0],
+        "pickup_lng": _PICKUP[1],
+        "dropoff_address": "East Legon, Accra",
+        "dropoff_lat": 5.6360,
+        "dropoff_lng": -0.1530,
+        "package_size": "small",
+        "recipient_name": "Ama",
+        "recipient_phone": "+233209876543",
+        "payment_method": "cash",
+    }
+    created = (
+        await client.post("/api/v1/deliveries", json=booking, headers=auth_headers)
+    ).json()
+    did = uuid.UUID(created["id"])
+
+    # A single nearby rider, online but over their fatigue cap.
+    rider_headers = await _auth(client, "+233240000900")
+    rider_id = uuid.UUID(await _user_id(client, rider_headers))
+    await _seed_full_day_shift(sessionmaker, rider_id)
+    settings = get_settings()
+    await RiderLocationStore(
+        fake_redis, presence_ttl_s=settings.rider_presence_ttl_s
+    ).heartbeat(rider_id, *_PICKUP)
+
+    async with sessionmaker() as session:
+        svc = build_dispatch_service(session, fake_redis, settings, _NoopDispatcher())
+        await svc.dispatch(did)
+        await session.commit()
+
+    # The over-cap rider was skipped — no offer was made and the delivery is
+    # still waiting for a rider.
+    offers = OfferStore(fake_redis, state_ttl_s=settings.dispatch_deadline_s + 60)
+    assert await offers.get_offer(did) is None
+    assert await offers.get_rider_offer(rider_id) is None
+    still = await client.get(f"/api/v1/deliveries/{did}", headers=auth_headers)
+    assert still.json()["status"] == "pending"
 
 
 async def test_admin_switch_to_per_delivery_stops_shifts(
