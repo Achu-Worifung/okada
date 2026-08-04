@@ -27,8 +27,15 @@ from app.modules.admin.schemas import (
     AnnouncementResult,
     AudienceSize,
     DocumentReviewRequest,
+    DriverBanRequest,
 )
-from app.modules.enums import DeliveryStatus
+from app.modules.disputes.deps import DisputeServiceDep
+from app.modules.disputes.schemas import (
+    AdminDisputePage,
+    AdminDisputeRead,
+    DisputeResolve,
+)
+from app.modules.enums import DeliveryStatus, DisputeStatus
 from app.modules.notifications.announcements import (
     AnnouncementService,
     AnnouncementTarget,
@@ -111,6 +118,70 @@ async def list_drivers(
 @router.get("/drivers/{user_id}", response_model=AdminDriverRead)
 async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDriverRead:
     return await service.get_driver(user_id)
+
+
+@router.post("/drivers/{user_id}/ban", response_model=AdminDriverRead)
+async def ban_driver(
+    user_id: uuid.UUID,
+    payload: DriverBanRequest,
+    service: AdminServiceDep,
+) -> AdminDriverRead:
+    """Ban a rider from working — they're knocked offline and can no longer go
+    online or accept offers until unbanned."""
+    return await service.ban_driver(user_id, reason=payload.reason)
+
+
+@router.post("/drivers/{user_id}/unban", response_model=AdminDriverRead)
+async def unban_driver(
+    user_id: uuid.UUID, service: AdminServiceDep
+) -> AdminDriverRead:
+    """Lift a rider's ban so they can work again."""
+    return await service.unban_driver(user_id)
+
+
+# --- Disputes -------------------------------------------------------------
+
+
+@router.get("/disputes", response_model=AdminDisputePage)
+async def list_disputes(
+    disputes: DisputeServiceDep,
+    pagination: PaginationDep,
+    status: Annotated[DisputeStatus | None, Query()] = None,
+) -> AdminDisputePage:
+    """Every rider dispute, newest first — filter by review status. The page
+    carries an ``open_total`` across the platform for the review badge."""
+    return await disputes.list_for_admin(
+        status=status, limit=pagination.limit, offset=pagination.offset
+    )
+
+
+@router.get("/disputes/{dispute_id}", response_model=AdminDisputeRead)
+async def get_dispute(
+    dispute_id: uuid.UUID, disputes: DisputeServiceDep
+) -> AdminDisputeRead:
+    """One dispute with both parties and the order it's about."""
+    return await disputes.get_for_admin(dispute_id)
+
+
+@router.post("/disputes/{dispute_id}/resolve", response_model=AdminDisputeRead)
+async def resolve_dispute(
+    dispute_id: uuid.UUID,
+    payload: DisputeResolve,
+    disputes: DisputeServiceDep,
+    admin: AdminServiceDep,
+    actor: AdminActorDep,
+) -> AdminDisputeRead:
+    """Advance or close a dispute, optionally banning the rider in the same step.
+
+    Setting ``ban_rider`` bans the disputed rider (the "this is valid, remove
+    them" action) as part of resolving — both changes commit together."""
+    dispute = await disputes.resolve(dispute_id, payload, actor=actor)
+    if payload.ban_rider:
+        await admin.ban_driver(
+            dispute.rider_id,
+            reason=payload.ban_reason or f"Dispute {dispute_id}: {payload.note or ''}".strip(),
+        )
+    return await disputes.get_for_admin(dispute_id)
 
 
 # --- Platform settings ----------------------------------------------------

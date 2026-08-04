@@ -73,6 +73,7 @@ class AdminService:
 
         roles = await self._repo.user_role_counts()
         online_riders = await self._repo.online_rider_count()
+        open_disputes = await self._repo.open_dispute_count()
 
         # Derive the verification backlog from every document on file. We read a
         # narrow (user_id, type, status) projection and feed it through the same
@@ -108,6 +109,7 @@ class AdminService:
             online_riders=online_riders,
             pending_verifications=pending,
             action_needed_drivers=action_needed,
+            open_disputes=open_disputes,
         )
 
     # --- Live orders ------------------------------------------------------
@@ -208,6 +210,40 @@ class AdminService:
         hourly = (await self._repo.hourly_earnings_by_rider([user_id])).get(user_id, 0.0)
         return self._driver_row(user, rider, docs, earnings, hourly)
 
+    async def ban_driver(
+        self, user_id: uuid.UUID, *, reason: str | None
+    ) -> AdminDriverRead:
+        """Ban a rider from working, and knock them offline immediately.
+
+        Clearing ``is_online`` here stops them being dispatched right away; the
+        go-online and offer-accept gates keep them out from then on. Their Redis
+        presence key isn't touched (it expires on its own within the TTL), but a
+        banned rider can't refresh it by heartbeating back online.
+        """
+        found = await self._repo.get_driver(user_id)
+        if found is None or found[0].role is not UserRole.RIDER:
+            raise NotFoundError("Driver not found.")
+        user, rider = found
+        user.is_banned = True
+        user.ban_reason = (reason or "").strip() or None
+        user.banned_at = datetime.now(UTC)
+        if rider is not None:
+            rider.is_online = False
+        await self._repo.session.flush()
+        return await self.get_driver(user_id)
+
+    async def unban_driver(self, user_id: uuid.UUID) -> AdminDriverRead:
+        """Lift a rider's ban so they can work again."""
+        found = await self._repo.get_driver(user_id)
+        if found is None or found[0].role is not UserRole.RIDER:
+            raise NotFoundError("Driver not found.")
+        user, _rider = found
+        user.is_banned = False
+        user.ban_reason = None
+        user.banned_at = None
+        await self._repo.session.flush()
+        return await self.get_driver(user_id)
+
     @staticmethod
     def _driver_row(
         user: User,
@@ -226,6 +262,9 @@ class AdminService:
             is_online=rider.is_online if rider else False,
             vehicle=rider.vehicle if rider else None,
             verification_status=derive_status(documents),
+            is_banned=user.is_banned,
+            ban_reason=user.ban_reason,
+            banned_at=user.banned_at,
             region_id=rider.region_id if rider else None,
             completed_deliveries=completed,
             total_earned=round(total, 2),

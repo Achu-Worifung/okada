@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Notice } from "@/components/developers/ui";
+import { Button, Notice } from "@/components/developers/ui";
 import {
+  ConfirmAction,
   EmptyState,
   FilterChips,
   Pager,
@@ -241,8 +242,13 @@ function DriverRow({
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-body font-semibold text-ink">
-            {driver.name ?? "Unnamed driver"}
+          <p className="flex items-center gap-2 truncate text-body font-semibold text-ink">
+            <span className="truncate">{driver.name ?? "Unnamed driver"}</span>
+            {driver.is_banned && (
+              <span className="flex-none rounded-full bg-[#fdf3f2] px-2 py-0.5 text-micro font-bold text-[#a3211e]">
+                Banned
+              </span>
+            )}
           </p>
           <p className="mt-0.5 truncate text-micro text-secondary">
             {driver.phone}
@@ -275,6 +281,12 @@ function DriverRow({
         <>
           <DriverEarnings driver={driver} settings={settings} />
           <DriverDocuments
+            driver={driver}
+            adminKey={adminKey}
+            onAuthError={onAuthError}
+            onReviewed={onReviewed}
+          />
+          <DriverModeration
             driver={driver}
             adminKey={adminKey}
             onAuthError={onAuthError}
@@ -333,6 +345,111 @@ function DriverEarnings({
           strong
         />
       </dl>
+    </div>
+  );
+}
+
+/**
+ * Ban / unban a rider. Banning is the sharpest lever in the console, so it's
+ * behind a confirm; a banned rider is knocked offline and blocked from taking
+ * any new job until they're reinstated here.
+ */
+function DriverModeration({
+  driver,
+  adminKey,
+  onAuthError,
+  onReviewed,
+}: {
+  driver: AdminDriver;
+  adminKey: string;
+  onAuthError: () => void;
+  onReviewed: (updated: AdminDriver) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(action: "ban" | "unban") {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated =
+        action === "ban"
+          ? await adminApi.banDriver(adminKey, driver.user_id, reason.trim() || null)
+          : await adminApi.unbanDriver(adminKey, driver.user_id);
+      setArmed(false);
+      setReason("");
+      onReviewed(updated);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 403) return onAuthError();
+      setError(caught instanceof ApiError ? caught.message : "Could not update the ban.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-divider bg-soft/40 p-4 sm:p-5">
+      <h3 className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
+        Moderation
+      </h3>
+
+      {driver.is_banned ? (
+        <div className="mt-3">
+          <p className="rounded-field bg-[#fdf3f2] px-3 py-2.5 text-small font-semibold text-[#a3211e]">
+            Banned{driver.banned_at ? ` ${relativeTime(driver.banned_at)}` : ""}
+            {driver.ban_reason ? ` — ${driver.ban_reason}` : ""}
+          </p>
+          {error && (
+            <div className="mt-3">
+              <Notice tone="error">{error}</Notice>
+            </div>
+          )}
+          <div className="mt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              busy={busy}
+              onClick={() => run("unban")}
+            >
+              Lift ban
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3">
+          <label
+            className="block text-small font-bold text-ink"
+            htmlFor={`ban-reason-${driver.user_id}`}
+          >
+            Reason <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            id={`ban-reason-${driver.user_id}`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={255}
+            placeholder="e.g. Repeated damaged-package disputes"
+            className="mt-2 mb-3 h-12 w-full rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
+          />
+          {error && (
+            <div className="mb-3">
+              <Notice tone="error">{error}</Notice>
+            </div>
+          )}
+          <ConfirmAction
+            label="Ban rider"
+            confirmLabel="Ban this rider"
+            consequence="They'll be knocked offline immediately and can't accept or receive jobs until you lift the ban."
+            tone="danger"
+            busy={busy}
+            armed={armed}
+            onArmedChange={setArmed}
+            onConfirm={() => run("ban")}
+          />
+        </div>
+      )}
     </div>
   );
 }

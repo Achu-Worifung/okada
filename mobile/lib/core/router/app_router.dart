@@ -21,6 +21,7 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/name_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
 import '../../features/booking/domain/entities.dart';
+import '../../features/disputes/presentation/report_problem_screen.dart';
 import '../../features/payment_methods/presentation/add_payment_method_screen.dart';
 import '../../features/payment_methods/presentation/payment_methods_screen.dart';
 import '../../features/rider/presentation/rider_earnings_screen.dart';
@@ -142,6 +143,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/track/:id',
         builder: (_, state) => TrackingScreen(deliveryId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/report/:id',
+        builder: (_, state) =>
+            ReportProblemScreen(deliveryId: state.pathParameters['id']!),
       ),
       GoRoute(path: '/rider', builder: (_, __) => const RiderHomeScreen()),
       GoRoute(

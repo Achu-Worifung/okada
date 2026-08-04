@@ -47,6 +47,7 @@ from app.modules.riders.schemas import (
 )
 from app.modules.riders.service import RiderService, ShiftService
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
+from app.modules.users.repository import UserRepository
 from app.modules.verification.deps import VerificationServiceDep
 from app.providers.maps.base import GeoPoint
 
@@ -146,11 +147,21 @@ async def list_shifts(
 async def set_online(
     payload: RiderOnlineUpdate,
     user_id: CurrentUserId,
+    session: DbSession,
     service: RiderServiceDep,
     shifts: ShiftServiceDep,
     locations: RiderLocationStoreDep,
     verification: VerificationServiceDep,
 ) -> RiderRead:
+    # A banned rider can never come back online (and so never gets dispatched).
+    # Going offline is always allowed, so a rider banned mid-shift can still drop.
+    if payload.is_online:
+        user = await UserRepository(session).get(user_id)
+        if user is not None and user.is_banned:
+            raise ForbiddenError(
+                "Your rider account is suspended. Contact support.",
+                details={"reason": "banned"},
+            )
     # Only verified riders may go online (and thus receive offers). Going
     # offline is always allowed — never strand an unverified rider online.
     if payload.is_online and not await verification.is_verified(user_id):

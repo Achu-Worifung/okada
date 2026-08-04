@@ -1,7 +1,9 @@
 """User ORM model — phone-authenticated account with a role."""
 from __future__ import annotations
 
-from sqlalchemy import Boolean, String
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
@@ -18,6 +20,17 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         str_enum(UserRole, "user_role"), default=UserRole.SENDER, nullable=False
     )
     avatar_initial: Mapped[str | None] = mapped_column(String(2), nullable=True)
+
+    # --- Moderation -------------------------------------------------------
+    # An operator can ban a rider from working (see the admin console). A banned
+    # rider can't go online or accept offers, so they never receive new jobs; the
+    # flag lives on the user (not the rider row) so the same gate can extend to
+    # senders later and survives a rider row that hasn't been created yet.
+    is_banned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    ban_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    banned_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # --- Onboarding / walkthrough state -----------------------------------
     # First-run coach marks are shown once and then remembered server-side so a

@@ -49,6 +49,7 @@ class AdminOverview(BaseModel):
     online_riders: int
     pending_verifications: int  # drivers whose documents are in, awaiting review
     action_needed_drivers: int  # drivers with at least one rejected document
+    open_disputes: int          # rider disputes awaiting operator action
 
 
 class AdminDeliveryRead(BaseModel):
@@ -140,6 +141,11 @@ class AdminDriverRead(BaseModel):
     vehicle: str | None
     verification_status: VerificationStatus
 
+    # Moderation: an operator can ban a rider from working.
+    is_banned: bool = False
+    ban_reason: str | None = None
+    banned_at: datetime | None = None
+
     # Service region the rider works in.
     region_id: uuid.UUID | None = None
 
@@ -160,6 +166,13 @@ class DocumentReviewRequest(BaseModel):
 
     status: DocumentStatus
     note: str | None = None
+
+
+class DriverBanRequest(BaseModel):
+    """Ban a rider from working. The reason is shown back in the console and
+    kept on the user record."""
+
+    reason: str | None = Field(default=None, max_length=255)
 
 
 class AnnouncementCreate(BaseModel):
