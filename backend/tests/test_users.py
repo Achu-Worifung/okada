@@ -11,6 +11,48 @@ async def test_delete_me_requires_auth(client: AsyncClient) -> None:
     assert response.status_code == 401
 
 
+async def test_new_user_has_not_accepted_terms(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    me = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
+    assert me["terms_accepted_version"] is None
+    assert me["terms_accepted_at"] is None
+
+
+async def test_accepting_terms_is_recorded_on_the_profile(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    accepted = await client.post(
+        "/api/v1/users/me/terms",
+        headers=auth_headers,
+        json={"version": "2026-08-05"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    body = accepted.json()
+    assert body["terms_accepted_version"] == "2026-08-05"
+    assert body["terms_accepted_at"] is not None
+
+    # And it rides along on the profile for the next cold start.
+    me = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
+    assert me["terms_accepted_version"] == "2026-08-05"
+
+
+async def test_accepting_terms_requires_a_version(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    resp = await client.post(
+        "/api/v1/users/me/terms", headers=auth_headers, json={"version": ""}
+    )
+    assert resp.status_code == 422, resp.text
+
+
+async def test_accepting_terms_requires_auth(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/users/me/terms", json={"version": "2026-08-05"}
+    )
+    assert resp.status_code == 401
+
+
 async def test_delete_me_removes_account(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:

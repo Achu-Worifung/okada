@@ -20,6 +20,7 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/name_screen.dart';
 import '../../features/onboarding/presentation/permission_onboarding_screen.dart';
+import '../../features/onboarding/presentation/terms_consent_screen.dart';
 import '../../features/booking/domain/entities.dart';
 import '../../features/payment_methods/presentation/add_payment_method_screen.dart';
 import '../../features/payment_methods/presentation/payment_methods_screen.dart';
@@ -48,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(authControllerProvider, (prev, next) {
     if (prev?.isAuthenticated != next.isAuthenticated ||
         prev?.initializing != next.initializing ||
+        prev?.needsTerms != next.needsTerms ||
         prev?.needsProfile != next.needsProfile ||
         prev?.needsOnboarding != next.needsOnboarding ||
         prev?.user?.role != next.user?.role) {
@@ -67,29 +69,38 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       final loggedIn = auth.isAuthenticated;
       // Freshly signed-up users are detoured through the one-time onboarding —
-      // first their name, then the permission primers — before they can reach
-      // any authenticated screen.
+      // first accepting the terms, then their name, then the permission
+      // primers — before they can reach any authenticated screen. Consent
+      // comes first so it gates the whole account, and existing users are
+      // re-detoured here whenever the terms version is bumped.
       // Role is the app's mode, so it has to survive a restart: a rider who
       // relaunches belongs on the rider home, not the sender's booking screen.
       // Without this they land on /home with no way to go online except
       // toggling the role twice from Account.
-      final home = auth.needsProfile
-          ? '/onboarding/name'
-          : auth.needsOnboarding
-              ? '/onboarding'
-              : auth.user?.role == UserRole.rider
-                  ? '/rider'
-                  : '/home';
+      final home = auth.needsTerms
+          ? '/onboarding/terms'
+          : auth.needsProfile
+              ? '/onboarding/name'
+              : auth.needsOnboarding
+                  ? '/onboarding'
+                  : auth.user?.role == UserRole.rider
+                      ? '/rider'
+                      : '/home';
       if (loc == '/') return loggedIn ? home : '/welcome';
       if (_publicRoutes.contains(loc)) return null;
 
       final goingToAuth = _authRoutes.contains(loc);
       if (!loggedIn && !goingToAuth) return '/welcome';
       if (loggedIn && goingToAuth) return home;
-      if (loc == '/onboarding/name' || loc == '/onboarding') {
+      if (loc == '/onboarding/terms' ||
+          loc == '/onboarding/name' ||
+          loc == '/onboarding') {
         return loc == home ? null : home;
       }
-      if (loggedIn && (auth.needsProfile || auth.needsOnboarding)) return home;
+      if (loggedIn &&
+          (auth.needsTerms || auth.needsProfile || auth.needsOnboarding)) {
+        return home;
+      }
       return null;
     },
     routes: [
@@ -99,6 +110,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/otp',
         builder: (_, state) => OtpScreen(phone: state.uri.queryParameters['phone'] ?? ''),
+      ),
+      GoRoute(
+        path: '/onboarding/terms',
+        builder: (_, __) => const TermsConsentScreen(),
       ),
       GoRoute(
         path: '/onboarding/name',

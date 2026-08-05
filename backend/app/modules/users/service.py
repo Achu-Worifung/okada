@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from app.core.exceptions import NotFoundError, ValidationError
 from app.modules.enums import UserRole
@@ -53,6 +54,15 @@ class UserService:
             )
         user = await self.get(user_id)
         setattr(user, column, True)
+        return user
+
+    async def accept_terms(self, user_id: uuid.UUID, version: str) -> User:
+        """Record that the user accepted a given version of the terms, stamped
+        with the time. Idempotent per version — re-accepting the same version
+        simply refreshes the timestamp."""
+        user = await self.get(user_id)
+        user.terms_accepted_version = version
+        user.terms_accepted_at = datetime.now(UTC)
         return user
 
     async def delete(self, user_id: uuid.UUID) -> None:

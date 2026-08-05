@@ -11,5 +11,9 @@ abstract interface class AuthRepository {
 
   Future<AppUser> updateProfile({String? name, UserRole? role});
 
+  /// Records the user's acceptance of a Terms of Service [version], returning
+  /// the refreshed profile (with the acceptance stamped on it).
+  Future<AppUser> acceptTerms(String version);
+
   Future<void> deleteAccount();
 }
