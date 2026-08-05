@@ -67,7 +67,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final ok = await _confirm(
       title: 'Switch to $label mode?',
       message: newRole == UserRole.rider
-          ? 'You will start receiving delivery requests as a rider.'
+          ? 'Switch to rider mode to start earning. You’ll need to pass '
+              'verification before you can go online and accept deliveries.'
           : 'You will go back to sending packages.',
       confirmLabel: 'Switch',
     );
