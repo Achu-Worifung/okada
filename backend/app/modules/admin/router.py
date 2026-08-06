@@ -330,7 +330,9 @@ async def review_document(
     verification: VerificationServiceDep,
 ) -> AdminDriverDocument:
     """Approve or reject one of a driver's submitted documents."""
-    document = await verification.review(document_id, payload.status, payload.note)
+    document = await verification.review(
+        document_id, payload.status, payload.note, payload.expires_at
+    )
     return AdminDriverDocument.model_validate(document)
 
 

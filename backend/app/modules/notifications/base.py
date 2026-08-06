@@ -23,6 +23,10 @@ class Notifier(Protocol):
         self, user_id: uuid.UUID, *, title: str, body: str
     ) -> None: ...
 
+    async def notify_document_expiring(
+        self, user_id: uuid.UUID, *, title: str, body: str
+    ) -> None: ...
+
 
 class NullNotifier:
     """No-op notifier used when FCM is not configured."""
@@ -34,6 +38,11 @@ class NullNotifier:
         return None
 
     async def notify_milestone(
+        self, user_id: uuid.UUID, *, title: str, body: str
+    ) -> None:
+        return None
+
+    async def notify_document_expiring(
         self, user_id: uuid.UUID, *, title: str, body: str
     ) -> None:
         return None

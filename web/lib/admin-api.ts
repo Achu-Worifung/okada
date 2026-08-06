@@ -191,6 +191,8 @@ export type AdminDriverDocument = {
   type: string;
   status: DocumentStatus;
   note: string | null;
+  /** When the document expires (licence/insurance/ID), ISO 8601, or null. */
+  expires_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -470,7 +472,7 @@ export const adminApi = {
   reviewDocument: (
     key: string,
     documentId: string,
-    body: { status: DocumentStatus; note?: string | null },
+    body: { status: DocumentStatus; note?: string | null; expires_at?: string | null },
   ) =>
     adminRequest<AdminDriverDocument>(
       key,

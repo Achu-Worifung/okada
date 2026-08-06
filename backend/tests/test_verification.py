@@ -263,3 +263,112 @@ async def test_gate_off_is_ignored_in_production(
     )
     assert resp.status_code == 403
     assert resp.json()["error"]["details"]["reason"] == "verification_required"
+
+
+# --- Document expiry + renewal reminders ----------------------------------
+
+
+async def _remind_now(sessionmaker) -> int:
+    """Run the expiry-reminder pass in its own committed session, as the job
+    does, and return how many reminders went out."""
+    from app.core.config import get_settings
+    from app.core.storage import build_file_storage
+    from app.modules.notifications.factory import build_notifier
+    from app.modules.verification.repository import RiderDocumentRepository
+    from app.modules.verification.service import VerificationService
+
+    settings = get_settings()
+    async with sessionmaker() as session:
+        service = VerificationService(
+            RiderDocumentRepository(session), build_file_storage(settings), settings
+        )
+        sent = await service.remind_expiring_documents(build_notifier(session, settings))
+        await session.commit()
+        return sent
+
+
+async def test_upload_records_expiry_and_reads_it_back(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    import datetime as dt
+
+    expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=90)
+    resp = await client.put(
+        "/api/v1/riders/verification/documents/license",
+        files=_file(),
+        data={"expires_at": expiry.isoformat()},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["expires_at"] is not None
+
+    dash = (await client.get("/api/v1/riders/verification", headers=auth_headers)).json()
+    lic = next(d for d in dash["documents"] if d["type"] == "license")
+    assert lic["expires_at"] is not None
+
+
+async def test_admin_review_can_set_expiry(
+    client: AsyncClient, auth_headers: dict[str, str], _providers_live: None
+) -> None:
+    import datetime as dt
+
+    # Live mode: the upload stays pending, and the admin sets the expiry when
+    # approving it against the document.
+    up = await client.put(
+        "/api/v1/riders/verification/documents/insurance",
+        files=_file(),
+        headers=auth_headers,
+    )
+    doc_id = up.json()["id"]
+    expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=200)
+    review = await client.post(
+        f"/api/v1/admin/drivers/documents/{doc_id}/review",
+        json={"status": "approved", "expires_at": expiry.isoformat()},
+        headers={"X-Admin-Key": "test-admin-key"},
+    )
+    assert review.status_code == 200, review.text
+    assert review.json()["expires_at"] is not None
+
+
+async def test_reminder_notifies_a_rider_with_an_expiring_document(
+    client: AsyncClient, auth_headers: dict[str, str], sessionmaker
+) -> None:
+    import datetime as dt
+
+    # A licence expiring inside the 30-day window (auto-approved in dev).
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(days=10)
+    await client.put(
+        "/api/v1/riders/verification/documents/license",
+        files=_file(),
+        data={"expires_at": soon.isoformat()},
+        headers=auth_headers,
+    )
+
+    sent = await _remind_now(sessionmaker)
+    assert sent == 1
+
+    inbox = (await client.get("/api/v1/notifications", headers=auth_headers)).json()
+    expiry_notes = [n for n in inbox["items"] if n["type"] == "document_expiry"]
+    assert len(expiry_notes) == 1
+    assert "licence" in expiry_notes[0]["body"].lower()
+
+    # Idempotent within the cooldown: a second pass sends nothing more.
+    assert await _remind_now(sessionmaker) == 0
+    inbox2 = (await client.get("/api/v1/notifications", headers=auth_headers)).json()
+    assert len([n for n in inbox2["items"] if n["type"] == "document_expiry"]) == 1
+
+
+async def test_reminder_ignores_documents_outside_the_window(
+    client: AsyncClient, auth_headers: dict[str, str], sessionmaker
+) -> None:
+    import datetime as dt
+
+    # Expiry a year out — nothing to remind about yet.
+    far = dt.datetime.now(dt.UTC) + dt.timedelta(days=365)
+    await client.put(
+        "/api/v1/riders/verification/documents/license",
+        files=_file(),
+        data={"expires_at": far.isoformat()},
+        headers=auth_headers,
+    )
+    assert await _remind_now(sessionmaker) == 0

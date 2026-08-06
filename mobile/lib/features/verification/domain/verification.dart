@@ -70,6 +70,7 @@ class RiderDocument {
     required this.type,
     required this.status,
     this.note,
+    this.expiresAt,
   });
 
   final String id;
@@ -79,11 +80,18 @@ class RiderDocument {
   /// Reviewer feedback shown when a document is rejected.
   final String? note;
 
+  /// When the document stops being valid (licence/insurance/ID), or null for
+  /// documents that don't expire. The rider is reminded as this approaches.
+  final DateTime? expiresAt;
+
   factory RiderDocument.fromJson(Map<String, dynamic> json) => RiderDocument(
         id: json['id'] as String,
         type: DocType.fromWire(json['type'] as String),
         status: DocStatus.fromWire(json['status'] as String),
         note: json['note'] as String?,
+        expiresAt: json['expires_at'] != null
+            ? DateTime.tryParse(json['expires_at'] as String)
+            : null,
       );
 }
 
