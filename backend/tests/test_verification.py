@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import uuid
 
 import pytest
 from httpx import AsyncClient
@@ -100,6 +101,19 @@ async def test_verified_rider_can_go_online(
     )
     assert resp.status_code == 200
     assert resp.json()["is_online"] is True
+
+
+async def test_unverified_rider_cannot_accept_a_job(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    # Defence in depth: accepting is what puts a rider on the road, so the gate
+    # fires before any job logic — a direct call is refused up front, even for a
+    # delivery that doesn't exist.
+    resp = await client.post(
+        f"/api/v1/riders/offers/{uuid.uuid4()}/accept", headers=auth_headers
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["details"]["reason"] == "verification_required"
 
 
 async def test_going_offline_never_requires_verification(

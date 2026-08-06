@@ -35,7 +35,18 @@ class UserRead(BaseModel):
     rider_cashout_walkthrough_seen: bool = False
     rider_first_ride_celebrated: bool = False
 
+    # Terms acceptance — the client compares this against the version it ships
+    # and gates sign-up on the consent screen when they differ.
+    terms_accepted_version: str | None = None
+    terms_accepted_at: datetime | None = None
+
 
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     role: UserRole | None = None
+
+
+class TermsAcceptance(BaseModel):
+    """The user accepting a specific version of the Terms of Service."""
+
+    version: str = Field(min_length=1, max_length=32)

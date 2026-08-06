@@ -1,7 +1,20 @@
 // The bundled legal documents. Plain data so the rendering screen stays dumb.
 //
-// TODO: have the wording reviewed (and the placeholder company/contact details
-// replaced) before launch — this is a working draft, not legal advice.
+// TODO: have the wording reviewed by a Ghanaian lawyer (and the placeholder
+// company/contact details replaced) before launch — this is a working draft
+// written to shift risk onto the parties actually performing the transport,
+// not legal advice, and some protections (e.g. excluding liability for death
+// or personal injury caused by negligence, or overriding a consumer's
+// non-excludable statutory rights) are not enforceable however they are
+// worded.
+
+/// Version identifier for the current [termsOfService]. Acceptance is recorded
+/// against this exact string — server-side on the user's profile and used by
+/// the sign-up consent gate — so bump it whenever the terms change materially.
+/// Every user is then re-prompted to read and accept the new version at their
+/// next sign-in, which is what keeps the acceptance record honest. Keep it in
+/// step with [termsOfService.updated].
+const termsVersion = '2026-08-05';
 
 class LegalSection {
   const LegalSection(this.heading, this.body);
@@ -26,52 +39,86 @@ class LegalDoc {
 
 const termsOfService = LegalDoc(
   title: 'Terms of Service',
-  updated: 'Last updated: 22 July 2026',
+  updated: 'Last updated: 5 August 2026',
   intro:
-      'Welcome to OkadaDrop. These terms govern your use of the OkadaDrop app and '
-      'services in Ghana. By creating an account or booking a delivery you '
-      'agree to them, so please read them carefully.',
+      'Welcome to OkadaDrop. These terms are a binding agreement between you and '
+      'OkadaDrop, the operator of the OkadaDrop app and platform in Ghana. They '
+      'govern how you use the service, and — importantly — they set out who is '
+      'responsible when a delivery goes wrong. By creating an account, booking '
+      'a delivery, or accepting jobs as a rider you agree to every section '
+      'below, so please read them in full before you continue.',
   sections: [
     LegalSection(
-      'What OkadaDrop is',
-      'OkadaDrop is a marketplace that connects people who want to send packages '
-      '("senders") with independent motorbike riders who deliver them '
-      '("riders"). OkadaDrop arranges and facilitates deliveries; riders are '
-      'independent providers, not employees of OkadaDrop.',
+      'What OkadaDrop is — and is not',
+      'OkadaDrop is a technology platform: it introduces people who want to send '
+      'packages ("senders") to independent motorbike riders who choose to '
+      'deliver them ("riders"), prices the fare, and passes messages and '
+      'payments between them.\n\n'
+      'OkadaDrop is not a courier, carrier, transport or logistics company, and '
+      'does not itself collect, carry, or deliver any package. The delivery '
+      'itself is a contract directly between the sender and the rider who '
+      'accepts the job. OkadaDrop is not a party to that contract and does not '
+      'take custody of, or responsibility for, any package at any point.',
+    ),
+    LegalSection(
+      'Riders are independent — not our agents',
+      'Riders are independent, self-employed providers. They are not employees, '
+      'agents, partners or representatives of OkadaDrop, and nothing in these '
+      'terms creates an employment, agency, partnership or joint-venture '
+      'relationship. OkadaDrop does not direct or control how, when or by what '
+      'route a rider performs a delivery. Riders use their own vehicles and are '
+      'solely responsible for holding a valid licence, roadworthy vehicle, and '
+      'any insurance the law requires. OkadaDrop is not responsible for the acts, '
+      'omissions, conduct, delays, or negligence of any rider or sender.',
     ),
     LegalSection(
       'Your account',
       'You sign in with your Ghanaian mobile number, verified by a one-time '
-      'code sent by SMS. You are responsible for activity on your account and '
-      'for keeping your device secure. You must be at least 18 years old to '
-      'use OkadaDrop. One person may act as both a sender and a rider, but rider '
-      'access may require additional verification.',
+      'code sent by SMS. You are responsible for all activity on your account '
+      'and for keeping your device and number secure. You must be at least 18 '
+      'years old to use OkadaDrop. One person may act as both a sender and a '
+      'rider, but rider access may require additional verification.',
     ),
     LegalSection(
       'Booking a delivery',
       'When you book, you tell us the pickup point, drop-off point(s), what '
-      'the package is, and who will receive it. You confirm that you are '
-      'entitled to send the package and that the recipient details you '
-      'provide are accurate. The fare is calculated up front from the route '
-      'and shown before you confirm.',
+      'the package is, and who will receive it. You confirm that the package is '
+      'lawfully yours to send, that its contents are described accurately, and '
+      'that the recipient details you provide are correct and shared with the '
+      'recipient\'s consent. The fare is calculated up front from the route '
+      'and shown before you confirm. You are responsible for packaging your '
+      'item so it can withstand ordinary transport by motorbike.',
     ),
     LegalSection(
       'Items you must not send',
-      'You may not send anything illegal, dangerous or fragile beyond '
+      'You may not send anything illegal, stolen, dangerous, or fragile beyond '
       'reasonable transport by motorbike — including weapons, illegal drugs, '
       'flammable or explosive materials, live animals, perishables that '
-      'cannot survive the trip, cash in large amounts, or anything requiring '
-      'a licence you do not hold. Riders may refuse a package that appears '
-      'unsafe or prohibited, and OkadaDrop may suspend accounts that break this '
-      'rule.',
+      'cannot survive the trip, cash or bearer instruments, jewellery or other '
+      'high-value valuables, or anything requiring a licence or permit you do '
+      'not hold. You are fully responsible for anything you send in breach of '
+      'this rule and for any loss, fine, injury or damage it causes. Riders may '
+      'refuse a package that appears unsafe or prohibited, and OkadaDrop may '
+      'suspend or close accounts that break this rule and report unlawful '
+      'activity to the authorities.',
+    ),
+    LegalSection(
+      'Assumption of risk',
+      'Delivery by motorbike carries inherent risks — traffic, weather, road '
+      'conditions, theft, and handling — that no platform can remove. By '
+      'sending or carrying a package you accept those risks. Do not send '
+      'irreplaceable, sentimental, or high-value items through OkadaDrop; if you '
+      'do, you do so entirely at your own risk and are responsible for '
+      'arranging your own insurance cover.',
     ),
     LegalSection(
       'Payments and refunds',
       'Deliveries are prepaid in the app via Mobile Money or card, processed '
       'by our payment partner Paystack. OkadaDrop does not store your full payment '
-      'details. If a delivery cannot be completed for reasons within our or '
-      'the rider\'s control, you may be entitled to a refund of the fare; '
-      'contact support and we will review it.',
+      'details. If a delivery cannot be completed, you may request a refund of '
+      'the fare through support; refunds are made at OkadaDrop\'s reasonable '
+      'discretion or where the law requires, and a refund of the fare is not an '
+      'admission of liability for the value of the package.',
     ),
     LegalSection(
       'Riders and payouts',
@@ -79,7 +126,8 @@ const termsOfService = LegalDoc(
       'and are responsible for having the required licences and insurance. '
       'Rider earnings accrue per completed delivery and can be withdrawn to '
       'Mobile Money from the app. OkadaDrop may deduct a service fee from each '
-      'fare, shown before a job is accepted.',
+      'fare, shown before a job is accepted. As independent providers, riders '
+      'are responsible for their own taxes and statutory contributions.',
     ),
     LegalSection(
       'Cancellations',
@@ -89,26 +137,83 @@ const termsOfService = LegalDoc(
       'fee or account review.',
     ),
     LegalSection(
-      'Liability',
-      'OkadaDrop takes reasonable care in matching senders with riders, but the '
-      'transport itself is performed by independent riders. To the maximum '
-      'extent permitted by law, OkadaDrop\'s liability for loss or damage to a '
-      'package is limited to the delivery fare paid, unless mandatory law '
-      'provides otherwise. Do not send irreplaceable or high-value items '
-      'without your own insurance.',
+      'The service is provided "as is"',
+      'OkadaDrop is provided on an "as is" and "as available" basis. To the '
+      'fullest extent permitted by law, we make no warranties or guarantees — '
+      'express or implied — that the service will be uninterrupted, error-free, '
+      'or that a rider will be available, that any delivery will be picked up '
+      'or completed within a given time, or that a package will arrive intact. '
+      'Estimated times and fares are indicative, not promises.',
+    ),
+    LegalSection(
+      'Limitation of liability',
+      'The transport is performed by independent riders, so responsibility for '
+      'loss of, damage to, or delay of a package — and for anything that '
+      'happens during a delivery — rests with the rider and sender who are '
+      'party to it, not with OkadaDrop.\n\n'
+      'To the maximum extent permitted by law, OkadaDrop is not liable for any '
+      'indirect, incidental, special, consequential, or punitive loss, or for '
+      'loss of profit, data, goodwill, or the value of any package, however it '
+      'arises. Where OkadaDrop is found liable despite the above, its total '
+      'liability to you for all claims connected with a delivery is limited to '
+      'the amount of the fare you paid for that delivery.\n\n'
+      'Nothing in these terms excludes or limits liability that cannot lawfully '
+      'be excluded — including liability for death or personal injury caused by '
+      'our own negligence, for fraud, or for any right you have under mandatory '
+      'Ghanaian consumer law.',
+    ),
+    LegalSection(
+      'Your responsibilities and indemnity',
+      'You agree to indemnify and hold OkadaDrop, and the person who operates it, '
+      'harmless from any claim, demand, loss, fine, or cost (including '
+      'reasonable legal fees) arising out of a package you send or carry, '
+      'information you provide about a recipient, your breach of these terms, '
+      'or your breach of any law. This section survives the closing of your '
+      'account.',
+    ),
+    LegalSection(
+      'Disputes between senders and riders',
+      'Because the delivery is between the sender and the rider, any dispute '
+      'about a package — its condition, delay, loss, or the conduct of either '
+      'party — is primarily between them. OkadaDrop may, at its discretion, help '
+      'the two of you resolve it and may act on our safety rules, but we are '
+      'not obliged to intervene and are not responsible for the outcome. You '
+      'release OkadaDrop from claims arising out of disputes with other users.',
+    ),
+    LegalSection(
+      'Events outside our control',
+      'OkadaDrop is not liable for any failure or delay caused by events beyond '
+      'its reasonable control — including network or power outages, failures of '
+      'payment or mapping partners, accidents, theft, strikes, extreme weather, '
+      'or acts of government.',
     ),
     LegalSection(
       'Suspension and ending your account',
       'You can delete your account at any time from the Account screen, which '
       'permanently removes your profile and delivery history. We may suspend '
       'or close accounts that break these terms, abuse riders or senders, or '
-      'use the service fraudulently.',
+      'use the service fraudulently, without liability to you for doing so.',
+    ),
+    LegalSection(
+      'Governing law and disputes',
+      'These terms are governed by the laws of the Republic of Ghana, and the '
+      'courts of Ghana have jurisdiction over any dispute — without affecting '
+      'any mandatory consumer protection you have where you live. Before going '
+      'to court, you agree to first raise the issue with us through Help & '
+      'Support so we can try to resolve it in good faith.',
+    ),
+    LegalSection(
+      'If part of these terms cannot be enforced',
+      'If any part of these terms is held to be invalid or unenforceable, that '
+      'part is limited or removed to the least extent necessary and the rest '
+      'stays in full force. A delay in enforcing a term is not a waiver of it.',
     ),
     LegalSection(
       'Changes to these terms',
-      'We may update these terms as OkadaDrop evolves. Material changes will be '
-      'announced in the app, and continuing to use OkadaDrop after a change means '
-      'you accept the updated terms.',
+      'We may update these terms as OkadaDrop evolves. When we make a material '
+      'change we update the version and ask you to read and accept the new '
+      'terms in the app before you continue. Continuing to use OkadaDrop after a '
+      'change means you accept the updated terms.',
     ),
     LegalSection(
       'Contact',

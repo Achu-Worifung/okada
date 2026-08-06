@@ -49,3 +49,16 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     rider_first_ride_celebrated: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+
+    # --- Terms of Service acceptance --------------------------------------
+    # The version string the user last accepted, and when. This is the record
+    # that the user agreed to a specific version of the terms — the sign-up
+    # consent gate reads it to decide whether to (re-)prompt, and it is the
+    # audit trail behind the liability terms. NULL means they have never
+    # accepted (a brand-new account, gated on first sign-in).
+    terms_accepted_version: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

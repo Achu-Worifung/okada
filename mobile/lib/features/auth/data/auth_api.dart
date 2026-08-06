@@ -35,5 +35,13 @@ class AuthApi {
     return AppUser.fromJson(response.data!);
   }
 
+  Future<AppUser> acceptTerms(String version) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/users/me/terms',
+      data: {'version': version},
+    );
+    return AppUser.fromJson(response.data!);
+  }
+
   Future<void> deleteMe() => _dio.delete<void>('/users/me');
 }

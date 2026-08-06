@@ -15,6 +15,7 @@ class AppUser {
     required this.role,
     this.name,
     this.avatarInitial,
+    this.termsAcceptedVersion,
   });
 
   final String id;
@@ -22,6 +23,11 @@ class AppUser {
   final UserRole role;
   final String? name;
   final String? avatarInitial;
+
+  /// The Terms of Service version this user last accepted, or null if they
+  /// never have. The sign-up consent gate compares it against the version the
+  /// app ships ([termsVersion]) to decide whether to (re-)prompt.
+  final String? termsAcceptedVersion;
 
   String get displayInitial =>
       avatarInitial ?? (name?.isNotEmpty == true ? name![0].toUpperCase() : 'S');
@@ -32,6 +38,7 @@ class AppUser {
         role: UserRole.fromString(json['role'] as String),
         name: json['name'] as String?,
         avatarInitial: json['avatar_initial'] as String?,
+        termsAcceptedVersion: json['terms_accepted_version'] as String?,
       );
 }
 

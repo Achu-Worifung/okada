@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.security import CurrentUserId, DbSession
 from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import OnboardingRead, UserRead, UserUpdate
+from app.modules.users.schemas import (
+    OnboardingRead,
+    TermsAcceptance,
+    UserRead,
+    UserUpdate,
+)
 from app.modules.users.service import UserService
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -51,6 +56,19 @@ async def complete_walkthrough(
     send a package) or ``rider_cashout`` (how to cash out)."""
     user = await service.mark_walkthrough_seen(user_id, walkthrough)
     return OnboardingRead.model_validate(user)
+
+
+@router.post("/me/terms", response_model=UserRead)
+async def accept_terms(
+    payload: TermsAcceptance, user_id: CurrentUserId, service: UserServiceDep
+) -> UserRead:
+    """Record the user's acceptance of a specific Terms of Service version.
+
+    This is the audit trail behind the sign-up consent gate: the app posts the
+    version it just made the user read and accept, and we stamp it with the
+    time on their profile."""
+    user = await service.accept_terms(user_id, payload.version)
+    return UserRead.model_validate(user)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, response_model=None)

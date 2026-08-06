@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/providers.dart';
+import '../../support/domain/legal_content.dart';
 import '../data/auth_api.dart';
 import '../data/auth_repository_impl.dart';
 import '../domain/auth_entities.dart';
@@ -32,6 +33,14 @@ class AuthState {
   final bool needsOnboarding;
 
   bool get isAuthenticated => user != null;
+
+  /// True while the signed-in user hasn't accepted the current Terms of
+  /// Service. The router detours these sessions through `/onboarding/terms`
+  /// first — ahead of the name and permission steps — so consent is the very
+  /// first thing a new (or newly re-termed) account does. Re-prompts existing
+  /// users whenever [termsVersion] is bumped.
+  bool get needsTerms =>
+      user != null && user!.termsAcceptedVersion != termsVersion;
 
   /// True while the signed-in user hasn't told us their name yet. The router
   /// detours these sessions through `/onboarding/name` before anything else.
@@ -89,6 +98,14 @@ class AuthController extends Notifier<AuthState> {
   Future<void> completeOnboarding() async {
     await ref.read(onboardingStorageProvider).markComplete();
     state = state.copyWith(needsOnboarding: false);
+  }
+
+  /// Records that the user accepted the current terms. Updating the user flips
+  /// [AuthState.needsTerms] and the router redirect carries them to the next
+  /// sign-up step.
+  Future<void> acceptTerms() async {
+    final user = await _repo.acceptTerms(termsVersion);
+    state = state.copyWith(user: user);
   }
 
   Future<void> updateProfile({String? name, UserRole? role}) async {

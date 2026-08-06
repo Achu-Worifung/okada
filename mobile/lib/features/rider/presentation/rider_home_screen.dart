@@ -6,6 +6,7 @@ import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
+import '../../verification/domain/verification.dart';
 import '../../verification/presentation/verification_controller.dart';
 import '../domain/rider_offer.dart';
 import 'rider_controller.dart';
@@ -279,15 +280,15 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
               online: rider.online,
               busy: rider.busy,
               error: rider.error,
-              // null while the check is loading/failed; the backend still
-              // enforces verification, so an unknown state just shows the toggle.
-              verified: ref.watch(verificationProvider).maybeWhen(
-                    data: (v) => v.status.isApproved,
-                    orElse: () => null,
-                  ),
+              // The go-online gate is fail-closed: the card only offers "Go
+              // online" once this check confirms the rider is approved. The
+              // backend enforces the same rule, but never showing a control
+              // that would just bounce off a 403 is the honest version of it.
+              verification: ref.watch(verificationProvider),
               onToggle: () =>
                   ref.read(riderControllerProvider.notifier).setOnline(!rider.online),
               onGetVerified: () => context.push('/rider/verification'),
+              onRetryVerification: () => ref.invalidate(verificationProvider),
             ),
           ),
         ],
@@ -296,28 +297,70 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   }
 }
 
+/// What the go-online area should offer an offline rider, resolved from the
+/// verification check. The gate is fail-closed: [approved] — the only state
+/// that surfaces "Go online" — is reached only once the backend confirms the
+/// rider is verified. While the check is loading ([checking]) or it failed
+/// ([checkFailed]) the card never offers to put them on the road.
+enum _RiderGate { approved, mustVerify, checking, checkFailed }
+
 class _AvailabilityCard extends StatelessWidget {
   const _AvailabilityCard({
     required this.online,
     required this.busy,
     required this.error,
-    required this.verified,
+    required this.verification,
     required this.onToggle,
     required this.onGetVerified,
+    required this.onRetryVerification,
   });
 
   final bool online;
   final bool busy;
   final String? error;
 
-  /// null while the verification check is loading or failed; the backend
-  /// enforces the real gate regardless.
-  final bool? verified;
+  /// The rider's verification dashboard as it loads. Drives [_gate].
+  final AsyncValue<Verification> verification;
   final VoidCallback onToggle;
   final VoidCallback onGetVerified;
+  final VoidCallback onRetryVerification;
 
-  /// An offline, known-unverified rider must verify before they can go online.
-  bool get _mustVerify => !online && verified == false;
+  /// Resolve the gate, preferring the last known value so a routine re-check
+  /// (this screen re-fetches on every appearance) doesn't flash "checking" at
+  /// an already-approved rider. Only a check with no value at all falls through
+  /// to [_RiderGate.checkFailed] / [_RiderGate.checking].
+  _RiderGate get _gate {
+    final value = verification.valueOrNull;
+    if (value != null) {
+      return value.status.isApproved
+          ? _RiderGate.approved
+          : _RiderGate.mustVerify;
+    }
+    if (verification.hasError) return _RiderGate.checkFailed;
+    return _RiderGate.checking;
+  }
+
+  String get _title {
+    if (online) return "You're online";
+    return switch (_gate) {
+      _RiderGate.approved => "You're offline",
+      _RiderGate.mustVerify => 'Verify to start',
+      _RiderGate.checking => 'Getting you ready',
+      _RiderGate.checkFailed => "Couldn't check verification",
+    };
+  }
+
+  String get _subtitle {
+    if (online) return 'Waiting for delivery requests…';
+    return switch (_gate) {
+      _RiderGate.approved => 'Go online to start receiving requests.',
+      _RiderGate.mustVerify =>
+        'Upload your documents to start accepting deliveries.',
+      _RiderGate.checking => 'Checking your verification…',
+      _RiderGate.checkFailed =>
+        'We couldn’t confirm your verification. Tap retry.',
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -343,23 +386,9 @@ class _AvailabilityCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _mustVerify
-                              ? 'Verify to start'
-                              : online
-                                  ? "You're online"
-                                  : "You're offline",
-                          style: context.text.h3,
-                        ),
+                        Text(_title, style: context.text.h3),
                         const SizedBox(height: 2),
-                        Text(
-                          _mustVerify
-                              ? 'Upload your documents to start accepting deliveries.'
-                              : online
-                                  ? 'Waiting for delivery requests…'
-                                  : 'Go online to start receiving requests.',
-                          style: context.text.caption,
-                        ),
+                        Text(_subtitle, style: context.text.caption),
                       ],
                     ),
                   ),
@@ -373,34 +402,47 @@ class _AvailabilityCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              if (_mustVerify)
-                PrimaryButton(
-                  label: 'Get verified',
-                  trailingArrow: true,
-                  onPressed: onGetVerified,
-                )
-              else if (online)
-                OutlinedButton(
-                  onPressed: busy ? null : onToggle,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    side: BorderSide(color: context.soma.border, width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
-                    ),
-                  ),
-                  child: Text(
-                    'Go offline',
-                    style: context.text.label.copyWith(
-                      color: context.soma.textSecondary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
-              else
-                PrimaryButton(label: 'Go online', busy: busy, onPressed: onToggle),
+              _action(context),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _action(BuildContext context) {
+    if (online) return _outlined(context, 'Go offline', busy ? null : onToggle);
+    return switch (_gate) {
+      _RiderGate.approved =>
+        PrimaryButton(label: 'Go online', busy: busy, onPressed: onToggle),
+      _RiderGate.mustVerify => PrimaryButton(
+          label: 'Get verified',
+          trailingArrow: true,
+          onPressed: onGetVerified,
+        ),
+      // Confirming approval is genuinely in flight, so the primary action is
+      // present but inert with a spinner rather than tappable.
+      _RiderGate.checking =>
+        const PrimaryButton(label: 'Go online', busy: true, onPressed: null),
+      _RiderGate.checkFailed => _outlined(context, 'Retry', onRetryVerification),
+    };
+  }
+
+  Widget _outlined(BuildContext context, String label, VoidCallback? onPressed) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        side: BorderSide(color: context.soma.border, width: 1.5),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+        ),
+      ),
+      child: Text(
+        label,
+        style: context.text.label.copyWith(
+          color: context.soma.textSecondary,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
