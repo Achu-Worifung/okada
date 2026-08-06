@@ -175,6 +175,18 @@ class DriverBanRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=255)
 
 
+class AdminModerationEvent(BaseModel):
+    """One entry in a driver's moderation history (ban / unban)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    action: str            # 'ban' | 'unban'
+    reason: str | None
+    actor: str             # fingerprint of the admin key that acted
+    created_at: datetime
+
+
 class AnnouncementCreate(BaseModel):
     """An operator-authored push/inbox broadcast."""
 

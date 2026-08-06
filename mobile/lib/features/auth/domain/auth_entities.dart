@@ -16,6 +16,8 @@ class AppUser {
     this.name,
     this.avatarInitial,
     this.termsAcceptedVersion,
+    this.isBanned = false,
+    this.banReason,
   });
 
   final String id;
@@ -29,6 +31,14 @@ class AppUser {
   /// app ships ([termsVersion]) to decide whether to (re-)prompt.
   final String? termsAcceptedVersion;
 
+  /// True when an operator has banned this account from riding. A banned rider
+  /// can't go online or accept jobs — the backend enforces it; the app reads
+  /// this to tell them why instead of leaving them at a silent refusal.
+  final bool isBanned;
+
+  /// Why they were banned, shown to the rider. Null when not banned.
+  final String? banReason;
+
   String get displayInitial =>
       avatarInitial ?? (name?.isNotEmpty == true ? name![0].toUpperCase() : 'S');
 
@@ -39,6 +49,8 @@ class AppUser {
         name: json['name'] as String?,
         avatarInitial: json['avatar_initial'] as String?,
         termsAcceptedVersion: json['terms_accepted_version'] as String?,
+        isBanned: json['is_banned'] as bool? ?? false,
+        banReason: json['ban_reason'] as String?,
       );
 }
 

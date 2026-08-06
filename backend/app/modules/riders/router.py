@@ -296,18 +296,25 @@ async def current_offer(
 async def accept_offer(
     delivery_id: uuid.UUID,
     user_id: CurrentUserId,
+    session: DbSession,
     dispatch: DispatchServiceDep,
     verification: VerificationServiceDep,
 ) -> DeliveryRead:
     """The offered rider accepts — atomically wins the job (409 if already gone).
 
-    Verification is re-checked here as defence in depth. Offers only reach
-    online (hence verified) riders, but a verification that lapsed while the
-    rider was online — or a direct call to this endpoint — must never let an
-    unverified rider take a delivery. Going offline is what stops the offers;
-    winning a job is what puts them on the road, so this is the line that
-    matters most.
+    Ban and verification are both re-checked here as defence in depth. Offers
+    only reach online (hence verified, un-banned) riders, but a status that
+    changed while the rider was online — or a direct call to this endpoint —
+    must never let a banned or unverified rider take a delivery. Going offline
+    is what stops the offers; winning a job is what puts them on the road, so
+    this is the line that matters most.
     """
+    user = await UserRepository(session).get(user_id)
+    if user is not None and user.is_banned:
+        raise ForbiddenError(
+            "Your rider account is suspended. Contact support.",
+            details={"reason": "banned"},
+        )
     if not await verification.is_verified(user_id):
         raise ForbiddenError(
             "Complete rider verification before accepting deliveries.",

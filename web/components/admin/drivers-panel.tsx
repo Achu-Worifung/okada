@@ -21,6 +21,7 @@ import {
   type AdminDriver,
   type AdminDriverDocument,
   type AdminDriverPage,
+  type AdminModerationEvent,
   type DocumentStatus,
   type PlatformSettings,
   type VerificationStatus,
@@ -369,6 +370,21 @@ function DriverModeration({
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<AdminModerationEvent[] | null>(null);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await adminApi.driverModeration(adminKey, driver.user_id));
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 403) return onAuthError();
+      // The history is a read-only extra; a failure shouldn't block moderating.
+    }
+  }, [adminKey, driver.user_id, onAuthError]);
+
+  // The section only mounts when the row is expanded, so fetch once then.
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   async function run(action: "ban" | "unban") {
     setBusy(true);
@@ -381,6 +397,7 @@ function DriverModeration({
       setArmed(false);
       setReason("");
       onReviewed(updated);
+      await loadHistory();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) return onAuthError();
       setError(caught instanceof ApiError ? caught.message : "Could not update the ban.");
@@ -448,6 +465,38 @@ function DriverModeration({
             onArmedChange={setArmed}
             onConfirm={() => run("ban")}
           />
+        </div>
+      )}
+
+      {history && history.length > 0 && (
+        <div className="mt-4">
+          <h4 className="mb-2 text-micro font-bold uppercase tracking-[0.06em] text-muted">
+            History
+          </h4>
+          <ul className="flex flex-col gap-2">
+            {history.map((event) => (
+              <li
+                key={event.id}
+                className="flex items-baseline justify-between gap-3 border-l-2 border-border pl-3 text-micro"
+              >
+                <span className="min-w-0">
+                  <span
+                    className={`font-bold ${
+                      event.action === "ban" ? "text-[#a3211e]" : "text-ink"
+                    }`}
+                  >
+                    {event.action === "ban" ? "Banned" : "Ban lifted"}
+                  </span>
+                  {event.reason ? (
+                    <span className="text-secondary"> — {event.reason}</span>
+                  ) : null}
+                </span>
+                <span className="flex-none text-muted" title={`by ${event.actor}`}>
+                  {relativeTime(event.created_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
