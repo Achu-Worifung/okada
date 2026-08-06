@@ -40,6 +40,7 @@ class PlatformSettingsRead(BaseModel):
     pricing_per_km: float
     pricing_service_fee: float
     pricing_min_fare: float
+    pricing_quote_ttl_seconds: int
 
     # Delivery constraints
     max_delivery_distance_km: float
@@ -89,6 +90,9 @@ class PlatformSettingsUpdate(BaseModel):
     pricing_per_km: float | None = Field(default=None, ge=0, le=10_000)
     pricing_service_fee: float | None = Field(default=None, ge=0, le=10_000)
     pricing_min_fare: float | None = Field(default=None, ge=0, le=10_000)
+    # How long a quoted price is held. 0 turns quote locking off; capped at 24h,
+    # since a lock far longer than that outlives the pricing it was cut from.
+    pricing_quote_ttl_seconds: int | None = Field(default=None, ge=0, le=86_400)
 
     # 0 disables the cap.
     max_delivery_distance_km: float | None = Field(default=None, ge=0, le=10_000)

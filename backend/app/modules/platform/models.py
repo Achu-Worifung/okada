@@ -54,6 +54,14 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     pricing_per_km: Mapped[float] = mapped_column(Float, default=1.94, nullable=False)
     pricing_service_fee: Mapped[float] = mapped_column(Float, default=2.0, nullable=False)
     pricing_min_fare: Mapped[float] = mapped_column(Float, default=12.0, nullable=False)
+    # How long a quote's price is locked in for the customer who was shown it.
+    # This is the window during which a rate change here (or later, surge) can't
+    # move a number already quoted — so it belongs next to the rate card the
+    # operator tunes. 0 turns locking off (every booking re-prices at the current
+    # rate). See app/modules/pricing/quote_lock.py.
+    pricing_quote_ttl_seconds: Mapped[int] = mapped_column(
+        Integer, default=900, nullable=False
+    )
 
     # --- Delivery constraints ---------------------------------------------
     # A route beyond this is refused at booking. 0 disables the cap.
@@ -155,6 +163,7 @@ SETTINGS_FIELD_BY_COLUMN: dict[str, str] = {
     "pricing_per_km": "pricing_per_km",
     "pricing_service_fee": "pricing_service_fee",
     "pricing_min_fare": "pricing_min_fare",
+    "pricing_quote_ttl_seconds": "pricing_quote_ttl_seconds",
     "max_delivery_distance_km": "max_delivery_distance_km",
     "max_shift_hours": "max_shift_hours",
     "default_region_rider_cap": "default_region_rider_cap",

@@ -259,6 +259,8 @@ export type PlatformSettings = {
   pricing_per_km: number;
   pricing_service_fee: number;
   pricing_min_fare: number;
+  /** How long a quoted price is held at booking. 0 turns quote locking off. */
+  pricing_quote_ttl_seconds: number;
 
   // Delivery constraints
   max_delivery_distance_km: number;
