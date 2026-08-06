@@ -124,6 +124,7 @@ class AdminDriverDocument(BaseModel):
     type: DocumentType
     status: DocumentStatus
     note: str | None
+    expires_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -166,6 +167,9 @@ class DocumentReviewRequest(BaseModel):
 
     status: DocumentStatus
     note: str | None = None
+    # Expiry read off the document, set at review time. Optional — omit for
+    # documents that don't expire. Arms the renewal reminder job.
+    expires_at: datetime | None = None
 
 
 class DriverBanRequest(BaseModel):

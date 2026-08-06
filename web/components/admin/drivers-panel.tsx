@@ -601,6 +601,9 @@ function DocumentCard({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The selfie doesn't expire; everything else (licence, insurance, ID) does.
+  const expirable = doc.type !== "selfie";
+  const [expiry, setExpiry] = useState(doc.expires_at?.slice(0, 10) ?? "");
 
   // Revoke the blob URL when the card unmounts.
   useEffect(() => {
@@ -634,6 +637,12 @@ function DocumentCard({
       await adminApi.reviewDocument(adminKey, doc.id, {
         status,
         note: status === "rejected" ? note.trim() || null : null,
+        // Set the expiry when approving an expirable document. Sent as an
+        // instant so the reminder job can compare it against "now".
+        expires_at:
+          status === "approved" && expirable && expiry
+            ? new Date(`${expiry}T00:00:00Z`).toISOString()
+            : undefined,
       });
       setRejecting(false);
       setNote("");
@@ -666,6 +675,19 @@ function DocumentCard({
       {doc.note && (
         <p className="mt-2 rounded-field bg-[#fdf3f2] px-3 py-2 text-micro text-[#a3211e]">
           {doc.note}
+        </p>
+      )}
+
+      {doc.expires_at && (
+        <p className="mt-2 text-micro text-secondary">
+          Expires{" "}
+          <span className="font-semibold text-ink">
+            {new Date(doc.expires_at).toLocaleDateString(undefined, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}
+          </span>
         </p>
       )}
 
@@ -725,7 +747,28 @@ function DocumentCard({
           </div>
         </div>
       ) : (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-col gap-2">
+          {expirable && (
+            <div>
+              <label
+                htmlFor={`expiry-${doc.id}`}
+                className="block text-micro font-semibold text-secondary"
+              >
+                Expiry date{" "}
+                <span className="font-normal text-muted">
+                  (from the document — sets the renewal reminder)
+                </span>
+              </label>
+              <input
+                id={`expiry-${doc.id}`}
+                type="date"
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+                className="mt-1 h-11 w-full rounded-field border border-border bg-surface px-3 text-small text-ink focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
+              />
+            </div>
+          )}
+          <div className="flex gap-2">
           <button
             type="button"
             disabled={busy || doc.status === "approved"}
@@ -743,6 +786,7 @@ function DocumentCard({
           >
             Reject
           </button>
+          </div>
         </div>
       )}
     </div>

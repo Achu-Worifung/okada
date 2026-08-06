@@ -16,6 +16,7 @@ class RiderDocumentRead(BaseModel):
     type: DocumentType
     status: DocumentStatus
     note: str | None
+    expires_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -37,3 +38,7 @@ class DocumentReview(BaseModel):
         description="approved or rejected (pending is a no-op)."
     )
     note: str | None = Field(default=None, max_length=255)
+    # The document's expiry, as read off the document itself. Optional — omit
+    # for documents that don't expire (e.g. the selfie). Setting it arms the
+    # renewal reminder job.
+    expires_at: datetime | None = None

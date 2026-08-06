@@ -225,6 +225,7 @@ class _DocumentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = document?.status;
+    final expiresAt = document?.expiresAt;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: InkWell(
@@ -260,6 +261,10 @@ class _DocumentRow extends StatelessWidget {
                           : context.soma.textSecondary,
                     ),
                   ),
+                  if (expiresAt != null && status == DocStatus.approved) ...[
+                    const SizedBox(height: 3),
+                    _ExpiryLine(expiresAt: expiresAt),
+                  ],
                 ],
               ),
             ),
@@ -268,6 +273,46 @@ class _DocumentRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// "Expires 5 Aug 2026" under an approved document — turns red once it's within
+/// the renewal window (or already past), the same nudge the reminder job sends.
+class _ExpiryLine extends StatelessWidget {
+  const _ExpiryLine({required this.expiresAt});
+
+  final DateTime expiresAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final d = expiresAt.toLocal();
+    final date = '${d.day} ${_months[d.month - 1]} ${d.year}';
+    final expired = !expiresAt.isAfter(now);
+    final soon = expiresAt.difference(now).inDays <= 30;
+    final urgent = expired || soon;
+    return Row(
+      children: [
+        Icon(
+          expired ? Icons.error_outline : Icons.event_outlined,
+          size: 13,
+          color: urgent ? context.soma.danger : context.soma.textMuted,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          expired ? 'Expired $date' : 'Expires $date',
+          style: context.text.small.copyWith(
+            color: urgent ? context.soma.danger : context.soma.textMuted,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 }

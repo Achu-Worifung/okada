@@ -8,11 +8,13 @@ relative path.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.storage import FileStorage
 from app.modules.enums import DocumentStatus, DocumentType, VerificationStatus
+from app.modules.notifications.base import Notifier
 from app.modules.verification.models import RiderDocument
 from app.modules.verification.repository import RiderDocumentRepository
 
@@ -24,6 +26,39 @@ REQUIRED_DOCUMENTS: tuple[DocumentType, ...] = (
     DocumentType.INSURANCE,
     DocumentType.SELFIE,
 )
+
+# How far ahead of expiry we start reminding, and how often we repeat while a
+# document stays in that window (so the rider is nudged ~weekly, not daily).
+EXPIRY_REMINDER_WINDOW = timedelta(days=30)
+EXPIRY_REMINDER_COOLDOWN = timedelta(days=7)
+
+# Human labels for the reminder copy. Lower-case where they sit mid-sentence
+# after "Your …"; the proper noun keeps its case.
+_DOCUMENT_LABELS: dict[DocumentType, str] = {
+    DocumentType.GHANA_CARD: "Ghana Card",
+    DocumentType.LICENSE: "rider's licence",
+    DocumentType.INSURANCE: "motorbike insurance",
+    DocumentType.SELFIE: "selfie",
+}
+
+
+def _expiry_copy(
+    label: str, expires_at: datetime, now: datetime
+) -> tuple[str, str]:
+    """Title + body for an expiry reminder — worded for 'expired' vs 'expiring'."""
+    exp = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=UTC)
+    date_str = f"{exp.day} {exp.strftime('%b %Y')}"
+    if exp <= now:
+        return (
+            f"Your {label} has expired",
+            f"Your {label} expired on {date_str}. Renew it in the app to keep "
+            "accepting deliveries.",
+        )
+    return (
+        f"Your {label} is expiring soon",
+        f"Your {label} expires on {date_str}. Renew it in the app to keep "
+        "accepting deliveries.",
+    )
 
 # What an uploaded document may be — a photo, or a PDF (insurance is often one).
 _CONTENT_TYPE_EXTENSIONS: dict[str, str] = {
@@ -101,6 +136,7 @@ class VerificationService:
         *,
         data: bytes,
         content_type: str | None,
+        expires_at: datetime | None = None,
     ) -> RiderDocument:
         ext = _CONTENT_TYPE_EXTENSIONS.get((content_type or "").split(";")[0].strip())
         if ext is None:
@@ -130,6 +166,9 @@ class VerificationService:
             existing.file_path = path
             existing.status = new_status
             existing.note = None
+            existing.expires_at = expires_at
+            # A renewed document starts a fresh reminder cycle.
+            existing.expiry_reminded_at = None
             await self._repo.session.flush()
             return existing
         return await self._repo.add(
@@ -138,11 +177,16 @@ class VerificationService:
                 type=doc_type,
                 file_path=path,
                 status=new_status,
+                expires_at=expires_at,
             )
         )
 
     async def review(
-        self, document_id: uuid.UUID, status: DocumentStatus, note: str | None
+        self,
+        document_id: uuid.UUID,
+        status: DocumentStatus,
+        note: str | None,
+        expires_at: datetime | None = None,
     ) -> RiderDocument:
         if status not in (DocumentStatus.APPROVED, DocumentStatus.REJECTED):
             raise ValidationError("Review status must be approved or rejected.")
@@ -151,8 +195,38 @@ class VerificationService:
             raise NotFoundError("Document not found.")
         document.status = status
         document.note = note
+        if expires_at is not None:
+            # Setting (or correcting) the expiry re-arms the reminder cycle.
+            document.expires_at = expires_at
+            document.expiry_reminded_at = None
         await self._repo.session.flush()
         return document
+
+    async def remind_expiring_documents(
+        self, notifier: Notifier, *, now: datetime | None = None
+    ) -> int:
+        """Notify riders whose approved documents are expiring (or have expired).
+
+        Runs from a daily job. Sends at most one reminder per document per
+        cooldown, records that it did, and returns how many went out. A
+        re-uploaded / re-dated document clears the bookkeeping, so a renewal
+        with a fresh expiry gets its own reminder cycle.
+        """
+        now = now or datetime.now(UTC)
+        due = await self._repo.due_for_expiry_reminder(
+            window_end=now + EXPIRY_REMINDER_WINDOW,
+            remind_again_before=now - EXPIRY_REMINDER_COOLDOWN,
+        )
+        for document in due:
+            label = _DOCUMENT_LABELS.get(document.type, "document")
+            assert document.expires_at is not None  # guaranteed by the query
+            title, body = _expiry_copy(label, document.expires_at, now)
+            await notifier.notify_document_expiring(
+                document.user_id, title=title, body=body
+            )
+            document.expiry_reminded_at = now
+        await self._repo.session.flush()
+        return len(due)
 
     async def load_file(
         self, document_id: uuid.UUID, user_id: uuid.UUID | None

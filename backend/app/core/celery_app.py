@@ -13,6 +13,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import worker_process_init, worker_process_shutdown
 
 from app.core.config import get_settings
@@ -23,7 +24,11 @@ celery_app = Celery(
     "soma",
     broker=_settings.celery_broker_url,
     backend=_settings.celery_result_backend,
-    include=["app.modules.dispatch.tasks", "app.modules.api_keys.tasks"],
+    include=[
+        "app.modules.dispatch.tasks",
+        "app.modules.api_keys.tasks",
+        "app.modules.verification.tasks",
+    ],
 )
 
 celery_app.conf.update(
@@ -39,6 +44,12 @@ celery_app.conf.update(
         "reap-stale-riders": {
             "task": "dispatch.reap_stale_riders",
             "schedule": 30.0,  # seconds
+        },
+        # Once a day, nudge riders whose licence/insurance/ID is within the
+        # renewal window (07:00 UTC — morning in Ghana, before the day's rides).
+        "remind-expiring-documents": {
+            "task": "verification.remind_expiring_documents",
+            "schedule": crontab(hour=7, minute=0),
         },
     },
 )

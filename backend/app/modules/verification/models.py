@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
@@ -33,3 +34,16 @@ class RiderDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     # Reviewer feedback shown to the rider when a document is rejected.
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # When this document stops being valid (a licence/insurance/ID expiry).
+    # NULL for documents that don't expire (e.g. the selfie) or where no date
+    # has been set yet. A background job reminds the rider as this approaches.
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # When we last sent an expiry reminder for *this* document, so the job
+    # doesn't re-notify every day. Cleared on re-upload so a renewed document
+    # (with a fresh expiry) can be reminded about again.
+    expiry_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

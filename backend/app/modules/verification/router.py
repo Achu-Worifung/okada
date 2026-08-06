@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 
 from app.core.security import CurrentUserId
@@ -40,12 +41,18 @@ async def upload_document(
     user_id: CurrentUserId,
     service: VerificationServiceDep,
     file: Annotated[UploadFile, File()],
+    expires_at: Annotated[datetime | None, Form()] = None,
 ) -> RiderDocumentRead:
     """Upload (or replace) one verification document. Re-uploading resets it to
-    pending review."""
+    pending review. ``expires_at`` is optional — the rider can supply the
+    document's own expiry (licence, insurance, ID) to arm renewal reminders."""
     data = await file.read()
     document = await service.upload(
-        user_id, doc_type, data=data, content_type=file.content_type
+        user_id,
+        doc_type,
+        data=data,
+        content_type=file.content_type,
+        expires_at=expires_at,
     )
     return RiderDocumentRead.model_validate(document)
 
@@ -77,7 +84,9 @@ async def review_document(
     service: VerificationServiceDep,
 ) -> RiderDocumentRead:
     """Approve or reject a submitted document."""
-    document = await service.review(document_id, payload.status, payload.note)
+    document = await service.review(
+        document_id, payload.status, payload.note, payload.expires_at
+    )
     return RiderDocumentRead.model_validate(document)
 
 
