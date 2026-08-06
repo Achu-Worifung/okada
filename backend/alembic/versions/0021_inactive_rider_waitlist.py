@@ -17,6 +17,9 @@ without banning them:
   waitlist (moved off their region spot, blocked from going online until they
   re-join a region) and when they were moved there. Server default false, so
   every existing rider upgrades as not waitlisted.
+* ``riders.waitlisted_region_id`` — the region the rider held when waitlisted,
+  remembered so a returning rider is offered their old spot back (SET NULL if
+  that region is retired). Cleared once they're back in a region.
 * ``platform_settings.inactive_rider_max_days`` — the operator-tunable window; a
   rider dormant longer than this is waitlisted. Server default 30 matches the
   config default, so the existing settings row upgrades in place. 0 disables.
@@ -52,6 +55,15 @@ def upgrade() -> None:
         sa.Column("waitlisted_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.add_column(
+        "riders",
+        sa.Column(
+            "waitlisted_region_id",
+            sa.Uuid(),
+            sa.ForeignKey("regions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    op.add_column(
         "platform_settings",
         sa.Column(
             "inactive_rider_max_days",
@@ -64,6 +76,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_column("platform_settings", "inactive_rider_max_days")
+    op.drop_column("riders", "waitlisted_region_id")
     op.drop_column("riders", "waitlisted_at")
     op.drop_column("riders", "waitlisted")
     op.drop_column("riders", "last_online_at")

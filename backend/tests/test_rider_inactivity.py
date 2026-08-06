@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
-from app.core.exceptions import ForbiddenError
+from app.core.exceptions import ConflictError, ForbiddenError
 from app.modules.enums import UserRole
 from app.modules.regions.models import Region
 from app.modules.regions.repository import RegionRepository
@@ -44,6 +44,7 @@ async def _seed_rider(
     is_banned: bool = False,
     waitlisted: bool = False,
     region_id: uuid.UUID | None = None,
+    waitlisted_region_id: uuid.UUID | None = None,
     role: UserRole = UserRole.RIDER,
 ) -> uuid.UUID:
     """A rider user + rider row with a chosen last-online / sign-up age."""
@@ -69,6 +70,7 @@ async def _seed_rider(
                 is_online=is_online,
                 waitlisted=waitlisted,
                 region_id=region_id,
+                waitlisted_region_id=waitlisted_region_id,
                 last_online_at=last_online,
                 created_at=now - timedelta(days=joined_days_ago),
             )
@@ -148,6 +150,7 @@ async def test_dormant_rider_is_waitlisted_not_banned(
     assert rider.waitlisted is True
     assert rider.waitlisted_at is not None
     assert rider.region_id is None  # spot vacated
+    assert rider.waitlisted_region_id == region_id  # ...but remembered
     assert rider.is_online is False
     assert user.is_banned is False  # waitlisted, never banned
 
@@ -342,26 +345,31 @@ async def test_waitlisted_rider_cannot_go_online(
         assert rider.is_online is False
 
 
-async def test_rejoining_a_region_clears_the_waitlist(
+async def test_rejoining_a_different_region_clears_the_waitlist(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """Re-joining a region with room takes the rider off the waitlist, and they
-    can go online again."""
+    """Picking any region with room takes the rider off the waitlist (and forgets
+    the remembered one), and they can go online again."""
     settings = get_settings()
-    region_id = await _seed_region(sessionmaker, cap=5)
+    old_region = await _seed_region(sessionmaker, cap=5)
+    new_region = await _seed_region(sessionmaker, cap=5)
     user_id = await _seed_rider(
-        sessionmaker, last_online_days_ago=None, waitlisted=True
+        sessionmaker,
+        last_online_days_ago=None,
+        waitlisted=True,
+        waitlisted_region_id=old_region,
     )
 
     async with sessionmaker() as session:
         service = RegionService(
             RegionRepository(session), RiderRepository(session), settings
         )
-        rider = await service.assign_rider(user_id, region_id)
+        rider = await service.assign_rider(user_id, new_region)
         await session.commit()
         assert rider.waitlisted is False
         assert rider.waitlisted_at is None
-        assert rider.region_id == region_id
+        assert rider.waitlisted_region_id is None
+        assert rider.region_id == new_region
 
     # No longer gated — they can come online.
     async with sessionmaker() as session:
@@ -372,6 +380,82 @@ async def test_rejoining_a_region_clears_the_waitlist(
         )
         await session.commit()
         assert rider.is_online is True
+
+
+# ----- remember + auto-restore the old spot ----------------------------------
+
+
+async def _restore(
+    sessionmaker: async_sessionmaker[AsyncSession], settings, user_id: uuid.UUID
+):
+    async with sessionmaker() as session:
+        service = RegionService(
+            RegionRepository(session), RiderRepository(session), settings
+        )
+        rider = await service.restore_from_waitlist(user_id)
+        await session.commit()
+        return rider
+
+
+async def test_restore_gives_back_the_old_spot_when_free(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A returning rider is handed their remembered region back when it has room —
+    no need to re-pick."""
+    settings = get_settings()
+    region_id = await _seed_region(sessionmaker, cap=5)
+    user_id = await _seed_rider(
+        sessionmaker,
+        last_online_days_ago=None,
+        waitlisted=True,
+        waitlisted_region_id=region_id,
+    )
+
+    rider = await _restore(sessionmaker, settings, user_id)
+    assert rider is not None
+    assert rider.region_id == region_id
+    assert rider.waitlisted is False
+    assert rider.waitlisted_region_id is None
+
+
+async def test_restore_blocked_when_old_region_filled_up(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """If the remembered region filled up while they were away, restore refuses so
+    the rider is steered to pick another — and they stay waitlisted meanwhile."""
+    settings = get_settings()
+    region_id = await _seed_region(sessionmaker, cap=1)
+    # An active rider took the one spot in the meantime.
+    await _seed_rider(sessionmaker, last_online_days_ago=1, region_id=region_id)
+    user_id = await _seed_rider(
+        sessionmaker,
+        last_online_days_ago=None,
+        waitlisted=True,
+        waitlisted_region_id=region_id,
+    )
+
+    with pytest.raises(ConflictError) as excinfo:
+        await _restore(sessionmaker, settings, user_id)
+    assert excinfo.value.details.get("reason") == "region_full"
+
+    _user, rider = await _reload(sessionmaker, user_id)
+    assert rider.waitlisted is True  # still on the waitlist
+    assert rider.region_id is None
+
+
+async def test_restore_is_a_noop_for_a_rider_not_waitlisted(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    settings = get_settings()
+    region_id = await _seed_region(sessionmaker, cap=5)
+    user_id = await _seed_rider(
+        sessionmaker, last_online_days_ago=1, region_id=region_id
+    )
+
+    rider = await _restore(sessionmaker, settings, user_id)
+    assert rider is not None
+    assert rider.region_id == region_id
+    assert rider.waitlisted is False
 
 
 # ----- the "last seen online" clock the sweep reads -------------------------

@@ -50,6 +50,13 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     waitlisted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The region the rider held when they were waitlisted, remembered so a
+    # returning rider is offered their old spot back rather than starting from
+    # scratch. SET NULL if that region is retired, so the rider simply re-picks.
+    # Cleared once they're back in a region (their own or another).
+    waitlisted_region_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("regions.id", ondelete="SET NULL"), nullable=True
+    )
 
     # Note: whether a rider is paid hourly is a *platform-wide* launch setting
     # (see the platform module), not a per-rider attribute — so there's no

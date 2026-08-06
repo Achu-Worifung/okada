@@ -135,8 +135,47 @@ class RegionService:
             rider = await self._riders.add(new_rider(user_id, region_id=region_id))
         else:
             rider.region_id = region_id
-            # Coming back off the waitlist by claiming this spot.
-            rider.waitlisted = False
-            rider.waitlisted_at = None
+            self._clear_waitlist(rider)
             await self._riders.session.flush()
         return rider
+
+    async def restore_from_waitlist(self, user_id: uuid.UUID) -> Rider | None:
+        """Give a returning waitlisted rider their old spot back, if it's free.
+
+        A no-op that just returns the rider when they aren't waitlisted. When they
+        are, this tries to re-claim the region they held before going quiet: if
+        that region is still active and under its cap, they're restored into it
+        and taken off the waitlist. If the remembered region is gone or has filled
+        up in the meantime, it raises so the caller can steer them to pick another
+        (via :meth:`assign_rider`) rather than silently leaving them stranded.
+        """
+        rider = await self._riders.get_by_user(user_id)
+        if rider is None or not rider.waitlisted:
+            return rider
+
+        remembered = rider.waitlisted_region_id
+        region = await self._regions.get(remembered) if remembered else None
+        if region is None or not region.is_active:
+            raise ConflictError(
+                "Your old region isn't available anymore — choose a region to "
+                "start riding again.",
+                details={"reason": "waitlisted"},
+            )
+        count = await self._regions.rider_count(region.id)
+        if count >= self._effective_cap(region):
+            raise ConflictError(
+                "Your region filled up while you were away — choose another to "
+                "start riding again.",
+                details={"reason": "region_full", "region_id": str(region.id)},
+            )
+        rider.region_id = region.id
+        self._clear_waitlist(rider)
+        await self._riders.session.flush()
+        return rider
+
+    @staticmethod
+    def _clear_waitlist(rider: Rider) -> None:
+        """Take a rider off the waitlist once they hold a region again."""
+        rider.waitlisted = False
+        rider.waitlisted_at = None
+        rider.waitlisted_region_id = None

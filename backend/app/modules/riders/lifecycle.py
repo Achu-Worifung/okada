@@ -62,8 +62,11 @@ class InactiveRiderService:
             rider.waitlisted = True
             rider.waitlisted_at = now
             # Vacate the region spot (the cap counts assigned riders) and drop
-            # them offline. Re-joining a region later re-checks the cap and clears
-            # the flag, so the spot is genuinely given up until they come back.
+            # them offline — but remember which region it was, so a returning
+            # rider is offered their old spot back rather than starting over.
+            # Re-claiming it later re-checks the cap and clears the flag, so the
+            # spot is genuinely given up until they come back.
+            rider.waitlisted_region_id = rider.region_id
             rider.region_id = None
             rider.is_online = False
             self._riders.session.add(

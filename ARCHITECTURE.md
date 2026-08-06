@@ -196,10 +196,12 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] **Dormant-rider waitlisting** — a nightly Celery beat sweep moves riders who haven't
       come online within `inactive_rider_max_days` (operator-tunable, 0 disables) onto the
       waitlist: it clears their `region_id` so their spot opens up for an active rider (a
-      region only takes so many), and blocks them from going online until they re-join a
-      region — which re-checks the cap and clears the flag. Not a ban (clean record, logged
-      as a `waitlist` lifecycle event). Measured against a `riders.last_online_at` clock
-      refreshed on go-online / go-offline / presence-reap.
+      region only takes so many), and blocks them from going online until they hold a region
+      again. The region they held is remembered (`waitlisted_region_id`), so a returning
+      rider is auto-offered their old spot back on go-online — restored if it still has room,
+      or steered to pick another (both re-check the cap and clear the flag). Not a ban (clean
+      record, logged as a `waitlist` lifecycle event). Measured against a
+      `riders.last_online_at` clock refreshed on go-online / go-offline / presence-reap.
 - [x] Full dispatch state machine: offer → timeout → widen → `EXPIRED`; atomic single-winner accept.
 - [x] `POST /riders/offers/{id}/accept|decline`, rider offer WS `/ws/rider`.
 - [x] `create()` enqueues dispatch, honoring `scheduled_at` as the Celery ETA.

@@ -152,6 +152,7 @@ async def set_online(
     shifts: ShiftServiceDep,
     locations: RiderLocationStoreDep,
     verification: VerificationServiceDep,
+    regions: RegionServiceDep,
 ) -> RiderRead:
     # A banned rider can never come back online (and so never gets dispatched).
     # Going offline is always allowed, so a rider banned mid-shift can still drop.
@@ -169,6 +170,11 @@ async def set_online(
             "Complete rider verification before going online.",
             details={"reason": "verification_required"},
         )
+    # A rider coming back after being waitlisted for inactivity: try to hand them
+    # their old region spot back before they go online. Raises (region full/gone)
+    # if it can't, steering them to pick another region; a no-op otherwise.
+    if payload.is_online:
+        await regions.restore_from_waitlist(user_id)
     # A rider who's hit their fatigue cap can't go back online to keep taking
     # jobs. Going offline is always allowed.
     if payload.is_online and await shifts.at_daily_limit(user_id):
