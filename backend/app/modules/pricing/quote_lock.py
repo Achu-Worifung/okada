@@ -45,13 +45,22 @@ _DISTANCE_TOLERANCE_KM = 0.1
 
 
 class QuoteLockError(Exception):
-    """A quote token could not be honoured — malformed, tampered, expired, or for
-    a different route. Carries a client-safe ``reason`` the caller turns into an
+    """A quote token could not be honoured — malformed, tampered, or for a
+    different route. Carries a client-safe ``reason`` the caller turns into an
     API error."""
 
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(reason)
+
+
+class QuoteExpiredError(QuoteLockError):
+    """The token was valid but its lock window has passed.
+
+    Kept distinct from its parent so the caller can treat a merely *stale* quote
+    differently from a broken or wrong one — a booking re-prices it at the
+    current rate rather than refusing it (see
+    :meth:`~app.modules.pricing.service.PricingService.price_for_booking`)."""
 
 
 def _b64encode(raw: bytes) -> str:
@@ -123,7 +132,7 @@ def decode_quote(
         raise QuoteLockError("This quote is no longer valid. Please request a new one.")
 
     if now.timestamp() > payload["exp"]:
-        raise QuoteLockError("This quote has expired. Please request a new one.")
+        raise QuoteExpiredError("This quote has expired.")
 
     fare = FareBreakdown.model_validate(payload["fare"])
     if abs(fare.distance_km - round(distance_km, 2)) > _DISTANCE_TOLERANCE_KM:

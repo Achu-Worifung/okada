@@ -143,9 +143,12 @@ between. This is what lets you quote a customer a number and have it hold throug
 checkout: the price is fixed at quote time, not recomputed at booking.
 
 The lock is honoured until `expires_at` (default 15 minutes) and only for the
-route it was quoted for; past the window, or for a materially different route,
-the booking is rejected with `422` and you should re-quote. Omit `quote_token`
-and the delivery is priced at the current rate card at booking time, as before.
+route it was quoted for. Past the window the quote is simply **re-priced at the
+current rate** — an expired quote is not refused, it just no longer holds the old
+price (so a booking always succeeds; capture `total_fare` from the response to
+see what was actually charged). A **tampered or wrong-route** token, by contrast,
+is rejected with `422`. Omit `quote_token` and the delivery is priced at the
+current rate card at booking time, as before.
 
 ---
 

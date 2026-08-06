@@ -241,8 +241,9 @@ class DeliveryService:
         ``quote_token`` locks the fare: when the sender passes back the signed
         quote they were shown, the delivery is charged that exact fare instead of
         being re-priced, so a rate-card change between quote and booking can't
-        move the number. Absent (or on the split-order path, where no single
-        quote covers the divided route), the fare is computed at the current rate.
+        move the number. Absent or expired (or on the split-order path, where no
+        single quote covers the divided route), the fare is computed fresh at the
+        current rate; a tampered or wrong-route token is refused.
         """
         pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
         route = [pickup, *(GeoPoint(w.lat, w.lng, w.address) for w in waypoints),
@@ -257,10 +258,8 @@ class DeliveryService:
                     "max_distance_km": self._max_distance_km,
                 },
             )
-        fare = (
-            self._pricing.redeem(quote_token, distance_km=distance_km)
-            if quote_token
-            else self._pricing.quote(distance_km)
+        fare = self._pricing.price_for_booking(
+            distance_km, quote_token=quote_token
         )
 
         delivery = Delivery(

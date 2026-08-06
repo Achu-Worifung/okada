@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from app.core.config import Settings
 from app.core.exceptions import ValidationError
 from app.modules.pricing.quote_lock import (
+    QuoteExpiredError,
     QuoteLockError,
     decode_quote,
     encode_quote,
@@ -69,18 +70,36 @@ class PricingService:
             expires_at=expires_at,
         )
 
-    def redeem(self, quote_token: str, *, distance_km: float) -> FareBreakdown:
-        """Return the fare locked into a quote token, for the given booking route.
+    def price_for_booking(
+        self,
+        distance_km: float,
+        *,
+        quote_token: str | None,
+        now: datetime | None = None,
+    ) -> FareBreakdown:
+        """The fare to charge a booking, honouring a quote lock when one applies.
 
-        Raises :class:`~app.core.exceptions.ValidationError` if the token is
-        invalid, tampered with, expired, or was issued for a materially different
-        route — in every case the client should re-quote rather than book.
+        - No token → priced fresh at the current rate card (the quote-less path).
+        - A valid, unexpired token for this route → the fare locked into it, so
+          the customer pays exactly what they were quoted.
+        - An **expired** token → priced fresh. The quote was genuinely this
+          route's, just stale, so re-price it at the current rate rather than
+          send the customer back to re-quote for the same thing.
+        - A tampered, malformed, or wrong-route token → rejected with
+          :class:`~app.core.exceptions.ValidationError`: that is not a stale
+          quote for this trip but a token that doesn't legitimately belong to it,
+          and silently re-pricing it would hide a client bug or manipulation.
         """
+        if not quote_token:
+            return self.quote(distance_km)
         try:
             return decode_quote(
                 quote_token,
                 distance_km=distance_km,
                 secret=self._settings.jwt_secret,
+                now=now,
             )
+        except QuoteExpiredError:
+            return self.quote(distance_km)
         except QuoteLockError as exc:
             raise ValidationError(exc.reason, details={"quote": "invalid"}) from exc

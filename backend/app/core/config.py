@@ -165,8 +165,8 @@ class Settings(BaseSettings):
     # regardless of any rate-card change in between (see
     # app/modules/pricing/quote_lock.py). This is how a store can quote a
     # customer today and have that number hold, even once pricing goes dynamic.
-    # The token is honoured only within this window; past it the client must
-    # re-quote. Signed with jwt_secret.
+    # The lock holds for this window; past it the fare is simply re-priced at the
+    # current rate (a stale quote isn't refused). Signed with jwt_secret.
     pricing_quote_ttl_seconds: int = 900  # 15 minutes
 
     # Delivery constraints. A single delivery is carried end-to-end by one rider,
