@@ -70,7 +70,8 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Integer, default=50, nullable=False
     )
     # Dormant-rider cleanup: a rider who hasn't come online for this many days is
-    # auto-deactivated by the nightly sweep. 0 disables it.
+    # moved to the waitlist by the nightly sweep, freeing their region spot.
+    # 0 disables it.
     inactive_rider_max_days: Mapped[int] = mapped_column(
         Integer, default=30, nullable=False
     )

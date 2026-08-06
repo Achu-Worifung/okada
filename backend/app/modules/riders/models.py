@@ -39,6 +39,18 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Waitlisting: a rider who hasn't come online for a long time is moved to the
+    # waitlist by the nightly sweep — *not* banned. Their ``region_id`` is cleared
+    # so their spot opens up for an active rider (a full region counts every
+    # assigned rider against its cap), and they can't go online until they re-join
+    # a region, which clears this flag. It's the platform reclaiming a scarce spot
+    # from someone who stopped turning up, and giving them a way back in when
+    # there's room — never a punishment on their record.
+    waitlisted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    waitlisted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     # Note: whether a rider is paid hourly is a *platform-wide* launch setting
     # (see the platform module), not a per-rider attribute — so there's no
     # pay-mode column here. While the launch incentive is on, every rider can

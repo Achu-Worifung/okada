@@ -289,6 +289,8 @@ class AdminService:
             is_banned=user.is_banned,
             ban_reason=user.ban_reason,
             banned_at=user.banned_at,
+            waitlisted=rider.waitlisted if rider else False,
+            waitlisted_at=rider.waitlisted_at if rider else None,
             region_id=rider.region_id if rider else None,
             completed_deliveries=completed,
             total_earned=round(total, 2),

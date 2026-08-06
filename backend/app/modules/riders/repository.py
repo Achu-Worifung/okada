@@ -32,12 +32,12 @@ class RiderRepository(BaseRepository[Rider]):
         return list(result.scalars().all())
 
     async def list_inactive(self, cutoff: datetime) -> list[tuple[User, Rider]]:
-        """Rider accounts that have gone dormant — candidates for deactivation.
+        """Rider accounts that have gone dormant — candidates for the waitlist.
 
-        A rider is dormant when they are currently offline, not already banned,
-        and their last time online predates ``cutoff`` (falling back to sign-up
-        for one who has never come online). Returns the ``(user, rider)`` pair so
-        the caller can suspend the account and knock the rider row offline in one
+        A rider is dormant when they are currently offline, not already waitlisted
+        or banned, and their last time online predates ``cutoff`` (falling back to
+        sign-up for one who has never come online). Returns the ``(user, rider)``
+        pair so the caller can waitlist the rider and free their region spot in one
         pass. Currently-online riders are excluded, so a rider on a long unbroken
         online stretch is never mistaken for dormant.
         """
@@ -48,6 +48,7 @@ class RiderRepository(BaseRepository[Rider]):
             .where(
                 User.role == UserRole.RIDER,
                 User.is_banned.is_(False),
+                Rider.waitlisted.is_(False),
                 Rider.is_online.is_(False),
                 last_online < cutoff,
             )

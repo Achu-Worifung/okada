@@ -111,13 +111,17 @@ class RegionService:
 
         Idempotent for a rider already in the region (no-op, never counts them
         against the cap twice). Switching regions frees a slot in the old one.
+        This is also how a waitlisted rider comes back: taking an open spot here
+        clears their waitlist flag, so a returning rider re-queues through the
+        same cap check as anyone else (and picks another region if theirs is now
+        full).
         """
         region = await self.get(region_id)
         if not region.is_active:
             raise ConflictError("This region isn't accepting riders right now.")
 
         rider = await self._riders.get_by_user(user_id)
-        if rider is not None and rider.region_id == region_id:
+        if rider is not None and rider.region_id == region_id and not rider.waitlisted:
             return rider  # already here
 
         count = await self._regions.rider_count(region_id)
@@ -131,5 +135,8 @@ class RegionService:
             rider = await self._riders.add(new_rider(user_id, region_id=region_id))
         else:
             rider.region_id = region_id
+            # Coming back off the waitlist by claiming this spot.
+            rider.waitlisted = False
+            rider.waitlisted_at = None
             await self._riders.session.flush()
         return rider

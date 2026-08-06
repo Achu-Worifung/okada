@@ -1,4 +1,4 @@
-"""Celery task: deactivate riders who have gone dormant.
+"""Celery task: waitlist riders who have gone dormant.
 
 A thin synchronous shell (like the dispatch/verification tasks): it hands a
 coroutine to the worker's persistent event loop, opens a fresh DB session, reads
@@ -18,7 +18,7 @@ from app.modules.riders.repository import RiderRepository
 logger = get_logger(__name__)
 
 
-async def _deactivate() -> int:
+async def _waitlist() -> int:
     async with SessionFactory() as session:
         settings = await load_runtime_settings(session)
         service = InactiveRiderService(
@@ -27,7 +27,7 @@ async def _deactivate() -> int:
             build_notifier(session, settings),
         )
         try:
-            count = await service.deactivate_inactive()
+            count = await service.waitlist_inactive()
             await session.commit()
             return count
         except Exception:
@@ -35,9 +35,10 @@ async def _deactivate() -> int:
             raise
 
 
-@celery_app.task(name="riders.deactivate_inactive_riders", acks_late=True)
-def deactivate_inactive_riders() -> int:
-    """Suspend riders who haven't come online within the inactivity window."""
-    count = run_async(_deactivate())
-    logger.info("inactive_rider_sweep_complete", deactivated=count)
+@celery_app.task(name="riders.waitlist_inactive_riders", acks_late=True)
+def waitlist_inactive_riders() -> int:
+    """Waitlist riders who haven't come online within the inactivity window,
+    freeing their region spots for active riders."""
+    count = run_async(_waitlist())
+    logger.info("inactive_rider_sweep_complete", waitlisted=count)
     return count

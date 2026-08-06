@@ -147,6 +147,11 @@ class AdminDriverRead(BaseModel):
     ban_reason: str | None = None
     banned_at: datetime | None = None
 
+    # Waitlisted (not banned) by the dormant-rider sweep after going quiet — their
+    # region spot was freed; they re-join a region to come back.
+    waitlisted: bool = False
+    waitlisted_at: datetime | None = None
+
     # Service region the rider works in.
     region_id: uuid.UUID | None = None
 

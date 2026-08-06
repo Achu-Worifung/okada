@@ -52,10 +52,11 @@ celery_app.conf.update(
             "task": "verification.remind_expiring_documents",
             "schedule": crontab(hour=7, minute=0),
         },
-        # Nightly, deactivate riders who haven't come online in a long time
-        # (03:00 UTC — the quiet small hours, off the day's dispatch path).
-        "deactivate-inactive-riders": {
-            "task": "riders.deactivate_inactive_riders",
+        # Nightly, waitlist riders who haven't come online in a long time so
+        # their region spot opens up for an active rider (03:00 UTC — the quiet
+        # small hours, off the day's dispatch path).
+        "waitlist-inactive-riders": {
+            "task": "riders.waitlist_inactive_riders",
             "schedule": crontab(hour=3, minute=0),
         },
     },

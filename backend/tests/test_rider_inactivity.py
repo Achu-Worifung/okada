@@ -1,25 +1,32 @@
-"""The dormant-rider sweep — kick out riders who stopped coming online.
+"""The dormant-rider sweep — waitlist riders who stopped coming online.
 
-Riders who haven't come online for a long time are deactivated by a nightly job
-so the dispatchable pool and admin roster don't fill with accounts that have gone
-quiet. Deactivation reuses the moderation ban gate (a banned rider can't go
-online, accept offers, or be dispatched), logged with its own ``deactivate``
-action so it's distinct from a misconduct ban.
+A region only takes so many riders, and every assigned rider counts against that
+cap whether or not they turn up. So a rider who has gone quiet for a long time is
+holding a spot an active rider can't have. The nightly sweep moves those riders
+to the waitlist: it frees their region spot and blocks them from going online
+until they re-join a region — but never bans them (clean record; a returning
+rider takes the next open spot).
 
 These drive :class:`InactiveRiderService` directly against a fake DB (like the
-presence-reaper tests), plus a couple of checks that the "last seen online" clock
-the sweep reads is stamped where it should be.
+presence-reaper tests), and check the spot really opens up, the go-online gate,
+and the re-join path — plus that the "last seen online" clock the sweep reads is
+stamped where it should be.
 """
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
+from app.core.exceptions import ForbiddenError
 from app.modules.enums import UserRole
+from app.modules.regions.models import Region
+from app.modules.regions.repository import RegionRepository
+from app.modules.regions.service import RegionService
 from app.modules.riders.lifecycle import InactiveRiderService
 from app.modules.riders.models import Rider, RiderModerationEvent
 from app.modules.riders.repository import RiderRepository
@@ -35,6 +42,8 @@ async def _seed_rider(
     joined_days_ago: int = 1,
     is_online: bool = False,
     is_banned: bool = False,
+    waitlisted: bool = False,
+    region_id: uuid.UUID | None = None,
     role: UserRole = UserRole.RIDER,
 ) -> uuid.UUID:
     """A rider user + rider row with a chosen last-online / sign-up age."""
@@ -58,12 +67,26 @@ async def _seed_rider(
             Rider(
                 user_id=user_id,
                 is_online=is_online,
+                waitlisted=waitlisted,
+                region_id=region_id,
                 last_online_at=last_online,
                 created_at=now - timedelta(days=joined_days_ago),
             )
         )
         await session.commit()
     return user_id
+
+
+async def _seed_region(
+    sessionmaker: async_sessionmaker[AsyncSession], *, cap: int = 1
+) -> uuid.UUID:
+    region_id = uuid.uuid4()
+    async with sessionmaker() as session:
+        session.add(
+            Region(id=region_id, name="Accra", slug=f"accra-{region_id.hex[:6]}", rider_cap=cap)
+        )
+        await session.commit()
+    return region_id
 
 
 def _service(session: AsyncSession, settings) -> InactiveRiderService:
@@ -74,7 +97,7 @@ async def _run_sweep(
     sessionmaker: async_sessionmaker[AsyncSession], settings
 ) -> int:
     async with sessionmaker() as session:
-        count = await _service(session, settings).deactivate_inactive()
+        count = await _service(session, settings).waitlist_inactive()
         await session.commit()
         return count
 
@@ -101,26 +124,65 @@ async def _moderation_events(
         return list(result.scalars().all())
 
 
-async def test_dormant_rider_is_deactivated(
+async def _rider_count(
+    sessionmaker: async_sessionmaker[AsyncSession], region_id: uuid.UUID
+) -> int:
+    async with sessionmaker() as session:
+        return await RegionRepository(session).rider_count(region_id)
+
+
+async def test_dormant_rider_is_waitlisted_not_banned(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """A rider who last came online long ago is banned and knocked offline, with a
-    ``deactivate`` moderation entry recording why."""
+    """A rider who last came online long ago is moved to the waitlist and knocked
+    offline, with a ``waitlist`` moderation entry — and is *not* banned."""
     settings = get_settings()  # inactive_rider_max_days = 30
-    user_id = await _seed_rider(sessionmaker, last_online_days_ago=40)
+    region_id = await _seed_region(sessionmaker, cap=1)
+    user_id = await _seed_rider(
+        sessionmaker, last_online_days_ago=40, region_id=region_id
+    )
 
     assert await _run_sweep(sessionmaker, settings) == 1
 
     user, rider = await _reload(sessionmaker, user_id)
-    assert user.is_banned is True
-    assert user.banned_at is not None
-    assert user.ban_reason and "30 days" in user.ban_reason
+    assert rider.waitlisted is True
+    assert rider.waitlisted_at is not None
+    assert rider.region_id is None  # spot vacated
     assert rider.is_online is False
+    assert user.is_banned is False  # waitlisted, never banned
 
     events = await _moderation_events(sessionmaker, user_id)
     assert len(events) == 1
-    assert events[0].action == "deactivate"
+    assert events[0].action == "waitlist"
     assert events[0].actor == "system"
+
+
+async def test_waitlisting_frees_the_region_spot(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The whole point: a dormant rider's spot opens up so a new rider can take
+    it. A cap-1 region full of one dormant rider accepts a newcomer after the
+    sweep."""
+    settings = get_settings()
+    region_id = await _seed_region(sessionmaker, cap=1)
+    await _seed_rider(sessionmaker, last_online_days_ago=45, region_id=region_id)
+    assert await _rider_count(sessionmaker, region_id) == 1  # full
+
+    assert await _run_sweep(sessionmaker, settings) == 1
+    assert await _rider_count(sessionmaker, region_id) == 0  # spot freed
+
+    # A brand-new rider can now join the region that was full a moment ago.
+    newcomer = uuid.uuid4()
+    async with sessionmaker() as session:
+        session.add(User(id=newcomer, phone="+233240000001", role=UserRole.RIDER))
+        await session.commit()
+    async with sessionmaker() as session:
+        service = RegionService(
+            RegionRepository(session), RiderRepository(session), settings
+        )
+        rider = await service.assign_rider(newcomer, region_id)
+        await session.commit()
+        assert rider.region_id == region_id
 
 
 async def test_recently_online_rider_is_spared(
@@ -131,8 +193,8 @@ async def test_recently_online_rider_is_spared(
 
     assert await _run_sweep(sessionmaker, settings) == 0
 
-    user, _rider = await _reload(sessionmaker, user_id)
-    assert user.is_banned is False
+    _user, rider = await _reload(sessionmaker, user_id)
+    assert rider.waitlisted is False
     assert await _moderation_events(sessionmaker, user_id) == []
 
 
@@ -147,28 +209,42 @@ async def test_currently_online_rider_is_never_dormant(
     )
 
     assert await _run_sweep(sessionmaker, settings) == 0
-    user, _rider = await _reload(sessionmaker, user_id)
-    assert user.is_banned is False
+    _user, rider = await _reload(sessionmaker, user_id)
+    assert rider.waitlisted is False
 
 
-async def test_already_banned_rider_is_left_alone(
+async def test_already_waitlisted_rider_is_left_alone(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """An already-banned dormant rider isn't re-banned — no duplicate log entry."""
+    """An already-waitlisted dormant rider isn't re-processed — no duplicate log."""
     settings = get_settings()
     user_id = await _seed_rider(
-        sessionmaker, last_online_days_ago=99, is_banned=True
+        sessionmaker, last_online_days_ago=99, waitlisted=True
     )
 
     assert await _run_sweep(sessionmaker, settings) == 0
     assert await _moderation_events(sessionmaker, user_id) == []
 
 
+async def test_banned_rider_is_left_alone(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A banned rider is already out of the pool — the sweep doesn't touch them."""
+    settings = get_settings()
+    user_id = await _seed_rider(
+        sessionmaker, last_online_days_ago=99, is_banned=True
+    )
+
+    assert await _run_sweep(sessionmaker, settings) == 0
+    _user, rider = await _reload(sessionmaker, user_id)
+    assert rider.waitlisted is False
+
+
 async def test_never_online_rider_counts_from_signup(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """A rider who never came online is measured from sign-up: an old account goes,
-    a freshly-signed-up one stays."""
+    """A rider who never came online is measured from sign-up: an old account goes
+    to the waitlist, a freshly-signed-up one stays."""
     settings = get_settings()
     old = await _seed_rider(
         sessionmaker, last_online_days_ago=None, joined_days_ago=45
@@ -179,8 +255,8 @@ async def test_never_online_rider_counts_from_signup(
 
     assert await _run_sweep(sessionmaker, settings) == 1
 
-    assert (await _reload(sessionmaker, old))[0].is_banned is True
-    assert (await _reload(sessionmaker, fresh))[0].is_banned is False
+    assert (await _reload(sessionmaker, old))[1].waitlisted is True
+    assert (await _reload(sessionmaker, fresh))[1].waitlisted is False
 
 
 async def test_zero_window_disables_the_sweep(
@@ -190,7 +266,7 @@ async def test_zero_window_disables_the_sweep(
     user_id = await _seed_rider(sessionmaker, last_online_days_ago=365)
 
     assert await _run_sweep(sessionmaker, settings) == 0
-    assert (await _reload(sessionmaker, user_id))[0].is_banned is False
+    assert (await _reload(sessionmaker, user_id))[1].waitlisted is False
 
 
 async def test_sweep_is_idempotent(
@@ -200,15 +276,15 @@ async def test_sweep_is_idempotent(
     await _seed_rider(sessionmaker, last_online_days_ago=60)
 
     assert await _run_sweep(sessionmaker, settings) == 1
-    # Second pass finds the (now banned) rider already handled.
+    # Second pass finds the (now waitlisted) rider already handled.
     assert await _run_sweep(sessionmaker, settings) == 0
 
 
-async def test_notifies_deactivated_rider(
+async def test_notifies_waitlisted_rider(
     sessionmaker: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The sweep sends the rider a heads-up so a returning rider knows why they're
-    locked out — best-effort, after the deactivation is flushed."""
+    """The sweep sends the rider a heads-up so a returning rider knows their spot
+    was released — best-effort, after the waitlisting is flushed."""
     settings = get_settings()
     user_id = await _seed_rider(sessionmaker, last_online_days_ago=40)
 
@@ -231,10 +307,71 @@ async def test_notifies_deactivated_rider(
         service = InactiveRiderService(
             RiderRepository(session), settings, RecordingNotifier()
         )
-        await service.deactivate_inactive()
+        await service.waitlist_inactive()
         await session.commit()
 
-    assert sent == [(user_id, "Your rider account was deactivated")]
+    assert sent == [(user_id, "You've been moved to the waitlist")]
+
+
+# ----- the go-online gate + the way back -------------------------------------
+
+
+async def test_waitlisted_rider_cannot_go_online(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """A waitlisted rider is blocked from coming online until they re-join a
+    region — but can still go offline."""
+    user_id = await _seed_rider(
+        sessionmaker, last_online_days_ago=None, waitlisted=True
+    )
+
+    async with sessionmaker() as session:
+        service = RiderService(RiderRepository(session))
+        with pytest.raises(ForbiddenError) as excinfo:
+            await service.set_online(
+                user_id,
+                RiderOnlineUpdate(is_online=True, current_lat=5.5, current_lng=-0.2),
+            )
+    assert excinfo.value.details.get("reason") == "waitlisted"
+
+    # Going offline is always allowed, even on the waitlist.
+    async with sessionmaker() as session:
+        service = RiderService(RiderRepository(session))
+        rider = await service.set_online(user_id, RiderOnlineUpdate(is_online=False))
+        await session.commit()
+        assert rider.is_online is False
+
+
+async def test_rejoining_a_region_clears_the_waitlist(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Re-joining a region with room takes the rider off the waitlist, and they
+    can go online again."""
+    settings = get_settings()
+    region_id = await _seed_region(sessionmaker, cap=5)
+    user_id = await _seed_rider(
+        sessionmaker, last_online_days_ago=None, waitlisted=True
+    )
+
+    async with sessionmaker() as session:
+        service = RegionService(
+            RegionRepository(session), RiderRepository(session), settings
+        )
+        rider = await service.assign_rider(user_id, region_id)
+        await session.commit()
+        assert rider.waitlisted is False
+        assert rider.waitlisted_at is None
+        assert rider.region_id == region_id
+
+    # No longer gated — they can come online.
+    async with sessionmaker() as session:
+        service = RiderService(RiderRepository(session))
+        rider = await service.set_online(
+            user_id,
+            RiderOnlineUpdate(is_online=True, current_lat=5.5, current_lng=-0.2),
+        )
+        await session.commit()
+        assert rider.is_online is True
 
 
 # ----- the "last seen online" clock the sweep reads -------------------------
