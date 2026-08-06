@@ -221,6 +221,17 @@ export type AdminDriverPage = {
   items: AdminDriver[];
 };
 
+/** One entry in a driver's moderation history (`GET /admin/drivers/{id}/moderation`). */
+export type AdminModerationEvent = {
+  id: string;
+  /** "ban" | "unban". */
+  action: string;
+  reason: string | null;
+  /** A fingerprint of the admin key that acted, not a person. */
+  actor: string;
+  created_at: string;
+};
+
 /**
  * Every operator-tunable knob (`app/modules/platform/schemas.py`).
  *
@@ -423,6 +434,13 @@ export const adminApi = {
       method: "POST",
       body: {},
     }),
+
+  /** A driver's ban/unban history, newest first. */
+  driverModeration: (key: string, userId: string) =>
+    adminRequest<AdminModerationEvent[]>(
+      key,
+      `/admin/drivers/${userId}/moderation`,
+    ),
 
   /** Rider disputes, newest first, optionally filtered by review status. */
   disputes: (

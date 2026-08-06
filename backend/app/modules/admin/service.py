@@ -17,6 +17,7 @@ from app.modules.admin.schemas import (
     AdminDriverDocument,
     AdminDriverPage,
     AdminDriverRead,
+    AdminModerationEvent,
     AdminOverview,
 )
 from app.modules.deliveries.models import Delivery
@@ -211,7 +212,7 @@ class AdminService:
         return self._driver_row(user, rider, docs, earnings, hourly)
 
     async def ban_driver(
-        self, user_id: uuid.UUID, *, reason: str | None
+        self, user_id: uuid.UUID, *, reason: str | None, actor: str = "unknown"
     ) -> AdminDriverRead:
         """Ban a rider from working, and knock them offline immediately.
 
@@ -219,20 +220,29 @@ class AdminService:
         go-online and offer-accept gates keep them out from then on. Their Redis
         presence key isn't touched (it expires on its own within the TTL), but a
         banned rider can't refresh it by heartbeating back online.
+
+        Appends to the moderation log so the ban survives an unban: the
+        ``is_banned`` fields hold only the latest state, the log is the record.
         """
         found = await self._repo.get_driver(user_id)
         if found is None or found[0].role is not UserRole.RIDER:
             raise NotFoundError("Driver not found.")
         user, rider = found
+        clean_reason = (reason or "").strip() or None
         user.is_banned = True
-        user.ban_reason = (reason or "").strip() or None
+        user.ban_reason = clean_reason
         user.banned_at = datetime.now(UTC)
         if rider is not None:
             rider.is_online = False
+        self._repo.add_moderation_event(
+            user_id=user_id, action="ban", reason=clean_reason, actor=actor
+        )
         await self._repo.session.flush()
         return await self.get_driver(user_id)
 
-    async def unban_driver(self, user_id: uuid.UUID) -> AdminDriverRead:
+    async def unban_driver(
+        self, user_id: uuid.UUID, *, actor: str = "unknown"
+    ) -> AdminDriverRead:
         """Lift a rider's ban so they can work again."""
         found = await self._repo.get_driver(user_id)
         if found is None or found[0].role is not UserRole.RIDER:
@@ -241,8 +251,22 @@ class AdminService:
         user.is_banned = False
         user.ban_reason = None
         user.banned_at = None
+        self._repo.add_moderation_event(
+            user_id=user_id, action="unban", reason=None, actor=actor
+        )
         await self._repo.session.flush()
         return await self.get_driver(user_id)
+
+    async def moderation_history(
+        self, user_id: uuid.UUID, *, limit: int = 50
+    ) -> list[AdminModerationEvent]:
+        """A driver's ban/unban history, newest first — the permanent record of
+        every moderation decision, which unbanning never erases."""
+        found = await self._repo.get_driver(user_id)
+        if found is None or found[0].role is not UserRole.RIDER:
+            raise NotFoundError("Driver not found.")
+        events = await self._repo.moderation_history(user_id, limit=limit)
+        return [AdminModerationEvent.model_validate(e) for e in events]
 
     @staticmethod
     def _driver_row(

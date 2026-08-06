@@ -23,7 +23,7 @@ from app.modules.enums import (
     DocumentType,
     UserRole,
 )
-from app.modules.riders.models import Rider, RiderShift
+from app.modules.riders.models import Rider, RiderModerationEvent, RiderShift
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
 
@@ -219,6 +219,28 @@ class AdminRepository:
                 or_(User.name.ilike(like), User.phone.ilike(like))
             )
         return stmt
+
+    def add_moderation_event(
+        self, *, user_id: uuid.UUID, action: str, reason: str | None, actor: str
+    ) -> RiderModerationEvent:
+        """Append one entry to the moderation log (never updated or deleted)."""
+        event = RiderModerationEvent(
+            user_id=user_id, action=action, reason=reason, actor=actor
+        )
+        self.session.add(event)
+        return event
+
+    async def moderation_history(
+        self, user_id: uuid.UUID, *, limit: int
+    ) -> list[RiderModerationEvent]:
+        """A rider's moderation events, newest first."""
+        result = await self.session.execute(
+            select(RiderModerationEvent)
+            .where(RiderModerationEvent.user_id == user_id)
+            .order_by(RiderModerationEvent.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
 
     async def documents_by_user(
         self, user_ids: list[uuid.UUID]

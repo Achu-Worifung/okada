@@ -7,6 +7,7 @@ so these tests seed a sender, a rider and an order and assert the joined views.
 from __future__ import annotations
 
 import io
+import uuid
 
 import pytest
 from httpx import AsyncClient
@@ -281,3 +282,110 @@ async def test_driver_document_file_served(
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/png"
+
+
+# --- Ban enforcement + moderation log -------------------------------------
+
+
+async def _verified_rider(client: AsyncClient, phone: str) -> tuple[dict[str, str], str]:
+    """A rider who has passed verification (auto-approved in dev), plus their id."""
+    headers = await _auth(client, phone)
+    await _become_rider(client, headers)
+    await _upload_all(client, headers)
+    user_id = (await client.get("/api/v1/users/me", headers=headers)).json()["id"]
+    return headers, user_id
+
+
+async def test_banned_rider_cannot_accept_a_job(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    # Defence in depth: accepting is what puts a rider on the road, so a ban is
+    # re-checked there — a direct call is refused even for a delivery that
+    # doesn't exist.
+    headers, user_id = await _verified_rider(client, "+233245550101")
+    await client.post(
+        f"/api/v1/admin/drivers/{user_id}/ban",
+        json={"reason": "Reckless riding reported"},
+        headers=_ADMIN,
+    )
+    resp = await client.post(
+        f"/api/v1/riders/offers/{uuid.uuid4()}/accept", headers=headers
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["details"]["reason"] == "banned"
+
+
+async def test_banned_rider_is_told_why_on_their_profile(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    headers, user_id = await _verified_rider(client, "+233245550102")
+
+    before = (await client.get("/api/v1/users/me", headers=headers)).json()
+    assert before["is_banned"] is False
+    assert before["ban_reason"] is None
+
+    await client.post(
+        f"/api/v1/admin/drivers/{user_id}/ban",
+        json={"reason": "Reckless riding reported"},
+        headers=_ADMIN,
+    )
+    after = (await client.get("/api/v1/users/me", headers=headers)).json()
+    assert after["is_banned"] is True
+    assert after["ban_reason"] == "Reckless riding reported"
+
+
+async def test_moderation_log_records_ban_and_unban(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    _, user_id = await _verified_rider(client, "+233245550103")
+
+    empty = await client.get(
+        f"/api/v1/admin/drivers/{user_id}/moderation", headers=_ADMIN
+    )
+    assert empty.status_code == 200, empty.text
+    assert empty.json() == []
+
+    await client.post(
+        f"/api/v1/admin/drivers/{user_id}/ban",
+        json={"reason": "Reckless riding reported"},
+        headers=_ADMIN,
+    )
+    await client.post(f"/api/v1/admin/drivers/{user_id}/unban", headers=_ADMIN)
+
+    history = (
+        await client.get(
+            f"/api/v1/admin/drivers/{user_id}/moderation", headers=_ADMIN
+        )
+    ).json()
+    # Newest first: the unban, then the ban that carries the reason.
+    assert [e["action"] for e in history] == ["unban", "ban"]
+    assert history[1]["reason"] == "Reckless riding reported"
+    assert history[0]["reason"] is None
+    assert all(e["actor"] and e["actor"] != "unknown" for e in history)
+
+
+async def test_unban_clears_live_state_but_keeps_the_log(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    _, user_id = await _verified_rider(client, "+233245550104")
+    await client.post(
+        f"/api/v1/admin/drivers/{user_id}/ban",
+        json={"reason": "Under review"},
+        headers=_ADMIN,
+    )
+    await client.post(f"/api/v1/admin/drivers/{user_id}/unban", headers=_ADMIN)
+
+    driver = (
+        await client.get(f"/api/v1/admin/drivers/{user_id}", headers=_ADMIN)
+    ).json()
+    assert driver["is_banned"] is False
+    assert driver["ban_reason"] is None
+
+    history = (
+        await client.get(
+            f"/api/v1/admin/drivers/{user_id}/moderation", headers=_ADMIN
+        )
+    ).json()
+    assert any(
+        e["action"] == "ban" and e["reason"] == "Under review" for e in history
+    )

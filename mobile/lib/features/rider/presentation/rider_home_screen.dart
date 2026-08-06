@@ -235,6 +235,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   @override
   Widget build(BuildContext context) {
     final rider = ref.watch(riderControllerProvider);
+    final user = ref.watch(authControllerProvider).user;
     // React to each incoming offer or cancellation.
     ref.listen(riderStreamEventsProvider, (_, next) {
       next.whenData(_handleStreamEvent);
@@ -285,6 +286,11 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
               // backend enforces the same rule, but never showing a control
               // that would just bounce off a 403 is the honest version of it.
               verification: ref.watch(verificationProvider),
+              // A banned rider is stopped ahead of everything else: the backend
+              // refuses to put them online, so the card says why rather than
+              // offering a control that can't work.
+              banned: user?.isBanned ?? false,
+              banReason: user?.banReason,
               onToggle: () =>
                   ref.read(riderControllerProvider.notifier).setOnline(!rider.online),
               onGetVerified: () => context.push('/rider/verification'),
@@ -310,6 +316,8 @@ class _AvailabilityCard extends StatelessWidget {
     required this.busy,
     required this.error,
     required this.verification,
+    required this.banned,
+    required this.banReason,
     required this.onToggle,
     required this.onGetVerified,
     required this.onRetryVerification,
@@ -321,6 +329,11 @@ class _AvailabilityCard extends StatelessWidget {
 
   /// The rider's verification dashboard as it loads. Drives [_gate].
   final AsyncValue<Verification> verification;
+
+  /// The account has been banned by an operator. Overrides the verification
+  /// gate: a banned rider has no path online at all.
+  final bool banned;
+  final String? banReason;
   final VoidCallback onToggle;
   final VoidCallback onGetVerified;
   final VoidCallback onRetryVerification;
@@ -340,8 +353,16 @@ class _AvailabilityCard extends StatelessWidget {
     return _RiderGate.checking;
   }
 
+  /// A non-empty ban reason, or null — so the UI can fall back to a generic
+  /// line when an operator banned without typing much.
+  String? get _reason {
+    final reason = banReason?.trim();
+    return (reason == null || reason.isEmpty) ? null : reason;
+  }
+
   String get _title {
     if (online) return "You're online";
+    if (banned) return 'Rider access suspended';
     return switch (_gate) {
       _RiderGate.approved => "You're offline",
       _RiderGate.mustVerify => 'Verify to start',
@@ -352,6 +373,9 @@ class _AvailabilityCard extends StatelessWidget {
 
   String get _subtitle {
     if (online) return 'Waiting for delivery requests…';
+    if (banned) {
+      return _reason ?? 'Your rider access is suspended. Contact support.';
+    }
     return switch (_gate) {
       _RiderGate.approved => 'Go online to start receiving requests.',
       _RiderGate.mustVerify =>
@@ -412,6 +436,9 @@ class _AvailabilityCard extends StatelessWidget {
 
   Widget _action(BuildContext context) {
     if (online) return _outlined(context, 'Go offline', busy ? null : onToggle);
+    // Banned: no way online. An inert control makes that plain; the reason and
+    // the "contact support" steer sit in the subtitle above.
+    if (banned) return _outlined(context, 'Rider access suspended', null);
     return switch (_gate) {
       _RiderGate.approved =>
         PrimaryButton(label: 'Go online', busy: busy, onPressed: onToggle),

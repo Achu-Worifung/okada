@@ -40,6 +40,11 @@ class UserRead(BaseModel):
     terms_accepted_version: str | None = None
     terms_accepted_at: datetime | None = None
 
+    # Ban state — surfaced so a banned rider is told why they can't go online,
+    # instead of being left at a silent 403.
+    is_banned: bool = False
+    ban_reason: str | None = None
+
 
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=120)

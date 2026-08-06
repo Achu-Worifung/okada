@@ -59,3 +59,28 @@ class RiderShift(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hourly_rate: Mapped[float] = mapped_column(Float, nullable=False)
     # Wage for the shift, frozen at clock-out. 0 while the shift is open.
     earnings: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+
+
+class RiderModerationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One entry in the append-only rider moderation log.
+
+    Every ban and unban writes a row here, so the platform keeps a permanent
+    record of *who* moderated *whom*, *why*, and *when* — the ``users.is_banned``
+    / ``ban_reason`` fields only hold the latest state, which unbanning clears.
+    That history is the evidence of a followed process (the answer to "did you
+    act on what you knew about this rider?"), so it is never mutated or deleted;
+    ``user_id`` is SET NULL if the account is later removed rather than cascading
+    the log away with it.
+    """
+
+    __tablename__ = "rider_moderation_log"
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    # 'ban' | 'unban'. A plain string, not a DB enum: a log's value set can grow
+    # (warnings, notes) without a schema migration.
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Fingerprint of the admin key that acted — never the key itself.
+    actor: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")

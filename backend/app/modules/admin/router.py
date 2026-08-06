@@ -21,6 +21,7 @@ from app.modules.admin.schemas import (
     AdminDriverDocument,
     AdminDriverPage,
     AdminDriverRead,
+    AdminModerationEvent,
     AdminOverview,
     AnnouncementCreate,
     AnnouncementRead,
@@ -125,18 +126,33 @@ async def ban_driver(
     user_id: uuid.UUID,
     payload: DriverBanRequest,
     service: AdminServiceDep,
+    actor: AdminActorDep,
 ) -> AdminDriverRead:
     """Ban a rider from working — they're knocked offline and can no longer go
-    online or accept offers until unbanned."""
-    return await service.ban_driver(user_id, reason=payload.reason)
+    online or accept offers until unbanned. The action is written to the
+    permanent moderation log, attributed to the acting admin."""
+    return await service.ban_driver(user_id, reason=payload.reason, actor=actor)
 
 
 @router.post("/drivers/{user_id}/unban", response_model=AdminDriverRead)
 async def unban_driver(
-    user_id: uuid.UUID, service: AdminServiceDep
+    user_id: uuid.UUID, service: AdminServiceDep, actor: AdminActorDep
 ) -> AdminDriverRead:
     """Lift a rider's ban so they can work again."""
-    return await service.unban_driver(user_id)
+    return await service.unban_driver(user_id, actor=actor)
+
+
+@router.get(
+    "/drivers/{user_id}/moderation", response_model=list[AdminModerationEvent]
+)
+async def driver_moderation_history(
+    user_id: uuid.UUID,
+    service: AdminServiceDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[AdminModerationEvent]:
+    """The driver's ban/unban history, newest first — the permanent record of
+    every moderation decision, which unbanning never erases."""
+    return await service.moderation_history(user_id, limit=limit)
 
 
 # --- Disputes -------------------------------------------------------------
@@ -180,6 +196,7 @@ async def resolve_dispute(
         await admin.ban_driver(
             dispute.rider_id,
             reason=payload.ban_reason or f"Dispute {dispute_id}: {payload.note or ''}".strip(),
+            actor=actor,
         )
     return await disputes.get_for_admin(dispute_id)
 
