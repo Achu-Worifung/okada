@@ -1,6 +1,8 @@
 """Pydantic schemas for pricing/quotes."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -12,6 +14,21 @@ class FareBreakdown(BaseModel):
     distance_fee: float
     service_fee: float
     total_fare: float
+
+
+class FareQuote(FareBreakdown):
+    """A fare plus the lock that guarantees it at booking time.
+
+    Extends :class:`FareBreakdown` (all the same fare fields), so existing
+    clients that only read the amounts are unaffected. New clients keep
+    ``quote_token`` and pass it back in ``DeliveryCreate.quote_token`` to be
+    charged exactly this price — the ``quote_token`` is opaque and self-contained
+    (a signed copy of the fare), honoured until ``expires_at``.
+    """
+
+    quote_id: str
+    quote_token: str
+    expires_at: datetime
 
 
 class QuoteByDistanceRequest(BaseModel):

@@ -125,6 +125,28 @@ curl -X POST https://<host>/api/v1/partner/deliveries \
 
 The response is a full delivery (status starts `pending` while a rider is found).
 
+### Locking a quote (guaranteeing the price you show a customer)
+
+`POST /partner/quotes` returns the fare **plus a signed `quote_token`**:
+
+```json
+{
+  "base_fare": 10.0, "distance_km": 6.2, "distance_fee": 12.03,
+  "service_fee": 2.0, "total_fare": 24.03,
+  "quote_id": "…", "quote_token": "eyJ…", "expires_at": "2026-08-06T12:15:00Z"
+}
+```
+
+Pass that `quote_token` back on `POST /partner/deliveries` and the booking is
+charged **exactly** the fare you were quoted — even if the rate card changed in
+between. This is what lets you quote a customer a number and have it hold through
+checkout: the price is fixed at quote time, not recomputed at booking.
+
+The lock is honoured until `expires_at` (default 15 minutes) and only for the
+route it was quoted for; past the window, or for a materially different route,
+the booking is rejected with `422` and you should re-quote. Omit `quote_token`
+and the delivery is priced at the current rate card at booking time, as before.
+
 ---
 
 ## Tracking

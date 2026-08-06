@@ -34,7 +34,7 @@ from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payment_methods.schemas import PaymentMethodCreate, PaymentMethodRead
 from app.modules.payment_methods.service import add_for_user, default_for_user
 from app.modules.pricing.router import PricingServiceDep
-from app.modules.pricing.schemas import FareBreakdown, QuoteByCoordsRequest
+from app.modules.pricing.schemas import FareQuote, QuoteByCoordsRequest
 from app.providers.maps.base import GeoPoint
 
 router = APIRouter(
@@ -44,18 +44,24 @@ router = APIRouter(
 )
 
 
-@router.post("/quotes", response_model=FareBreakdown)
+@router.post("/quotes", response_model=FareQuote)
 async def quote(
     payload: QuoteByCoordsRequest,
     service: PricingServiceDep,
     geo: GeoProviderDep,
-) -> FareBreakdown:
-    """Fare for a pickup→dropoff pair, priced server-side (same rate card as the app)."""
+) -> FareQuote:
+    """Fare for a pickup→dropoff pair, priced server-side (same rate card as the app).
+
+    Returns a signed ``quote_token``; pass it back as ``quote_token`` on
+    ``POST /partner/deliveries`` to be charged exactly this fare, so a store can
+    quote its customer and have that number hold through booking even if the rate
+    card moves in between.
+    """
     distance = await geo.distance_km(
         GeoPoint(lat=payload.pickup_lat, lng=payload.pickup_lng, address=""),
         GeoPoint(lat=payload.dropoff_lat, lng=payload.dropoff_lng, address=""),
     )
-    return service.quote(distance)
+    return service.issue_quote(distance)
 
 
 @router.post(

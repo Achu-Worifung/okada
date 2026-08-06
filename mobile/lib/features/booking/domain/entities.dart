@@ -107,6 +107,7 @@ class Fare {
     required this.distanceFee,
     required this.serviceFee,
     required this.totalFare,
+    this.quoteToken,
   });
 
   final double baseFare;
@@ -115,12 +116,18 @@ class Fare {
   final double serviceFee;
   final double totalFare;
 
+  /// The signed lock for this quote. Sent back at booking so the customer is
+  /// charged exactly this fare, even if the rate card changes in between. Null
+  /// when this fare came from somewhere other than a quote endpoint.
+  final String? quoteToken;
+
   factory Fare.fromJson(Map<String, dynamic> json) => Fare(
         baseFare: (json['base_fare'] as num).toDouble(),
         distanceKm: (json['distance_km'] as num).toDouble(),
         distanceFee: (json['distance_fee'] as num).toDouble(),
         serviceFee: (json['service_fee'] as num).toDouble(),
         totalFare: (json['total_fare'] as num).toDouble(),
+        quoteToken: json['quote_token'] as String?,
       );
 }
 
