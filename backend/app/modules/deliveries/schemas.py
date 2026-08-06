@@ -92,6 +92,13 @@ class DeliveryCreate(BaseModel):
     # sender). None = the plain Paystack checkout flow.
     payment_method_id: uuid.UUID | None = None
 
+    # The signed quote token the customer was shown (from POST /pricing/quote*).
+    # When present, the delivery is charged the fare locked into it rather than
+    # re-priced, so the quoted number holds even if the rate card changed since —
+    # provided the token is still valid and the route matches. None re-prices at
+    # the current rate card (the quote-less path).
+    quote_token: str | None = None
+
     # Optional earlier drop-offs, visited in order before the final destination
     # above. Empty = an ordinary single-drop delivery (unchanged behaviour).
     additional_stops: list[DeliveryStopCreate] = Field(

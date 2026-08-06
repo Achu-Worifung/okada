@@ -170,6 +170,7 @@ class DeliveryService:
             waypoints=drops[:-1],
             order_group_id=None,
             momo=momo,
+            quote_token=payload.quote_token,
         )
 
     async def create_order(
@@ -232,9 +233,18 @@ class DeliveryService:
         waypoints: list[Drop],
         order_group_id: uuid.UUID | None,
         momo: SavedPaymentMethod | None = None,
+        quote_token: str | None = None,
     ) -> Delivery:
         """Persist one delivery for one rider — ``final`` as the destination,
-        ``waypoints`` as ordered earlier stops."""
+        ``waypoints`` as ordered earlier stops.
+
+        ``quote_token`` locks the fare: when the sender passes back the signed
+        quote they were shown, the delivery is charged that exact fare instead of
+        being re-priced, so a rate-card change between quote and booking can't
+        move the number. Absent or expired (or on the split-order path, where no
+        single quote covers the divided route), the fare is computed fresh at the
+        current rate; a tampered or wrong-route token is refused.
+        """
         pickup = GeoPoint(payload.pickup_lat, payload.pickup_lng, payload.pickup_address)
         route = [pickup, *(GeoPoint(w.lat, w.lng, w.address) for w in waypoints),
                  GeoPoint(final.lat, final.lng, final.address)]
@@ -248,7 +258,9 @@ class DeliveryService:
                     "max_distance_km": self._max_distance_km,
                 },
             )
-        fare = self._pricing.quote(distance_km)
+        fare = self._pricing.price_for_booking(
+            distance_km, quote_token=quote_token
+        )
 
         delivery = Delivery(
             sender_id=sender.id,

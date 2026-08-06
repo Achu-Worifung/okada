@@ -9,7 +9,7 @@ from app.core.deps import GeoProviderDep
 from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.schemas import (
     EtaResponse,
-    FareBreakdown,
+    FareQuote,
     QuoteByCoordsRequest,
     QuoteByDistanceRequest,
     QuoteByPlacesRequest,
@@ -29,38 +29,38 @@ def get_pricing_service(
 PricingServiceDep = Annotated[PricingService, Depends(get_pricing_service)]
 
 
-@router.post("/quote", response_model=FareBreakdown)
+@router.post("/quote", response_model=FareQuote)
 async def quote_by_distance(
     payload: QuoteByDistanceRequest, service: PricingServiceDep
-) -> FareBreakdown:
-    return service.quote(payload.distance_km)
+) -> FareQuote:
+    return service.issue_quote(payload.distance_km)
 
 
-@router.post("/quote/places", response_model=FareBreakdown)
+@router.post("/quote/places", response_model=FareQuote)
 async def quote_by_places(
     payload: QuoteByPlacesRequest,
     service: PricingServiceDep,
     geo: GeoProviderDep,
-) -> FareBreakdown:
+) -> FareQuote:
     pickup = await geo.resolve(payload.pickup_place_id)
     dropoff = await geo.resolve(payload.dropoff_place_id)
     distance = await geo.distance_km(pickup, dropoff)
-    return service.quote(distance)
+    return service.issue_quote(distance)
 
 
-@router.post("/quote/coords", response_model=FareBreakdown)
+@router.post("/quote/coords", response_model=FareQuote)
 async def quote_by_coords(
     payload: QuoteByCoordsRequest,
     service: PricingServiceDep,
     geo: GeoProviderDep,
-) -> FareBreakdown:
+) -> FareQuote:
     """Quote from raw coordinates — supports 'use current location' pickups that
     have no place_id."""
     distance = await geo.distance_km(
         GeoPoint(lat=payload.pickup_lat, lng=payload.pickup_lng, address=""),
         GeoPoint(lat=payload.dropoff_lat, lng=payload.dropoff_lng, address=""),
     )
-    return service.quote(distance)
+    return service.issue_quote(distance)
 
 
 @router.post("/eta", response_model=EtaResponse)

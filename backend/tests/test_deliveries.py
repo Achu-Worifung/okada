@@ -46,6 +46,51 @@ async def test_quote_by_coords(client: AsyncClient) -> None:
     assert body["total_fare"] > 0
 
 
+async def test_quote_endpoint_returns_a_lock_token(client: AsyncClient) -> None:
+    response = await client.post("/api/v1/pricing/quote", json={"distance_km": 6.2})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["quote_token"]
+    assert body["quote_id"]
+    assert body["expires_at"]
+
+
+async def test_booking_with_a_quote_token_is_charged_the_quoted_fare(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """A store quotes the customer, then books — the quoted fare must hold."""
+    quoted = await client.post(
+        "/api/v1/pricing/quote/coords",
+        json={
+            "pickup_lat": _BOOKING["pickup_lat"],
+            "pickup_lng": _BOOKING["pickup_lng"],
+            "dropoff_lat": _BOOKING["dropoff_lat"],
+            "dropoff_lng": _BOOKING["dropoff_lng"],
+        },
+    )
+    assert quoted.status_code == 200, quoted.text
+    quote = quoted.json()
+
+    booking = {**_BOOKING, "quote_token": quote["quote_token"]}
+    response = await client.post(
+        "/api/v1/deliveries", json=booking, headers=auth_headers
+    )
+    assert response.status_code == 201, response.text
+    delivery = response.json()
+    assert delivery["total_fare"] == quote["total_fare"]
+    assert delivery["distance_fee"] == quote["distance_fee"]
+
+
+async def test_booking_rejects_a_bad_quote_token(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    booking = {**_BOOKING, "quote_token": "not-a-real.token"}
+    response = await client.post(
+        "/api/v1/deliveries", json=booking, headers=auth_headers
+    )
+    assert response.status_code == 422, response.text
+
+
 async def test_create_delivery_prices_route(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:

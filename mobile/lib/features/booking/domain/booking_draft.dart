@@ -107,12 +107,22 @@ class BookingDraft {
         if (scheduledAt != null) 'scheduled_at': scheduledAt!.toUtc().toIso8601String(),
         'payment_method': paymentMethod.name,
         if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
+        // Lock the fare the customer was shown: booking with this token charges
+        // exactly the quoted price even if the rate card moved since.
+        if (fare?.quoteToken != null) 'quote_token': fare!.quoteToken,
       };
 
   /// Serialises into the `POST /deliveries/order` body — the single-drop payload
   /// plus any additional drop-offs, which the backend may split across riders.
-  Map<String, dynamic> toOrderPayload() => {
-        ...toCreatePayload(),
-        'additional_stops': [for (final d in additionalDrops) d.toJson()],
-      };
+  ///
+  /// The quote token is dropped here: it locks a single pickup→dropoff fare, but
+  /// a split order re-prices each divided leg on its own, so a one-leg lock does
+  /// not apply.
+  Map<String, dynamic> toOrderPayload() {
+    final payload = toCreatePayload()..remove('quote_token');
+    return {
+      ...payload,
+      'additional_stops': [for (final d in additionalDrops) d.toJson()],
+    };
+  }
 }

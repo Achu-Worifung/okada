@@ -160,6 +160,15 @@ class Settings(BaseSettings):
     pricing_service_fee: float = 2.0
     pricing_min_fare: float = 12.0
 
+    # Quote locking. A quote is issued as a signed, time-boxed token that carries
+    # the fare; booking with that token is charged exactly the quoted price,
+    # regardless of any rate-card change in between (see
+    # app/modules/pricing/quote_lock.py). This is how a store can quote a
+    # customer today and have that number hold, even once pricing goes dynamic.
+    # The lock holds for this window; past it the fare is simply re-priced at the
+    # current rate (a stale quote isn't refused). Signed with jwt_secret.
+    pricing_quote_ttl_seconds: int = 900  # 15 minutes
+
     # Delivery constraints. A single delivery is carried end-to-end by one rider,
     # so a route beyond this is refused at booking — the sender is asked to split
     # it or use a different service. Sized for intra-city okada runs (cross-Accra
