@@ -47,6 +47,7 @@ class PlatformSettingsRead(BaseModel):
     # Riders
     max_shift_hours: float
     default_region_rider_cap: int
+    inactive_rider_max_days: int
 
     # Dispatch
     dispatch_offer_timeout_s: int
@@ -95,6 +96,8 @@ class PlatformSettingsUpdate(BaseModel):
     # 0 disables the fatigue cap.
     max_shift_hours: float | None = Field(default=None, ge=0, le=24)
     default_region_rider_cap: int | None = Field(default=None, ge=0, le=1_000_000)
+    # 0 disables the dormant-rider sweep. Capped at ten years.
+    inactive_rider_max_days: int | None = Field(default=None, ge=0, le=3_650)
 
     dispatch_offer_timeout_s: int | None = Field(default=None, ge=5, le=300)
     dispatch_offer_grace_s: int | None = Field(default=None, ge=0, le=300)

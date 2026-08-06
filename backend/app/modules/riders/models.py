@@ -29,6 +29,16 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     current_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     current_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
+    # The last time the rider was known to be online — refreshed whenever they go
+    # online, drop offline, or are reaped offline (never on every heartbeat, so an
+    # online session costs no extra writes). It is *not* live presence (that lives
+    # in Redis with a short TTL); it is the "last seen working" clock the dormant-
+    # rider sweep measures inactivity against. NULL for a rider who has never come
+    # online, in which case the sweep counts from sign-up (``created_at``).
+    last_online_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     # Note: whether a rider is paid hourly is a *platform-wide* launch setting
     # (see the platform module), not a per-rider attribute — so there's no
     # pay-mode column here. While the launch incentive is on, every rider can

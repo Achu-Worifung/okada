@@ -7,7 +7,9 @@ from datetime import datetime
 from sqlalchemy import func, select
 
 from app.core.repository import BaseRepository
+from app.modules.enums import UserRole
 from app.modules.riders.models import Rider, RiderShift
+from app.modules.users.models import User
 
 
 class RiderRepository(BaseRepository[Rider]):
@@ -28,6 +30,29 @@ class RiderRepository(BaseRepository[Rider]):
             select(Rider).where(Rider.is_online.is_(True), Rider.updated_at < before)
         )
         return list(result.scalars().all())
+
+    async def list_inactive(self, cutoff: datetime) -> list[tuple[User, Rider]]:
+        """Rider accounts that have gone dormant — candidates for deactivation.
+
+        A rider is dormant when they are currently offline, not already banned,
+        and their last time online predates ``cutoff`` (falling back to sign-up
+        for one who has never come online). Returns the ``(user, rider)`` pair so
+        the caller can suspend the account and knock the rider row offline in one
+        pass. Currently-online riders are excluded, so a rider on a long unbroken
+        online stretch is never mistaken for dormant.
+        """
+        last_online = func.coalesce(Rider.last_online_at, Rider.created_at)
+        result = await self.session.execute(
+            select(User, Rider)
+            .join(Rider, Rider.user_id == User.id)
+            .where(
+                User.role == UserRole.RIDER,
+                User.is_banned.is_(False),
+                Rider.is_online.is_(False),
+                last_online < cutoff,
+            )
+        )
+        return [(user, rider) for user, rider in result.all()]
 
     async def lock_by_user(self, user_id: uuid.UUID) -> Rider | None:
         """Row-lock the rider until commit, serializing concurrent withdrawals.

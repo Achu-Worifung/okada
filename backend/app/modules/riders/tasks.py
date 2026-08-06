@@ -1,0 +1,43 @@
+"""Celery task: deactivate riders who have gone dormant.
+
+A thin synchronous shell (like the dispatch/verification tasks): it hands a
+coroutine to the worker's persistent event loop, opens a fresh DB session, reads
+the operator-owned settings, and lets :class:`InactiveRiderService` do the work.
+Scheduled nightly by Celery beat.
+"""
+from __future__ import annotations
+
+from app.core.celery_app import celery_app, run_async
+from app.core.database import SessionFactory
+from app.core.logging import get_logger
+from app.modules.notifications.factory import build_notifier
+from app.modules.platform.runtime import load_runtime_settings
+from app.modules.riders.lifecycle import InactiveRiderService
+from app.modules.riders.repository import RiderRepository
+
+logger = get_logger(__name__)
+
+
+async def _deactivate() -> int:
+    async with SessionFactory() as session:
+        settings = await load_runtime_settings(session)
+        service = InactiveRiderService(
+            RiderRepository(session),
+            settings,
+            build_notifier(session, settings),
+        )
+        try:
+            count = await service.deactivate_inactive()
+            await session.commit()
+            return count
+        except Exception:
+            await session.rollback()
+            raise
+
+
+@celery_app.task(name="riders.deactivate_inactive_riders", acks_late=True)
+def deactivate_inactive_riders() -> int:
+    """Suspend riders who haven't come online within the inactivity window."""
+    count = run_async(_deactivate())
+    logger.info("inactive_rider_sweep_complete", deactivated=count)
+    return count

@@ -184,6 +184,14 @@ class Settings(BaseSettings):
     # capped at it, and the app uses it to auto–clock-out. Set to 0 to disable.
     max_shift_hours: float = 8.0
 
+    # Dormant-rider cleanup. A rider who hasn't come online for this many days is
+    # automatically deactivated (suspended from working) by a nightly sweep, so
+    # the dispatchable pool and the admin roster don't fill with accounts that
+    # have gone quiet. Reactivating one is a normal unban from the admin console.
+    # Measured from the rider's last time online (or sign-up, if never online).
+    # Set to 0 to disable the sweep.
+    inactive_rider_max_days: int = 30
+
     @field_validator("maps_country_code", mode="before")
     @classmethod
     def _normalise_country_code(cls, value: object) -> object:

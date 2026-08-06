@@ -37,7 +37,7 @@ It reflects the state after the dispatch-pipeline work was merged to `master`.
                                      broker/results│  pub/sub + GEO
                                          ┌─────────▼──────────┐
                                          │  Celery worker(s)  │  dispatch_delivery / dispatch_timeout
-                                         │  Celery beat       │  reap_stale_riders (30s), scheduled ETAs
+                                         │  Celery beat       │  reap_stale_riders (30s), deactivate_inactive_riders (nightly), scheduled ETAs
                                          │  Flower (:5555)    │  monitoring
                                          └────────────────────┘
 ```
@@ -193,6 +193,11 @@ route, the assigned rider (real GPS, animated), and the ambient nearby-rider dot
 - [x] Redis + Celery foundation (worker, beat, Flower) via `docker-compose.yml`; per-worker async loop.
 - [x] Redis pub/sub broadcaster (cross-process realtime), in-memory fallback for tests.
 - [x] Rider presence + location heartbeat + `GET /riders/nearby` (Redis GEO).
+- [x] **Dormant-rider cleanup** — a nightly Celery beat sweep deactivates riders who
+      haven't come online within `inactive_rider_max_days` (operator-tunable, 0 disables),
+      reusing the moderation ban gate (logged as a `deactivate` action) so the dispatch
+      pool and admin roster stay made of riders who actually turn up. Measured against a
+      `riders.last_online_at` clock refreshed on go-online / go-offline / presence-reap.
 - [x] Full dispatch state machine: offer → timeout → widen → `EXPIRED`; atomic single-winner accept.
 - [x] `POST /riders/offers/{id}/accept|decline`, rider offer WS `/ws/rider`.
 - [x] `create()` enqueues dispatch, honoring `scheduled_at` as the Celery ETA.

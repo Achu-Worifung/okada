@@ -185,6 +185,10 @@ class DispatchService:
             if await self._locations.is_online(rider.user_id):
                 continue
             rider.is_online = False
+            # They were online right up to when presence lapsed, so stamp the
+            # "last seen working" clock now — otherwise a rider who crashed after
+            # a long online stretch would look dormant to the inactivity sweep.
+            rider.last_online_at = datetime.now(UTC)
             marked += 1
         return marked
 
