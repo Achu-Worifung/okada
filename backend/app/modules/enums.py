@@ -119,6 +119,35 @@ class VerificationMethod(StrEnum):
     PHOTO = "photo"    # rider uploads a proof-of-delivery photo to complete
 
 
+class DisputeReason(StrEnum):
+    """Why a sender is disputing the rider on one of their deliveries."""
+
+    DAMAGED = "damaged"                # package arrived damaged
+    LOST = "lost"                      # package never arrived / went missing
+    NOT_DELIVERED = "not_delivered"    # marked delivered but nothing received
+    LATE = "late"                      # unreasonably late
+    RUDE_BEHAVIOUR = "rude_behaviour"  # unprofessional / abusive conduct
+    UNSAFE_RIDING = "unsafe_riding"    # dangerous riding
+    OVERCHARGED = "overcharged"        # asked for more than the fare
+    OTHER = "other"
+
+
+class DisputeStatus(StrEnum):
+    """Where a dispute is in the operator's review pipeline."""
+
+    OPEN = "open"                # filed by the sender, not yet triaged
+    UNDER_REVIEW = "under_review"  # an operator is looking into it
+    RESOLVED = "resolved"        # closed with action taken
+    DISMISSED = "dismissed"      # closed with no action (no fault found)
+
+
+# A dispute is closed (no further operator action) in these states.
+DISPUTE_CLOSED_STATUSES: set[DisputeStatus] = {
+    DisputeStatus.RESOLVED,
+    DisputeStatus.DISMISSED,
+}
+
+
 class DocumentType(StrEnum):
     """The documents a rider must submit to get verified."""
 

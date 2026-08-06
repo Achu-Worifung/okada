@@ -132,6 +132,8 @@ export type AdminOverview = {
   online_riders: number;
   pending_verifications: number;
   action_needed_drivers: number;
+  /** Rider disputes still awaiting operator action. */
+  open_disputes: number;
 };
 
 export type AdminDelivery = {
@@ -202,6 +204,10 @@ export type AdminDriver = {
   is_online: boolean;
   vehicle: string | null;
   verification_status: VerificationStatus;
+  /** Moderation: a banned rider can't go online or take jobs. */
+  is_banned: boolean;
+  ban_reason: string | null;
+  banned_at: string | null;
   region_id: string | null;
   completed_deliveries: number;
   total_earned: number;
@@ -318,6 +324,50 @@ export type Announcement = {
  *  and returned the original send rather than pushing again. */
 export type AnnouncementResult = Announcement & { replayed: boolean };
 
+/* ----------------------------------------------------------- disputes --- */
+
+export type DisputeReason =
+  | "damaged"
+  | "lost"
+  | "not_delivered"
+  | "late"
+  | "rude_behaviour"
+  | "unsafe_riding"
+  | "overcharged"
+  | "other";
+
+export type DisputeStatus = "open" | "under_review" | "resolved" | "dismissed";
+
+/** One rider dispute with both parties and its order context, for the console. */
+export type AdminDispute = {
+  id: string;
+  delivery_id: string;
+  rider_id: string;
+  reason: DisputeReason;
+  description: string;
+  status: DisputeStatus;
+  resolution_note: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  sender_id: string;
+  sender_name: string | null;
+  sender_phone: string | null;
+  rider_name: string | null;
+  rider_phone: string | null;
+  rider_banned: boolean;
+  pickup_address: string;
+  dropoff_address: string;
+  delivery_status: string;
+  total_fare: number;
+};
+
+export type AdminDisputePage = {
+  total: number;
+  /** How many are still awaiting action across the platform (badge count). */
+  open_total: number;
+  items: AdminDispute[];
+};
+
 /**
  * Fetch a driver document's file as an object URL for an `<img>`/`<iframe>`.
  *
@@ -359,6 +409,45 @@ export const adminApi = {
 
   driver: (key: string, userId: string) =>
     adminRequest<AdminDriver>(key, `/admin/drivers/${userId}`),
+
+  /** Ban a rider from working — knocks them offline and blocks new jobs. */
+  banDriver: (key: string, userId: string, reason?: string | null) =>
+    adminRequest<AdminDriver>(key, `/admin/drivers/${userId}/ban`, {
+      method: "POST",
+      body: { reason: reason ?? null },
+    }),
+
+  /** Lift a rider's ban. */
+  unbanDriver: (key: string, userId: string) =>
+    adminRequest<AdminDriver>(key, `/admin/drivers/${userId}/unban`, {
+      method: "POST",
+      body: {},
+    }),
+
+  /** Rider disputes, newest first, optionally filtered by review status. */
+  disputes: (
+    key: string,
+    params: { status?: string; limit?: number; offset?: number },
+  ) => adminRequest<AdminDisputePage>(key, "/admin/disputes", { params }),
+
+  dispute: (key: string, id: string) =>
+    adminRequest<AdminDispute>(key, `/admin/disputes/${id}`),
+
+  /** Advance/close a dispute, optionally banning the rider in the same step. */
+  resolveDispute: (
+    key: string,
+    id: string,
+    body: {
+      status: DisputeStatus;
+      note?: string | null;
+      ban_rider?: boolean;
+      ban_reason?: string | null;
+    },
+  ) =>
+    adminRequest<AdminDispute>(key, `/admin/disputes/${id}/resolve`, {
+      method: "POST",
+      body,
+    }),
 
   reviewDocument: (
     key: string,

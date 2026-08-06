@@ -15,7 +15,14 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 
 from app.modules.deliveries.models import Delivery, DeliveryStop
-from app.modules.enums import DeliveryStatus, DocumentStatus, DocumentType, UserRole
+from app.modules.disputes.models import RiderDispute
+from app.modules.enums import (
+    DISPUTE_CLOSED_STATUSES,
+    DeliveryStatus,
+    DocumentStatus,
+    DocumentType,
+    UserRole,
+)
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument
@@ -66,6 +73,15 @@ class AdminRepository:
     async def online_rider_count(self) -> int:
         result = await self.session.execute(
             select(func.count(Rider.id)).where(Rider.is_online.is_(True))
+        )
+        return int(result.scalar_one())
+
+    async def open_dispute_count(self) -> int:
+        """Rider disputes still awaiting operator action (not resolved/dismissed)."""
+        result = await self.session.execute(
+            select(func.count(RiderDispute.id)).where(
+                RiderDispute.status.notin_(DISPUTE_CLOSED_STATUSES)
+            )
         )
         return int(result.scalar_one())
 

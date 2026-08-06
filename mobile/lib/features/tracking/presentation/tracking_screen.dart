@@ -17,6 +17,7 @@ import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../../calls/presentation/masked_call.dart';
+import '../../disputes/presentation/disputes_providers.dart';
 import 'tracking_controller.dart';
 import 'widgets/connection_pill.dart';
 import 'widgets/pulse_rings.dart';
@@ -412,6 +413,8 @@ class _StatusSheet extends StatelessWidget {
                   const SizedBox(height: 16),
                 ],
                 _RiderRating(deliveryId: delivery.id, initialRating: delivery.rating),
+                const SizedBox(height: 12),
+                _ReportProblem(deliveryId: delivery.id),
                 const SizedBox(height: 16),
               ],
               if (terminal)
@@ -973,6 +976,86 @@ class _RiderRatingState extends ConsumerState<_RiderRating> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A quiet way out when something went wrong with the delivery. Opens the
+/// report flow; once a report exists for this delivery it flips to a settled
+/// "we're on it" state so the sender can't (and needn't) file twice.
+class _ReportProblem extends ConsumerWidget {
+  const _ReportProblem({required this.deliveryId});
+
+  final String deliveryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final disputes = ref.watch(myDisputesProvider);
+    final existing = disputes.maybeWhen(
+      data: (list) {
+        for (final d in list) {
+          if (d.deliveryId == deliveryId) return d;
+        }
+        return null;
+      },
+      orElse: () => null,
+    );
+
+    if (existing != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: context.soma.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.flag_outlined, size: 19, color: context.soma.textSecondary),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Problem reported', style: context.text.labelBold),
+                  const SizedBox(height: 2),
+                  Text(
+                    existing.status.isClosed
+                        ? 'Reviewed — ${existing.status.label.toLowerCase()}.'
+                        : "Our team is reviewing your report.",
+                    style: context.text.small,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      onTap: () => context.push('/report/$deliveryId'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: context.soma.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.flag_outlined, size: 19, color: context.soma.textSecondary),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(
+                'Report a problem with this delivery',
+                style: context.text.labelBold,
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 20, color: context.soma.textMuted),
+          ],
+        ),
       ),
     );
   }

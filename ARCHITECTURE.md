@@ -158,6 +158,7 @@ Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO
 | `auth`, `users` | phone/OTP login, JWT, profile & role |
 | `places`, `pricing` | autocomplete/resolve/route (geo provider), fare quotes |
 | `deliveries` | booking + lifecycle transitions + event broadcasting + ratings |
+| `disputes` | sender-filed complaints about a delivery's rider; operator triage + resolve |
 | `payments` | cash / Paystack charge records |
 | `riders` | presence, location heartbeat, **nearby**, offer accept/decline, rider status transitions, active-job re-hydration, earnings/history |
 | `tracking` | WebSocket endpoints + broadcaster |
@@ -280,6 +281,9 @@ contain a client for the app's `applicationId`; the service-account key lives in
 | `GET /deliveries` · `GET /deliveries/{id}` | sender | list / detail (sender-scoped) |
 | `POST /deliveries/{id}/cancel` | sender | cancel (until picked up); also notifies an assigned rider |
 | `POST /deliveries/{id}/rating` | sender | rate the rider once delivered (once each) |
+| `POST /disputes` · `GET /disputes[/{id}]` | sender | open / list a dispute about a delivery's rider |
+| `GET /admin/disputes[/{id}]` · `/{id}/resolve` | admin (`X-Admin-Key`) | triage disputes; resolve/dismiss, optionally banning the rider |
+| `POST /admin/drivers/{id}/ban` · `/unban` | admin (`X-Admin-Key`) | ban a rider from working (blocks go-online + accept) / lift it |
 | `POST /riders/online` · `POST /riders/location` | rider | availability + GPS heartbeat |
 | `GET /riders/nearby` | any | ambient nearby riders for the home map (road-distance ETA, snapped position) |
 | `GET /riders/deliveries/active` | rider | current in-progress job (re-hydration after a cold restart) |

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BroadcastPanel } from "@/components/admin/broadcast-panel";
+import { DisputesPanel } from "@/components/admin/disputes-panel";
 import { DriversPanel } from "@/components/admin/drivers-panel";
 import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
@@ -20,7 +21,14 @@ import {
   type PlatformSettings,
 } from "@/lib/admin-api";
 
-type Tab = "overview" | "orders" | "drivers" | "regions" | "broadcast" | "settings";
+type Tab =
+  | "overview"
+  | "orders"
+  | "drivers"
+  | "disputes"
+  | "regions"
+  | "broadcast"
+  | "settings";
 
 const OVERVIEW_POLL_MS = 15000;
 
@@ -145,12 +153,14 @@ export function AdminConsole() {
     drivers: overview
       ? overview.pending_verifications + overview.action_needed_drivers
       : 0,
+    disputes: overview ? overview.open_disputes : 0,
   };
 
   return (
     <Shell onSignOut={signOut}>
-      {/* Six tabs is past what reads as one flat list, so the bar is split:
-          three views that only report, three that change the platform. */}
+      {/* The bar is split into two groups: the day-to-day operational queues
+          (orders, drivers, disputes) and the platform-configuration views
+          (regions, broadcasts, settings). */}
       <Tabs<Tab>
         tabs={
           [
@@ -168,6 +178,13 @@ export function AdminConsole() {
               icon: "bike",
               badge: badges.drivers,
               badgeLabel: "drivers to review",
+            },
+            {
+              id: "disputes",
+              label: "Disputes",
+              icon: "shield",
+              badge: badges.disputes,
+              badgeLabel: "disputes to review",
             },
             { id: "regions", label: "Regions", icon: "pin", startsGroup: true },
             { id: "broadcast", label: "Broadcasts", icon: "signal" },
@@ -202,6 +219,13 @@ export function AdminConsole() {
             onAuthError={signOut}
             onReviewed={() => refreshOverview(adminKey)}
             settings={settings}
+          />
+        )}
+        {tab === "disputes" && (
+          <DisputesPanel
+            adminKey={adminKey}
+            onAuthError={signOut}
+            onResolved={() => refreshOverview(adminKey)}
           />
         )}
         {tab === "regions" && (

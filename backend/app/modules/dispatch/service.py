@@ -28,6 +28,7 @@ from app.modules.riders.location_store import NearbyRider, RiderLocationStore
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.service import is_over_hour_limit
 from app.modules.tracking.broadcaster import Broadcaster, rider_channel
+from app.modules.users.models import User
 
 # Slack on top of the presence TTL before the reconciler trusts "no presence key"
 # as proof a rider is gone, covering the gap between a rider flipping online and
@@ -191,6 +192,13 @@ class DispatchService:
 
     async def accept(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> Delivery:
         """A rider accepts their offer. Atomic — exactly one rider can win."""
+        # Belt-and-braces against a rider banned while an offer was in flight:
+        # the go-online gate already keeps banned riders from being dispatched,
+        # but an outstanding offer could still be accepted before its TTL lapses.
+        rider_user = await self._repo.session.get(User, rider_id)
+        if rider_user is not None and rider_user.is_banned:
+            await self._offers.clear_offer(delivery_id, rider_id)
+            raise ConflictError("This offer is no longer available.")
         if not await self._offers.claim_offer(delivery_id, rider_id):
             raise ConflictError("This offer is no longer available.")
         delivery = await self._deliveries.accept(delivery_id, rider_id)

@@ -83,10 +83,18 @@ export function OverviewPanel({
           />
         </div>
 
-        {/* The launch incentive is a standing cost while it's on, so it belongs
-            on the landing view rather than only behind its own tab. */}
-        {settings && (
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-4">
+        {/* Open disputes is an operational queue that shouldn't need a tab
+            switch to notice; the launch incentive is a standing cost while it's
+            on — both belong on the landing view. */}
+        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard
+            icon="alert"
+            label="Open disputes"
+            value={data.open_disputes}
+            sub="Awaiting review"
+            tone={data.open_disputes > 0 ? "warn" : "neutral"}
+          />
+          {settings && (
             <StatCard
               icon="clock"
               label="Hourly pay"
@@ -98,8 +106,8 @@ export function OverviewPanel({
               }
               tone={settings.hourly_pay_enabled ? "signal" : "neutral"}
             />
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       <section className="mt-10" aria-label="Orders by status">
