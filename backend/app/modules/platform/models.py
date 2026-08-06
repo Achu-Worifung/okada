@@ -69,6 +69,12 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     default_region_rider_cap: Mapped[int] = mapped_column(
         Integer, default=50, nullable=False
     )
+    # Dormant-rider cleanup: a rider who hasn't come online for this many days is
+    # moved to the waitlist by the nightly sweep, freeing their region spot.
+    # 0 disables it.
+    inactive_rider_max_days: Mapped[int] = mapped_column(
+        Integer, default=30, nullable=False
+    )
 
     # --- Dispatch tuning (seconds / kilometres) ---------------------------
     dispatch_offer_timeout_s: Mapped[int] = mapped_column(
@@ -152,6 +158,7 @@ SETTINGS_FIELD_BY_COLUMN: dict[str, str] = {
     "max_delivery_distance_km": "max_delivery_distance_km",
     "max_shift_hours": "max_shift_hours",
     "default_region_rider_cap": "default_region_rider_cap",
+    "inactive_rider_max_days": "inactive_rider_max_days",
     "dispatch_offer_timeout_s": "dispatch_offer_timeout_s",
     "dispatch_offer_grace_s": "dispatch_offer_grace_s",
     "dispatch_radius_km": "dispatch_radius_km",

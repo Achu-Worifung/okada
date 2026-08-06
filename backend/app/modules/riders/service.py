@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, ForbiddenError
 from app.modules.platform.service import PlatformSettingsService
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
@@ -30,7 +30,23 @@ class RiderService:
 
     async def set_online(self, user_id: uuid.UUID, payload: RiderOnlineUpdate) -> Rider:
         rider = await self.get_or_create(user_id)
+        # A waitlisted rider gave up their region spot after going quiet; they
+        # can't come back online until they re-join a region (which clears the
+        # flag). Going offline is always allowed, so this only gates coming on.
+        if payload.is_online and rider.waitlisted:
+            raise ForbiddenError(
+                "You're on the waitlist. Re-join a region in the app to start "
+                "riding again.",
+                details={"reason": "waitlisted"},
+            )
+        was_online = rider.is_online
         rider.is_online = payload.is_online
+        # Refresh the "last seen working" clock the dormant-rider sweep reads:
+        # when they come online, and when an online session ends. A redundant
+        # offline ping (already offline) is left alone so it can't masquerade as
+        # activity. Heartbeats deliberately don't write here — only Redis presence.
+        if payload.is_online or was_online:
+            rider.last_online_at = datetime.now(UTC)
         if payload.current_lat is not None:
             rider.current_lat = payload.current_lat
         if payload.current_lng is not None:

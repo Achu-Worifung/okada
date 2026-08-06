@@ -184,6 +184,14 @@ class Settings(BaseSettings):
     # capped at it, and the app uses it to auto–clock-out. Set to 0 to disable.
     max_shift_hours: float = 8.0
 
+    # Dormant-rider cleanup. A rider who hasn't come online for this many days is
+    # moved to the waitlist by a nightly sweep — their region spot is freed for an
+    # active rider (a region only takes so many), and they're blocked from going
+    # online until they re-join a region. Not a ban: re-joining takes the next
+    # open spot and clears the flag. Measured from the rider's last time online
+    # (or sign-up, if never online). Set to 0 to disable the sweep.
+    inactive_rider_max_days: int = 30
+
     @field_validator("maps_country_code", mode="before")
     @classmethod
     def _normalise_country_code(cls, value: object) -> object:

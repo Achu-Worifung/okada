@@ -28,6 +28,7 @@ celery_app = Celery(
         "app.modules.dispatch.tasks",
         "app.modules.api_keys.tasks",
         "app.modules.verification.tasks",
+        "app.modules.riders.tasks",
     ],
 )
 
@@ -50,6 +51,13 @@ celery_app.conf.update(
         "remind-expiring-documents": {
             "task": "verification.remind_expiring_documents",
             "schedule": crontab(hour=7, minute=0),
+        },
+        # Nightly, waitlist riders who haven't come online in a long time so
+        # their region spot opens up for an active rider (03:00 UTC — the quiet
+        # small hours, off the day's dispatch path).
+        "waitlist-inactive-riders": {
+            "task": "riders.waitlist_inactive_riders",
+            "schedule": crontab(hour=3, minute=0),
         },
     },
 )

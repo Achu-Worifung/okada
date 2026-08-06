@@ -29,6 +29,35 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     current_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     current_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
+    # The last time the rider was known to be online — refreshed whenever they go
+    # online, drop offline, or are reaped offline (never on every heartbeat, so an
+    # online session costs no extra writes). It is *not* live presence (that lives
+    # in Redis with a short TTL); it is the "last seen working" clock the dormant-
+    # rider sweep measures inactivity against. NULL for a rider who has never come
+    # online, in which case the sweep counts from sign-up (``created_at``).
+    last_online_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Waitlisting: a rider who hasn't come online for a long time is moved to the
+    # waitlist by the nightly sweep — *not* banned. Their ``region_id`` is cleared
+    # so their spot opens up for an active rider (a full region counts every
+    # assigned rider against its cap), and they can't go online until they re-join
+    # a region, which clears this flag. It's the platform reclaiming a scarce spot
+    # from someone who stopped turning up, and giving them a way back in when
+    # there's room — never a punishment on their record.
+    waitlisted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    waitlisted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The region the rider held when they were waitlisted, remembered so a
+    # returning rider is offered their old spot back rather than starting from
+    # scratch. SET NULL if that region is retired, so the rider simply re-picks.
+    # Cleared once they're back in a region (their own or another).
+    waitlisted_region_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("regions.id", ondelete="SET NULL"), nullable=True
+    )
+
     # Note: whether a rider is paid hourly is a *platform-wide* launch setting
     # (see the platform module), not a per-rider attribute — so there's no
     # pay-mode column here. While the launch incentive is on, every rider can

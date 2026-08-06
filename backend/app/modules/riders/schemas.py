@@ -19,6 +19,9 @@ class RiderRead(BaseModel):
     vehicle: str | None
     current_lat: float | None
     current_lng: float | None
+    # On the waitlist after a long spell offline — their region spot was freed
+    # and they must re-join a region before going online again.
+    waitlisted: bool = False
 
 
 class RiderOnlineUpdate(BaseModel):
