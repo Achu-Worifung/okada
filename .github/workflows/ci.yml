@@ -67,6 +67,80 @@ jobs:
         # so no Postgres/Redis service containers are needed.
         run: uv run pytest -q
 
+  # The test suite builds its schema with Base.metadata.create_all, which is what
+  # keeps it fast and offline — but it means no test ever runs a migration, so
+  # the migrations are effectively unverified. Three production faults have come
+  # out of that gap: 0013_stop_status_enum and 0022_dispute_enums (a column the
+  # models declared as an enum and no migration created), and two 0022 branches
+  # leaving the history with two heads, which crash-looped the API on boot
+  # because it migrates as it starts.
+  #
+  # So run them for real, against the same Postgres version production uses.
+  migrations:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: soma
+          POSTGRES_PASSWORD: soma
+          POSTGRES_DB: soma
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U soma"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://soma:soma@localhost:5432/soma
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Sync dependencies
+        run: uv sync --extra dev
+
+      # Checked before upgrading, because two heads is the failure that reads
+      # least like itself: alembic refuses to run at all, and the deploy dies on
+      # boot rather than on the migration that caused it.
+      - name: Exactly one head revision
+        run: |
+          heads=$(uv run alembic heads | grep -c '(head)' || true)
+          uv run alembic heads
+          if [ "$heads" != "1" ]; then
+            echo
+            echo "Expected 1 head, found ${heads}. Two migrations have branched"
+            echo "off the same parent — add a merge revision whose down_revision"
+            echo "is the tuple of both heads (see 0023_merge_0022_heads.py)."
+            exit 1
+          fi
+
+      - name: Migrate a fresh database to head
+        run: uv run alembic upgrade head
+
+      # Not yet enforced: `alembic revision --autogenerate` against a
+      # fully-migrated database still reports differences — a handful of indexes
+      # and a unique constraint the migrations create but the models do not
+      # declare, and delivery_stops.package_size, which the model maps to the
+      # package_size enum while 0005 created it as VARCHAR. That last one is the
+      # same shape as 0013 and 0022, but benign here: Postgres accepts an enum
+      # value into a varchar column, so writes work.
+      #
+      # Turning this into a gate means fixing that drift first. It is the check
+      # that would have caught 0013 and 0022 before they shipped, so it is worth
+      # doing — just not in the change that is restoring production.
+
+      - name: Downgrade back to the base revision
+        # A downgrade path that was never run is not a rollback plan.
+        run: uv run alembic downgrade base
+
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -134,12 +208,12 @@ jobs:
   # their component didn't change) are treated as success.
   ci-success:
     if: always()
-    needs: [backend, web, mobile, simulator]
+    needs: [backend, migrations, web, mobile, simulator]
     runs-on: ubuntu-latest
     steps:
       - name: Verify no job failed
         run: |
-          results='${{ needs.backend.result }} ${{ needs.web.result }} ${{ needs.mobile.result }} ${{ needs.simulator.result }}'
+          results='${{ needs.backend.result }} ${{ needs.migrations.result }} ${{ needs.web.result }} ${{ needs.mobile.result }} ${{ needs.simulator.result }}'
           echo "Component results: $results"
           for r in $results; do
             if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
