@@ -38,8 +38,15 @@ jobs:
     # Skipped wholesale until DigitalOcean is configured — the image would have
     # nowhere to go, and the registry login would fail on an empty secret.
     if: vars.DO_DEPLOY_ENABLED == 'true'
-    outputs:
-      image: ${{ steps.meta.outputs.image }}
+    #
+    # Deliberately no job outputs. The image reference contains
+    # secrets.DO_REGISTRY_NAME, and GitHub redacts any job output that has a
+    # secret in it — `needs.build-and-push.outputs.image` would arrive at the
+    # deploy job as an empty string. Nothing warns; the deploy just writes an
+    # empty BACKEND_IMAGE and compose fails on an unset variable.
+    #
+    # Both jobs derive the same reference from the same inputs instead, which is
+    # deterministic because github.sha is fixed for the run.
     steps:
       - uses: actions/checkout@v4
 
@@ -102,20 +109,30 @@ jobs:
 
       - name: Pull the new image and roll the stack
         uses: appleboy/ssh-action@v1.2.0
-        env:
-          IMAGE: ${{ needs.build-and-push.outputs.image }}
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
-          envs: IMAGE
           # Fail the step on the first bad command rather than reporting a
           # green deploy over a stack that never came up.
           script_stops: true
           script: |
             set -euo pipefail
             cd /opt/okadadrop
+
+            # Interpolated by GitHub before the script is sent, rather than
+            # exported over the action's `envs` input — one less mechanism
+            # between the value and the box.
+            IMAGE='${{ env.REGISTRY }}/${{ secrets.DO_REGISTRY_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}'
+
+            # An empty reference here would sed BACKEND_IMAGE to nothing and
+            # leave compose failing on an unset variable, which says nothing
+            # about the cause. Fail where the fault actually is.
+            case "$IMAGE" in
+              */*:*) : ;;
+              *) echo "Image reference did not resolve: '$IMAGE'"; exit 1 ;;
+            esac
 
             # Registry credentials live on the box only for the length of the
             # pull. A read-only token, so a compromised Droplet cannot publish

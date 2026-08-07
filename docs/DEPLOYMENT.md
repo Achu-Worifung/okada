@@ -238,13 +238,39 @@ local copy; GitHub is where it lives now.
 ### 4.2 `DROPLET_SSH_FINGERPRINT`
 
 Pins the host key, so a deploy cannot be intercepted by something answering on
-that IP:
+that IP.
+
+**It must be the ECDSA host key**, not the ED25519 one:
 
 ```bash
-ssh-keyscan -t ed25519 <droplet-ip> | ssh-keygen -lf - | awk '{print $2}'
+ssh-keyscan -t ecdsa <droplet-ip> | ssh-keygen -lf - | awk '{print $2}'
 ```
 
 That prints `SHA256:…`. Use it verbatim.
+
+A Droplet offers several host keys — ED25519, ECDSA and RSA — and the fingerprint
+has to be the one the *client* ends up negotiating. The `appleboy` SSH actions
+are Go programs, and Go's `x/crypto/ssh` ranks ECDSA above ED25519, so it
+receives the ECDSA key. Pinning the ED25519 fingerprint (which is what
+`ssh-keyscan` gives you by default, and what OpenSSH would have used) fails the
+handshake with:
+
+```
+ssh: handshake failed: ssh: host key fingerprint mismatch
+```
+
+which reads like a wrong key or a compromised host, and is neither.
+
+If a future runner image changes that preference, get the fingerprint the tool
+actually wants by testing it directly rather than guessing:
+
+```bash
+docker run --rm -v "$PWD/okadadrop-deploy:/key:ro" -v "$PWD:/src:ro" \
+  -e PLUGIN_HOST=<droplet-ip> -e PLUGIN_USERNAME=deploy \
+  -e PLUGIN_KEY_PATH=/key -e PLUGIN_FINGERPRINT="SHA256:…" \
+  -e PLUGIN_SOURCE=/src/somefile -e PLUGIN_TARGET=/tmp/fptest \
+  appleboy/drone-scp:1.6.14
+```
 
 ---
 
