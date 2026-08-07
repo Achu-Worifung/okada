@@ -1,0 +1,12 @@
+# Files that are executed on Linux must check out with LF endings, whatever the
+# developer's platform. Windows sets core.autocrlf=true by default, so without
+# this a clone there produces CRLF scripts; scp one to the Droplet and bash
+# fails on the carriage return with errors that point nowhere near the cause
+# ("set: pipefail: invalid option name" on a line that is plainly correct).
+*.sh text eol=lf
+
+# Read by containers on the Droplet, not by anything on Windows.
+backend/deploy/Caddyfile text eol=lf
+backend/Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
