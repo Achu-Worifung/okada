@@ -1,6 +1,9 @@
 import type { MetadataRoute } from "next";
 import { site } from "@/content/site";
 
+// See the note in sitemap.ts — written out at build time, not served live.
+export const dynamic = "force-static";
+
 export default function robots(): MetadataRoute.Robots {
   return {
     // `/admin` is the internal operations console — never index or crawl it.

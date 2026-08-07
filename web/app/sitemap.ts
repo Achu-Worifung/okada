@@ -2,6 +2,12 @@ import type { MetadataRoute } from "next";
 import { docsNav } from "@/content/developers";
 import { site } from "@/content/site";
 
+// Emitted as a file at build time rather than served by a running route. The
+// site is a static export, so there is no server to generate this per request —
+// and nothing here needs one: the URL list is derived entirely from checked-in
+// content.
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
   return [

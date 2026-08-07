@@ -6,6 +6,10 @@ import { site } from "@/content/site";
 export const alt = `${site.name} — ${site.tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+// Baked into the export as a PNG. The card is the same for every visitor, so
+// there is nothing to render per request — which is what lets the site ship
+// with no Node process at all.
+export const dynamic = "force-static";
 
 /**
  * Share card. Rendered at build time from the same tokens as the site, in the
