@@ -1,25 +1,27 @@
 name: Web Deploy
 
-# Build the Next.js marketing site + developer portal and publish it to Azure
-# Static Web Apps.
+# Keep the DigitalOcean App Platform app in step with .do/app.yaml, and prove
+# the site still exports before it ships.
 #
-# Every route in web/ prerenders to static HTML (the dashboard talks to the API
-# from the browser, so the Next server never holds a credential and never needs
-# to run). Static Web Apps is therefore the whole hosting story: no Node process,
-# no scaling to think about, and a free tier that covers this comfortably.
+# App Platform deploys the site itself: the spec sets `deploy_on_push`, so
+# merging a change under web/ triggers a build on DigitalOcean's side without
+# this workflow doing anything. What CI owns is the part App Platform cannot
+# see — that the spec in git is the spec that is live, and that a broken static
+# export is caught here rather than by a visitor.
 #
-# Pull requests get their own preview URL automatically, and closing the PR tears
-# it down — that is what the `close_pull_request` job is for.
+# Gated on the repository variable DO_DEPLOY_ENABLED, so this is safe to merge
+# before the app exists. See docs/DEPLOYMENT.md.
 on:
   push:
     branches: [master]
     paths:
       - 'web/**'
+      - '.do/app.yaml'
       - '.github/workflows/web-deploy.yml'
   pull_request:
-    types: [opened, synchronize, reopened, closed]
     paths:
       - 'web/**'
+      - '.do/app.yaml'
       - '.github/workflows/web-deploy.yml'
   workflow_dispatch: {}
 
@@ -29,20 +31,18 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  build-and-deploy:
-    if: >-
-      vars.AZURE_DEPLOY_ENABLED == 'true' &&
-      github.event.action != 'closed'
+  # Runs on pull requests too, and without any DigitalOcean credential: the
+  # point is to fail the PR when a route stops being statically exportable.
+  # That is an easy regression to introduce — a route handler, a cookies() call
+  # or a dynamic segment is all it takes — and App Platform would only discover
+  # it mid-deploy.
+  verify-export:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Kept in step with the `web` job in ci.yml. A deploy that builds on a
-      # different Node than the one that gated the PR can fail on something CI
-      # already passed.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,47 +53,57 @@ jobs:
         working-directory: web
         run: npm ci
 
-      # Baked in at build time, not read at runtime: the browser bundle needs to
-      # know which API to call, and a static file cannot consult an environment
-      # variable after it has been served. A wrong value here is a dashboard that
-      # silently talks to localhost in production.
-      - name: Build
+      - name: Build the static export
         working-directory: web
         env:
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL }}
-          # Optional, and deliberately unchecked below: with no key the tracking
-          # page simply renders without its map.
-          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          # Only needs to be a well-formed URL here — this build is thrown away.
+          # The real value comes from the App Platform spec.
+          NEXT_PUBLIC_API_BASE_URL: https://api.okadadrop.com/api/v1
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      - name: Check the export actually produced a site
+        working-directory: web
         run: |
-          if [ -z "${NEXT_PUBLIC_API_BASE_URL}" ]; then
-            echo "NEXT_PUBLIC_API_BASE_URL is not set — the dashboard would fall"
-            echo "back to http://localhost:8000 and fail for every visitor."
-            exit 1
-          fi
-          npm run build
+          # `next build` succeeds and emits nothing servable if `output: export`
+          # is ever dropped from next.config.ts, so assert the shape rather than
+          # trusting the exit code.
+          for required in out/index.html out/track/index.html out/admin/index.html; do
+            if [ ! -f "${required}" ]; then
+              echo "Missing ${required} — is output: \"export\" still set in web/next.config.ts?"
+              exit 1
+            fi
+          done
+          echo "Static export looks right:"
+          find out -name '*.html' | sort | sed 's/^/  /'
 
-      - name: Deploy to Azure Static Web Apps
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          action: upload
-          app_location: web
-          output_location: ''
-          # Already built above, with the API URL baked in. Letting Oryx build it
-          # again would drop that variable and ship a broken dashboard.
-          skip_app_build: true
-
-  # Tear down the preview environment when its pull request closes.
-  close_pull_request:
+  # Push the spec so the running app matches what is in git. Skipped on pull
+  # requests — nothing should reach the live app before it is merged.
+  sync-spec:
+    needs: verify-export
     if: >-
-      vars.AZURE_DEPLOY_ENABLED == 'true' &&
-      github.event_name == 'pull_request' &&
-      github.event.action == 'closed'
+      vars.DO_DEPLOY_ENABLED == 'true' &&
+      github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    environment: production
     steps:
-      - name: Close the preview environment
-        uses: Azure/static-web-apps-deploy@v1
+      - uses: actions/checkout@v4
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: close
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Apply .do/app.yaml
+        run: |
+          # Updating the spec triggers a deploy of its own when the spec
+          # changed, and is a no-op when it did not — so this is safe to run on
+          # every push, including the ones where only web/ content moved.
+          doctl apps update "${{ secrets.DO_APP_ID }}" \
+            --spec .do/app.yaml \
+            --wait
+
+      - name: Report where it landed
+        run: |
+          doctl apps get "${{ secrets.DO_APP_ID }}" \
+            --format ID,Spec.Name,DefaultIngress,UpdatedAt

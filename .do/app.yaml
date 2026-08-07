@@ -1,0 +1,70 @@
+# DigitalOcean App Platform spec for the OkadaDrop web front end.
+#
+# The marketing site, developer portal and admin console are one Next.js app
+# that prerenders to plain HTML (`output: "export"` in web/next.config.ts).
+# There is no Node process at runtime, so this is a static site: files on a CDN,
+# free tier, automatic TLS.
+#
+# App Platform watches master itself (deploy_on_push below), so a merge that
+# touches web/ redeploys without CI doing anything. The workflow in
+# .github/workflows/web-deploy.yml exists to push *this file* up when the spec
+# changes — the app's shape is version-controlled here, not clicked into the
+# console.
+#
+# Apply by hand with:
+#   doctl apps update <app-id> --spec .do/app.yaml
+name: okadadrop-web
+
+# Frankfurt: the closest region DigitalOcean offers to Accra. The static assets
+# are served from the CDN edge regardless; this only decides where builds run.
+region: fra
+
+static_sites:
+  - name: web
+    github:
+      repo: Achu-Worifung/okada
+      branch: master
+      deploy_on_push: true
+
+    source_dir: web
+    build_command: npm run build
+    # Where `next build` leaves the exported site. Not `.next` — that is the
+    # build's working directory and is not servable on its own.
+    output_dir: out
+
+    index_document: index.html
+    # Served for any path that does not exist. Deliberately not
+    # `catchall_document`: that answers 200 for every unknown URL, which would
+    # tell crawlers that every typo is a real page.
+    error_document: 404.html
+
+    envs:
+      # Baked into the browser bundle at build time — a static file cannot read
+      # an environment variable after it has been served. Change this and you
+      # must rebuild; there is no runtime override.
+      #
+      # The /api/v1 suffix is not optional: lib/api.ts calls
+      # `${NEXT_PUBLIC_API_BASE_URL}/developer/…` against it.
+      - key: NEXT_PUBLIC_API_BASE_URL
+        scope: BUILD_TIME
+        value: https://api.okadadrop.com/api/v1
+
+      - key: NEXT_TELEMETRY_DISABLED
+        scope: BUILD_TIME
+        value: "1"
+
+      # Optional — puts the live map on the public /track page. Left out of this
+      # file on purpose: add it in the App Platform console (Settings → web →
+      # Environment Variables) so the key is not committed to a public repo.
+      # It must be a *second*, HTTP-referrer-restricted browser key, not a copy
+      # of the backend's GOOGLE_MAPS_API_KEY — this one ships to every visitor.
+      #
+      # - key: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+      #   scope: BUILD_TIME
+      #   value: ...
+
+domains:
+  - domain: okadadrop.com
+    type: PRIMARY
+  - domain: www.okadadrop.com
+    type: ALIAS

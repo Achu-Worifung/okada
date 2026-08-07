@@ -1,99 +1,203 @@
 # Deploying OkadaDrop
 
-How to set the deployment up. For what the pipeline *does* once it runs — the CI
-checks, the deploy jobs, branch protection — see [`ci-cd.md`](ci-cd.md).
-
-Two workflows, two targets:
+How to set the deployment up on DigitalOcean. For what the pipeline *does* once
+it runs — the CI checks, the deploy jobs, branch protection — see
+[`ci-cd.md`](ci-cd.md).
 
 | What | Where | Workflow |
 |---|---|---|
-| `web/` — marketing site + developer portal | Azure Static Web Apps | `.github/workflows/web-deploy.yml` |
-| `backend/` — API, Celery worker, Celery beat | Azure Container Apps | `.github/workflows/backend-deploy.yml` |
+| `backend/` — API, Celery worker, Celery beat, Postgres, Redis | A single Droplet running Docker Compose behind Caddy | `.github/workflows/backend-deploy.yml` |
+| `web/` — marketing site, developer portal, admin console | App Platform **static site** (free tier) | `.github/workflows/web-deploy.yml` + `.do/app.yaml` |
+| Rider documents, proof-of-delivery photos, DB backups | Spaces (S3-compatible) | — |
+| Backend images | DigitalOcean Container Registry (DOCR) | — |
 
-Both are **inert until you set one repository variable**, so they are safe to
-merge before any Azure resource exists. Nothing deploys until:
+Both workflows are **inert until you set one repository variable**, so they are
+safe to merge before any DigitalOcean resource exists. Nothing deploys until:
 
 ```
 Settings → Secrets and variables → Actions → Variables
-AZURE_DEPLOY_ENABLED = true
+DO_DEPLOY_ENABLED = true
 ```
+
+Running cost at the shape described here is roughly **$29/month**: Droplet $24,
+Spaces $5, DOCR free tier, static site free.
 
 ---
 
-## 1. What to create in Azure
+## 0. The shape of it
 
-Install the CLI (`az`) and sign in with `az login`. Pick names now; they become
-the secret values in §2. Everything below sits in one resource group.
-
-```bash
-# Adjust these five, then paste the rest as-is.
-RG=okadadrop-rg
-LOCATION=northeurope          # or westeurope — pick the one nearest Accra you can use
-ACR=okadadropacr              # 5-50 chars, letters and digits only, globally unique
-ENV=okadadrop-env
-PG=okadadrop-pg               # globally unique
-
-az group create --name "$RG" --location "$LOCATION"
-
-# Container registry — where the backend image lands.
-az acr create --resource-group "$RG" --name "$ACR" --sku Basic --admin-enabled true
-
-# Postgres. Keep the password; it goes into DATABASE_URL below.
-az postgres flexible-server create \
-  --resource-group "$RG" --name "$PG" --location "$LOCATION" \
-  --tier Burstable --sku-name Standard_B1ms --version 16 \
-  --admin-user okada --admin-password '<choose-a-strong-one>' \
-  --database-name soma --public-access 0.0.0.0
-
-# Redis — Celery's broker, the dispatch offer keys and the rate limiter.
-az redis create --resource-group "$RG" --name okadadrop-redis \
-  --location "$LOCATION" --sku Basic --vm-size c0
-
-# The Container Apps environment the three apps share.
-az containerapp env create --resource-group "$RG" --name "$ENV" --location "$LOCATION"
+```
+                        ┌───────────────────────────┐
+  okadadrop.com ───────▶│ App Platform static site  │  (free, CDN, auto-TLS)
+  www.okadadrop.com     └───────────────────────────┘
+                                     │ browser calls
+                                     ▼
+                        ┌───────────────────────────┐
+  api.okadadrop.com ───▶│ Droplet — Caddy (TLS)     │
+                        │   ├── api       (FastAPI) │
+                        │   ├── worker    (Celery)  │
+                        │   ├── beat      (Celery)  │
+                        │   ├── postgres  (volume)  │
+                        │   └── redis               │
+                        └───────────────────────────┘
+                                     │
+                                     ▼
+                            Spaces (uploads, backups)
 ```
 
-Then create the three apps. They start on a placeholder image; the first
-workflow run replaces it.
-
-```bash
-PLACEHOLDER=mcr.microsoft.com/k8se/quickstart:latest
-
-# The API — the only one with an ingress.
-az containerapp create --resource-group "$RG" --name okadadrop-api \
-  --environment "$ENV" --image "$PLACEHOLDER" \
-  --target-port 8000 --ingress external \
-  --min-replicas 1 --max-replicas 1 \
-  --registry-server "$ACR.azurecr.io"
-
-# Worker and beat: no ingress, nothing reaches them from outside.
-az containerapp create --resource-group "$RG" --name okadadrop-worker \
-  --environment "$ENV" --image "$PLACEHOLDER" \
-  --min-replicas 1 --max-replicas 1 --registry-server "$ACR.azurecr.io"
-
-az containerapp create --resource-group "$RG" --name okadadrop-beat \
-  --environment "$ENV" --image "$PLACEHOLDER" \
-  --min-replicas 1 --max-replicas 1 --registry-server "$ACR.azurecr.io"
-```
-
-> **Keep `--min-replicas 1 --max-replicas 1` on the API for now.** The image runs
-> `alembic upgrade head` on start, and two replicas starting together race each
-> other through the migration. Before scaling out, move migrations into a
-> Container Apps job that runs to completion first — see §5.
->
-> `--max-replicas 1` on **beat** is not a scaling choice but a correctness one:
-> two beat schedulers means every periodic task fires twice.
-
-Finally, the static site:
-
-```bash
-az staticwebapp create --resource-group "$RG" --name okadadrop-web \
-  --location "$LOCATION" --sku Free
-```
+Postgres and Redis publish **no ports**. They are reachable on the compose
+network and from nothing else; the firewall allows only 22, 80 and 443.
 
 ---
 
-## 2. GitHub secrets and variables
+## 1. Create the DigitalOcean resources
+
+Install `doctl` and authenticate:
+
+```bash
+doctl auth init          # paste an API token from API → Tokens (read+write)
+```
+
+### 1.1 Container registry
+
+```bash
+doctl registry create okadadrop --subscription-tier starter
+```
+
+The **starter** tier is free and holds one repository — exactly what this needs.
+The name you choose here is the `DO_REGISTRY_NAME` secret.
+
+### 1.2 Spaces bucket
+
+Uploads and database backups. Create it in the region nearest Accra you can
+get — `fra1` (Frankfurt) is the usual choice:
+
+```bash
+doctl spaces bucket create okadadrop-uploads --region fra1
+```
+
+Then make a **Spaces access key** (Console → API → Spaces Keys → Generate New
+Key). You get an access key ID and a secret shown once. These become
+`SPACES_ACCESS_KEY_ID` / `SPACES_SECRET_ACCESS_KEY` in the Droplet's `.env`.
+
+> The backend **refuses to start in production** without an object store
+> configured. That is deliberate: a container's own disk is destroyed on the
+> next deploy, so falling back to it would accept rider documents, report
+> success, and lose them at the next release — with nobody finding out until
+> someone opened a verification record and the document was gone.
+
+### 1.3 Droplet
+
+```bash
+doctl compute droplet create okadadrop-api \
+  --region fra1 \
+  --size s-2vcpu-4gb \
+  --image ubuntu-24-04-x64 \
+  --ssh-keys "$(doctl compute ssh-key list --format ID --no-header | head -1)" \
+  --wait
+```
+
+`s-2vcpu-4gb` ($24/mo) is sized for Postgres, Redis and three Python processes
+with room for a traffic spike. `s-1vcpu-2gb` works for a quiet staging box; the
+provisioning script adds 2G of swap either way.
+
+Note the public IP:
+
+```bash
+doctl compute droplet list okadadrop-api --format Name,PublicIPv4
+```
+
+### 1.4 DNS
+
+Point the domain at both targets. If `okadadrop.com` is on DigitalOcean's DNS:
+
+```bash
+doctl compute domain create okadadrop.com          # skip if it already exists
+doctl compute domain records create okadadrop.com \
+  --record-type A --record-name api --record-data <droplet-ip> --record-ttl 300
+```
+
+The apex and `www` records are created for you when you attach the domain to
+the App Platform app in §3 — App Platform manages those itself.
+
+**Wait for `api.okadadrop.com` to actually resolve before starting the stack.**
+Caddy gets its certificate over HTTP-01, which requires the name to point at the
+Droplet already. Check with `dig +short api.okadadrop.com`.
+
+---
+
+## 2. Provision the Droplet
+
+From a checkout of this repo. **Copy the files up first** — the script builds
+`.env` from `env.example`, so it has to be on the box already:
+
+```bash
+scp -r backend/deploy root@<droplet-ip>:/opt/okadadrop
+ssh root@<droplet-ip> 'bash /opt/okadadrop/provision.sh'
+```
+
+It installs Docker, creates a non-root `deploy` user, configures the firewall
+and swap, enables unattended security upgrades, generates
+`/opt/okadadrop/.env` with fresh secrets, and installs a nightly backup job.
+It is idempotent — safe to re-run, and it will never overwrite a populated
+`.env` or regenerate a secret.
+
+**It prints the generated admin API key once.** Save it; that is the
+`X-Admin-Key` the admin console authenticates with.
+
+Then fill in the blanks it could not know:
+
+```bash
+ssh deploy@<droplet-ip> 'nano /opt/okadadrop/.env'
+```
+
+Set `API_DOMAIN`, `ACME_EMAIL`, `SPACES_ACCESS_KEY_ID` and
+`SPACES_SECRET_ACCESS_KEY`. Everything else already has a working value.
+
+> **Do not add a `DATABASE_URL`.** The compose file builds it from
+> `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB`, so the password is
+> written in exactly one place. A second copy is one rotation away from a
+> `password authentication failed` that looks like a database fault.
+
+Bring it up by hand once, to see it work before CI owns it:
+
+```bash
+ssh deploy@<droplet-ip>
+cd /opt/okadadrop
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps
+curl -fsS https://api.okadadrop.com/health
+```
+
+The API applies migrations on boot; worker and beat wait on its healthcheck, so
+they never run tasks against an older schema.
+
+---
+
+## 3. Create the static site
+
+```bash
+doctl apps create --spec .do/app.yaml
+```
+
+App Platform will ask GitHub for access to the repository the first time. Once
+created, note the app ID — it is the `DO_APP_ID` secret:
+
+```bash
+doctl apps list --format ID,Spec.Name,DefaultIngress
+```
+
+The spec sets `deploy_on_push`, so merging a change under `web/` rebuilds the
+site without CI doing anything. `.do/app.yaml` is the source of truth for the
+app's shape — change it in git, not in the console, and let the workflow apply
+it.
+
+Attaching the domain creates the apex and `www` records automatically. Verify
+with `doctl apps get <app-id>`.
+
+---
+
+## 4. GitHub secrets and variables
 
 `Settings → Secrets and variables → Actions`.
 
@@ -101,222 +205,159 @@ az staticwebapp create --resource-group "$RG" --name okadadrop-web \
 
 | Name | Value | Why |
 |---|---|---|
-| `AZURE_DEPLOY_ENABLED` | `true` | Master switch. Both workflows no-op without it. |
+| `DO_DEPLOY_ENABLED` | `true` | Master switch. Both workflows no-op without it. |
 
 ### Secrets
 
 | Secret | Used by | How to get it |
 |---|---|---|
-| `AZURE_CREDENTIALS` | both backend jobs | §2.1 below |
-| `AZURE_RESOURCE_GROUP` | backend | The `$RG` you chose — e.g. `okadadrop-rg` |
-| `AZURE_REGISTRY_NAME` | backend | The `$ACR` name **without** `.azurecr.io` |
-| `AZURE_CONTAINERAPP_API` | backend | `okadadrop-api` |
-| `AZURE_CONTAINERAPP_WORKER` | backend | `okadadrop-worker` |
-| `AZURE_CONTAINERAPP_BEAT` | backend | `okadadrop-beat` |
-| `AZURE_API_BASE_URL` | backend smoke test | §2.2 |
-| `AZURE_STATIC_WEB_APPS_API_TOKEN` | web | §2.3 |
-| `NEXT_PUBLIC_API_BASE_URL` | web | §2.2 — the same host, plus `/api/v1` |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | web | **Optional** — §2.4. Unset simply means `/track` shows no map |
+| `DIGITALOCEAN_ACCESS_TOKEN` | both | Console → API → Tokens. Needs **read + write** — it pushes images and updates the app. |
+| `DO_REGISTRY_NAME` | backend | The registry name from §1.1, e.g. `okadadrop` — not the full URL. |
+| `DO_REGISTRY_READ_TOKEN` | backend | A **second, read-only** token. It is sent to the Droplet at deploy time to pull the image; read-only means a compromised Droplet cannot publish an image your next deploy would roll out. |
+| `DROPLET_HOST` | backend | The Droplet's public IP, or `api.okadadrop.com`. |
+| `DROPLET_USER` | backend | `deploy` |
+| `DROPLET_SSH_KEY` | backend | §4.1 |
+| `DROPLET_SSH_FINGERPRINT` | backend | §4.2 |
+| `API_BASE_URL` | backend smoke test | `https://api.okadadrop.com` — no trailing slash, no path. |
+| `DO_APP_ID` | web | The app ID from §3. |
 
-### 2.1 `AZURE_CREDENTIALS`
+### 4.1 `DROPLET_SSH_KEY`
 
-A service principal with rights over the resource group. Run this and paste the
-**entire JSON object** it prints, braces included, as the secret's value:
-
-```bash
-az ad sp create-for-rbac \
-  --name okadadrop-github \
-  --role contributor \
-  --scopes "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RG" \
-  --sdk-auth
-```
-
-It prints `clientId`, `clientSecret`, `subscriptionId`, `tenantId` and some URLs.
-**This is the only time the secret is shown.** If you lose it, delete the
-principal and make another rather than trying to recover it.
-
-Scoped to the one resource group on purpose — a leaked credential should not
-reach the rest of the subscription.
-
-### 2.2 `AZURE_API_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL`
+Make a key that belongs to CI alone, so it can be revoked without touching your
+own access:
 
 ```bash
-az containerapp show --resource-group "$RG" --name okadadrop-api \
-  --query properties.configuration.ingress.fqdn -o tsv
+ssh-keygen -t ed25519 -C "github-actions" -f ./okadadrop-deploy -N ""
+ssh-copy-id -i ./okadadrop-deploy.pub deploy@<droplet-ip>
 ```
 
-That prints something like `okadadrop-api.politeisland-1234.northeurope.azurecontainerapps.io`.
+Paste the **private** key (`okadadrop-deploy`, the file without `.pub`) as the
+secret — the whole file, including the `BEGIN`/`END` lines. Then delete your
+local copy; GitHub is where it lives now.
 
-- `AZURE_API_BASE_URL` = `https://<that host>` — no trailing slash, no path.
-- `NEXT_PUBLIC_API_BASE_URL` = `https://<that host>/api/v1` — **with** the path.
+### 4.2 `DROPLET_SSH_FINGERPRINT`
 
-The `/api/v1` on the second one is not optional. It is baked into the browser
-bundle at build time, and the dashboard calls `${NEXT_PUBLIC_API_BASE_URL}/developer/…`
-against it. Once you put a custom domain in front of the API, change this to the
-custom domain and redeploy the web app — a static bundle cannot pick it up later.
-
-### 2.3 `AZURE_STATIC_WEB_APPS_API_TOKEN`
+Pins the host key, so a deploy cannot be intercepted by something answering on
+that IP:
 
 ```bash
-az staticwebapp secrets list --name okadadrop-web \
-  --query properties.apiKey -o tsv
+ssh-keyscan -t ed25519 <droplet-ip> | ssh-keygen -lf - | awk '{print $2}'
 ```
 
-(Portal equivalent: the Static Web App → **Manage deployment token**.)
-
-### 2.4 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` (optional)
-
-Puts the live map — route, drops, and the rider's moving dot — on the public
-`/track` page. Leave it unset and that page falls back to the stepper, route
-card and timeline it has always shown; nothing else changes and nothing warns.
-
-Make a **second, browser-restricted key**, not a copy of the backend's
-`GOOGLE_MAPS_API_KEY`: this one is compiled into the page and is readable by
-anyone. In the Google Cloud console create a key, enable only **Maps JavaScript
-API** on it, and restrict it by **HTTP referrer** to your own domain.
+That prints `SHA256:…`. Use it verbatim.
 
 ---
 
-## 3. Backend configuration — set in Azure, not in GitHub
+## 5. Backend configuration — set on the Droplet, not in GitHub
 
-These are the app's own settings. They belong on the container apps, where the
-running process reads them; GitHub never needs to see them.
+These are the app's own settings. They live in `/opt/okadadrop/.env`, where the
+running process reads them; GitHub never needs to see them. See
+`backend/deploy/env.example` for the annotated list.
 
-**Set the same values on all three apps** — worker and beat talk to the same
-database, Redis and payment provider as the API does.
+The provisioning script generates `JWT_SECRET`, `ADMIN_API_KEY` and the Postgres
+password. **Generate `JWT_SECRET` once and keep it** — changing it signs out
+every user and invalidates every developer-portal session.
 
-```bash
-PGPASS='<the password from §1>'
-REDIS_KEY=$(az redis list-keys --resource-group "$RG" --name okadadrop-redis --query primaryKey -o tsv)
-REDIS_HOST=$(az redis show --resource-group "$RG" --name okadadrop-redis --query hostName -o tsv)
+### Going live with third-party providers
 
-for APP in okadadrop-api okadadrop-worker okadadrop-beat; do
-  az containerapp update --resource-group "$RG" --name "$APP" --set-env-vars \
-    ENVIRONMENT=production \
-    DEBUG=false \
-    PROVIDERS_LIVE=true \
-    WEB_BASE_URL="https://okadadrop.com" \
-    CORS_ORIGINS="https://okadadrop.com,https://www.okadadrop.com" \
-    DATABASE_URL="postgresql+asyncpg://okada:${PGPASS}@${PG}.postgres.database.azure.com:5432/soma?ssl=require" \
-    REDIS_URL="rediss://:${REDIS_KEY}@${REDIS_HOST}:6380/0" \
-    JWT_SECRET="$(openssl rand -hex 32)" \
-    ADMIN_API_KEY="$(openssl rand -hex 32)"
-done
-```
+The first deploy runs with `PROVIDERS_LIVE=false`: real infrastructure, fake SMS
+and payments. Any Ghana number logs in with OTP `000000`, and no money moves.
+That is the right way to prove the deploy before real money is in play.
 
-Generate `JWT_SECRET` **once** and use the same value everywhere — regenerating
-it per app, or on a later deploy, signs out every user and invalidates every
-portal session. Capture the two generated values somewhere safe before you lose
-the terminal.
-
-### Third-party keys
+To go live, set every key below **first**, then flip `PROVIDERS_LIVE=true` and
+restart. With it on and a key missing, that provider fails at the point of use
+rather than at start-up.
 
 | Setting | Where it comes from | Needed for |
 |---|---|---|
-| `PAYSTACK_SECRET_KEY` | Paystack dashboard → Settings → API Keys & Webhooks → **Secret Key** (`sk_live_…`) | Charging Mobile Money, verifying accounts, rider payouts |
-| `GOOGLE_MAPS_API_KEY` | Google Cloud console → APIs & Services → Credentials. Enable **Directions**, **Distance Matrix**, **Geocoding** and **Places** | Distances, routing, address search |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Twilio console home page | SMS and masked calling |
-| `TWILIO_VERIFY_SERVICE_SID` | Twilio console → Verify → Services → create one → `VA…` | Phone-OTP login |
-| `TWILIO_PROXY_SERVICE_SID` | Twilio console → Proxy → Services → `KS…` | Masking rider ↔ recipient numbers |
-| `TWILIO_FROM_NUMBER` | Twilio console → Phone Numbers | Outbound SMS sender |
-| `AZURE_STORAGE_CONNECTION_STRING` | §4 | Rider documents and delivery proof photos. **Required** — production will not start without it. |
+| `PAYSTACK_SECRET_KEY` | Paystack → Settings → API Keys & Webhooks → **Secret Key** (`sk_live_…`) | Mobile Money charges, account checks, rider payouts |
+| `GOOGLE_MAPS_API_KEY` | Google Cloud → Credentials. Enable **Directions**, **Distance Matrix**, **Geocoding**, **Places** | Distances, routing, address search |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` | Twilio console home | SMS and masked calling |
+| `TWILIO_VERIFY_SERVICE_SID` | Twilio → Verify → Services (`VA…`) | Phone-OTP login |
+| `TWILIO_PROXY_SERVICE_SID` | Twilio → Proxy → Services (`KS…`) | Masking rider ↔ recipient numbers |
+| `TWILIO_FROM_NUMBER` | Twilio → Phone Numbers | Outbound SMS sender |
 
-`PROVIDERS_LIVE=true` is what switches the code from the fake providers to the
-real ones. **With it set and a key missing, that provider fails at the point of
-use rather than at start-up** — set every key above before flipping it.
-
-Set them as secrets rather than plain env vars so they are not readable from the
-app's configuration blade:
+Apply changes with:
 
 ```bash
-az containerapp secret set --resource-group "$RG" --name okadadrop-api \
-  --secrets paystack-key="sk_live_…" twilio-token="…"
-
-az containerapp update --resource-group "$RG" --name okadadrop-api --set-env-vars \
-  PAYSTACK_SECRET_KEY=secretref:paystack-key \
-  TWILIO_AUTH_TOKEN=secretref:twilio-token
+ssh deploy@<droplet-ip>
+cd /opt/okadadrop && nano .env
+docker compose -f docker-compose.prod.yml up -d   # recreates what changed
 ```
 
 ---
 
-## 4. Uploads — required in production
+## 6. Operating it
 
-Rider verification documents and proof-of-delivery photos go to Azure Blob
-Storage. **The backend refuses to start in production without it**, on purpose:
-a container's own filesystem is replaced on every deploy, so falling back to
-disk would accept uploads, report success, and lose them at the next release —
-with nothing to show for it until someone opened a verification record and found
-the document gone.
+### Deploying
 
-```bash
-az storage account create --resource-group "$RG" --name okadadropfiles \
-  --location "$LOCATION" --sku Standard_LRS
+Push to `master`. A change under `backend/` builds an image, pushes it to DOCR,
+copies `deploy/` up, rewrites `BACKEND_IMAGE` in `.env` to the exact SHA, pulls
+and restarts. A change under `web/` is picked up by App Platform directly.
 
-az storage container create --account-name okadadropfiles --name soma-uploads
+Trigger a deploy without a code change from the Actions tab
+(**Backend Deploy → Run workflow**).
 
-az storage account show-connection-string \
-  --resource-group "$RG" --name okadadropfiles --query connectionString -o tsv
-```
+### Rolling back
 
-Put that string in `AZURE_STORAGE_CONNECTION_STRING` on **all three** container
-apps, alongside the settings in §3. The container name defaults to
-`soma-uploads`; override it with `AZURE_STORAGE_CONTAINER` if you used another.
-
-To confirm which store a running process actually chose, look at its `startup`
-log line — it reports `storage=AzureBlobStorage` or `storage=LocalFileStorage`:
+Every build is tagged with its commit SHA, so a rollback is one line:
 
 ```bash
-az containerapp logs show -n okadadrop-api -g "$RG" --tail 50 | grep startup
+ssh deploy@<droplet-ip>
+cd /opt/okadadrop
+sed -i 's|^BACKEND_IMAGE=.*|BACKEND_IMAGE=registry.digitalocean.com/okadadrop/okadadrop-backend:<old-sha>|' .env
+docker compose -f docker-compose.prod.yml up -d
 ```
 
-Seeing `LocalFileStorage` in production is impossible by construction — the
-process would not have started — but the line is the quickest way to confirm
-what a development or staging environment is doing.
+**Migrations do not roll back with the image.** Alembic downgrades exist but are
+not run automatically — check whether the release you are leaving added a
+migration before rolling back through it.
 
----
-
-## 5. Before you scale the API past one replica
-
-The image applies migrations on start. That is fine for one replica and wrong
-for several. Replace it with a job that runs first:
+### Logs
 
 ```bash
-az containerapp job create --resource-group "$RG" --name okadadrop-migrate \
-  --environment "$ENV" --trigger-type Manual --replica-timeout 600 \
-  --image "$ACR.azurecr.io/okadadrop-backend:latest" \
-  --command "alembic" --args "upgrade,head"
+docker compose -f docker-compose.prod.yml logs -f api      # or worker, beat, caddy
 ```
 
-Then run it from the deploy workflow before the `az containerapp update` steps,
-and change the API's command to `uvicorn app.main:app --host 0.0.0.0 --port 8000`
-so it no longer migrates on its own.
+Capped at 3×10MB per container, so they cannot fill the disk and take Postgres
+down with them.
 
----
+### Celery monitoring
 
-## 6. First deploy
+Flower is off by default — it exposes queue internals and has no auth. Start it
+when needed and reach it over an SSH tunnel rather than opening a port:
 
-1. Set `AZURE_DEPLOY_ENABLED=true` and the secrets from §2.
-2. Set the backend configuration from §3.
-3. Actions → **Backend Deploy** → *Run workflow*. It builds, pushes, rolls out
-   all three apps, waits for the revision to report `Running`, and calls
-   `/health`.
-4. Actions → **Web Deploy** → *Run workflow*.
+```bash
+docker compose -f docker-compose.prod.yml --profile monitoring up -d flower
+ssh -L 5555:localhost:5555 deploy@<droplet-ip>     # then open localhost:5555
+```
 
-After that both run on pushes to `master` that touch their own directory.
-Pull requests touching `web/` get a preview URL, torn down when the PR closes.
+### Backups
 
-### If something fails
+`provision.sh` installs a nightly `pg_dump` at 02:15 UTC: seven days kept on the
+Droplet, and each dump copied to `s3://<bucket>/backups/` when Spaces
+credentials are present. Local-only backups do not survive the failure they
+exist for, so the upload is the point.
 
-- **`az acr login` fails** → `AZURE_CREDENTIALS` is missing, malformed (paste the
-  whole JSON object) or scoped to the wrong resource group.
-- **Revision never reaches `Running`** → the app crashed on start.
-  `az containerapp logs show -n okadadrop-api -g "$RG" --tail 100`. Usually
-  `DATABASE_URL` — note it needs the `postgresql+asyncpg://` scheme and
-  `?ssl=require`, not the plain `postgres://` string the portal shows you.
-- **Health check 404s but the app is up** → `AZURE_API_BASE_URL` has a trailing
-  slash or already includes `/api/v1`. `/health` sits at the root.
-- **Site loads, dashboard cannot reach the API** → `NEXT_PUBLIC_API_BASE_URL` was
-  wrong or unset at build time. Fix the secret and re-run Web Deploy; rebuilding
-  is the only way to change it.
-- **Dashboard requests blocked by CORS** → add the site's origin to
-  `CORS_ORIGINS` on the API.
+Restore:
+
+```bash
+gunzip -c backups/soma-<stamp>.sql.gz \
+  | docker compose -f docker-compose.prod.yml exec -T postgres psql -U okada -d soma
+```
+
+Test this before you need it. A backup you have never restored is a hypothesis.
+
+### Scaling past one box
+
+The topology has two limits worth knowing before you hit them:
+
+- **The API applies migrations as it boots.** Two API containers starting
+  together race each other through Alembic, which is not built to be raced. Run
+  migrations as a separate step before starting replicas.
+- **Beat must never run twice.** Two schedulers means every periodic task —
+  dispatch sweeps, stale-rider reaping, the inactive-rider sweep — fires twice.
+
+When the Droplet stops being enough, the first move is DigitalOcean's managed
+Postgres (backups and failover stop being yours), then moving the app
+containers to App Platform against that same database.

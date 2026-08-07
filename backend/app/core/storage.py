@@ -5,9 +5,10 @@ written through this small async interface, not directly to a backend, so the
 store can change without touching callers. Paths handed back are *relative
 keys* — never absolute paths or URLs — so stored rows stay backend-agnostic.
 
-Azure Blob Storage is used when ``AZURE_STORAGE_CONNECTION_STRING`` is set;
-otherwise files go to local disk (dev, tests, single-node fallback). The Azure
-SDK is imported lazily so it is only a dependency where it is actually used.
+DigitalOcean Spaces is used when ``SPACES_*`` is configured, Azure Blob Storage
+when ``AZURE_STORAGE_CONNECTION_STRING`` is set; otherwise files go to local
+disk (dev, tests, single-node fallback). Both cloud SDKs are imported lazily so
+neither is a hard dependency of a process that does not use it.
 """
 from __future__ import annotations
 
@@ -134,8 +135,103 @@ class AzureBlobStorage:
         return await asyncio.to_thread(self._load_sync, path)
 
 
+class SpacesStorage:
+    """Stores files as objects in a DigitalOcean Space (or any S3-compatible bucket).
+
+    Spaces speaks the S3 API, so this is a plain boto3 client pointed at a
+    DigitalOcean endpoint. The bucket is *not* created here: making one is a
+    one-time provisioning step that needs different credentials than uploading
+    does, and a deploy that quietly creates a second bucket because of a typo in
+    the name is worse than one that fails.
+
+    boto3 is synchronous, so every call runs in a worker thread and never blocks
+    the event loop — same shape as :class:`AzureBlobStorage`.
+    """
+
+    def __init__(
+        self,
+        *,
+        endpoint_url: str,
+        region: str,
+        bucket: str,
+        access_key_id: str,
+        secret_access_key: str,
+    ) -> None:
+        self._endpoint_url = endpoint_url
+        self._region = region
+        self._bucket = bucket
+        self._access_key_id = access_key_id
+        self._secret_access_key = secret_access_key
+        self._cached_client = None
+        # Same reasoning as the Azure backend: prove the SDK is importable while
+        # we are still starting up, rather than on the first upload days later.
+        # No network call — this says nothing about whether the bucket exists.
+        self._require_sdk()
+
+    @staticmethod
+    def _require_sdk() -> None:
+        try:
+            import boto3  # noqa: F401
+        except ImportError as exc:  # pragma: no cover - packaging fault
+            raise StorageNotConfiguredError(
+                "Spaces storage is configured but boto3 is not installed. "
+                "Rebuild the image from backend/pyproject.toml."
+            ) from exc
+
+    def _client(self):  # lazy import: only needed when Spaces is configured
+        # boto3 clients are thread-safe and hold a connection pool, so build one
+        # and keep it rather than reconnecting on every upload.
+        if self._cached_client is None:
+            import boto3
+
+            self._cached_client = boto3.client(
+                "s3",
+                endpoint_url=self._endpoint_url,
+                region_name=self._region,
+                aws_access_key_id=self._access_key_id,
+                aws_secret_access_key=self._secret_access_key,
+            )
+        return self._cached_client
+
+    def _save_sync(self, key: str, data: bytes) -> None:
+        from botocore.exceptions import ClientError
+
+        try:
+            self._client().put_object(Bucket=self._bucket, Key=key, Body=data)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code in {"NoSuchBucket", "AccessDenied", "InvalidAccessKeyId"}:
+                # Misconfiguration, not a bad request. Say which bucket, because
+                # whoever reads this is looking at a deploy log, not this file.
+                raise StorageNotConfiguredError(
+                    f"Cannot write to Space '{self._bucket}' at "
+                    f"{self._endpoint_url} ({code}). Check SPACES_BUCKET, the "
+                    "access key, and that the bucket exists."
+                ) from exc
+            raise
+
+    def _load_sync(self, path: str) -> bytes:
+        from botocore.exceptions import ClientError
+
+        try:
+            response = self._client().get_object(Bucket=self._bucket, Key=path)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code in {"NoSuchKey", "404"}:
+                raise NotFoundError("File not found.") from exc
+            raise
+        return response["Body"].read()
+
+    async def save(self, *, key: str, data: bytes) -> str:
+        await asyncio.to_thread(self._save_sync, key, data)
+        return key
+
+    async def load(self, path: str) -> bytes:
+        return await asyncio.to_thread(self._load_sync, path)
+
+
 def build_file_storage(settings: Settings) -> FileStorage:
-    """The active storage backend: Azure Blob when configured, else local disk.
+    """The active storage backend: Spaces or Azure Blob when configured, else disk.
 
     Production never falls back. The disk under a container is ephemeral — the
     next deploy replaces the container and takes the directory with it — so a
@@ -144,11 +240,23 @@ def build_file_storage(settings: Settings) -> FileStorage:
     someone opens a verification record and the document is gone, by which time
     the upload cannot be asked for again.
 
-    So a production process without ``AZURE_STORAGE_CONNECTION_STRING`` refuses
-    to start rather than storing anything it cannot keep. Development and tests
-    still get local disk, which is what makes them runnable with no cloud
-    account at all.
+    So a production process with no object store configured refuses to start
+    rather than storing anything it cannot keep. Development and tests still get
+    local disk, which is what makes them runnable with no cloud account at all.
+
+    Spaces is checked first: it is the deployed configuration, and preferring it
+    means a box that still carries a stale Azure connection string in its
+    environment cannot quietly keep writing to the old account.
     """
+    if settings.spaces_configured:
+        return SpacesStorage(
+            # Narrowed by spaces_configured, which requires all three.
+            endpoint_url=settings.spaces_endpoint_url,  # type: ignore[arg-type]
+            region=settings.spaces_region,
+            bucket=settings.spaces_bucket,
+            access_key_id=settings.spaces_access_key_id,  # type: ignore[arg-type]
+            secret_access_key=settings.spaces_secret_access_key,  # type: ignore[arg-type]
+        )
     if settings.azure_storage_connection_string:
         return AzureBlobStorage(
             settings.azure_storage_connection_string,
@@ -156,9 +264,11 @@ def build_file_storage(settings: Settings) -> FileStorage:
         )
     if settings.is_production:
         raise StorageNotConfiguredError(
-            "AZURE_STORAGE_CONNECTION_STRING is not set. In production, uploads "
-            "would be written to the container's local disk, which is destroyed "
-            "on the next deploy. Set the connection string (see "
-            "docs/DEPLOYMENT.md §4), or run with ENVIRONMENT != production."
+            "No object store is configured. In production, uploads would be "
+            "written to the container's local disk, which is destroyed on the "
+            "next deploy. Set SPACES_ENDPOINT_URL, SPACES_ACCESS_KEY_ID and "
+            "SPACES_SECRET_ACCESS_KEY (DigitalOcean Spaces), or "
+            "AZURE_STORAGE_CONNECTION_STRING (Azure Blob) — see "
+            "docs/DEPLOYMENT.md — or run with ENVIRONMENT != production."
         )
     return LocalFileStorage(settings.upload_dir)

@@ -7,13 +7,13 @@ validates every change, and one deploy workflow per deployable component.
 | Workflow | Trigger | Target |
 |---|---|---|
 | `ci.yml` | every PR and push to `master` | — (checks only) |
-| `backend-deploy.yml` | push to `master` touching `backend/**` | Azure Container Apps |
-| `web-deploy.yml` | push to `master` touching `web/**` | Azure Static Web Apps |
+| `backend-deploy.yml` | push to `master` touching `backend/**` | DigitalOcean Droplet (Docker Compose) |
+| `web-deploy.yml` | push to `master` touching `web/**` or `.do/app.yaml` | DigitalOcean App Platform (static site) |
 
 Both deploy workflows are inert until the repository variable
-`AZURE_DEPLOY_ENABLED` is `true`. **[`DEPLOYMENT.md`](DEPLOYMENT.md) is the
-setup guide** — the Azure resources to create, every secret and where to get it.
-This file covers what the pipeline does; that one covers how to make it run.
+`DO_DEPLOY_ENABLED` is `true`. **[`DEPLOYMENT.md`](DEPLOYMENT.md) is the setup
+guide** — the DigitalOcean resources to create, every secret and where to get
+it. This file covers what the pipeline does; that one covers how to make it run.
 
 ## CI — `ci.yml`
 
@@ -38,6 +38,12 @@ gets *skipped* (because its files didn't change) blocks the merge.
 
 ### Notes / follow-ups
 
+- **The test suite builds its schema with `Base.metadata.create_all`**, not by
+  running migrations. That makes it fast and offline, but it means CI cannot see
+  migration drift: a column the models declare and no migration creates passes
+  every test and fails in production. Migration `0013_stop_status_enum` and
+  `0022_dispute_enums` were both this exact bug. Consider a job that runs
+  `alembic upgrade head` against a throwaway Postgres.
 - **Web lint** is not in CI: `next lint` is unconfigured and prompts
   interactively (would hang CI). Set up ESLint (`npx @next/codemod next-lint-to-eslint-cli .`)
   and add `npm run lint` to the `web` job when ready.
@@ -45,52 +51,71 @@ gets *skipped* (because its files didn't change) blocks the merge.
   `ruff` and `pytest` when the simulator grows a test suite.
 - **Mobile** uses the latest `stable` Flutter. Pin `flutter-version` in the job
   if you need to track a specific SDK.
-- **`DEPLOY_ENABLED` is no longer read.** The deploy gate is now
-  `AZURE_DEPLOY_ENABLED`. If the old variable is still set on the repo it does
-  nothing — delete it, so it can't be mistaken for a live switch.
 
 ## Backend delivery — `backend-deploy.yml`
 
 On pushes to `master` that touch `backend/**` (or via manual dispatch):
 
-1. **`build-and-push`** builds `backend/Dockerfile` and pushes to Azure Container
-   Registry as `<registry>.azurecr.io/okadadrop-backend:<sha>`. Every deploy is
-   pinned to a commit; there is no floating `latest` to be unsure about.
-2. **`deploy`** rolls that image out to **three** container apps — the API, a
-   Celery worker and a Celery beat scheduler. One image, three processes: worker
-   and beat override the container command, nothing else differs. It then waits
-   for the API revision to report `Running` and calls `/health`, so a revision
-   that never came up fails the run instead of reporting a green tick.
+1. **`build-and-push`** builds `backend/Dockerfile` and pushes to the
+   DigitalOcean Container Registry as
+   `registry.digitalocean.com/<registry>/okadadrop-backend:<sha>`. A `latest`
+   tag is pushed too, but only ever for pulling by hand — deploys always use the
+   SHA, so "which build is running?" has an answer.
+2. **`deploy`** copies `backend/deploy/` to the Droplet, rewrites
+   `BACKEND_IMAGE` in `/opt/okadadrop/.env` to that exact SHA, and runs
+   `docker compose pull && up -d`. It then waits for the API container to report
+   healthy and calls the public `/health` over HTTPS — so a stack that never
+   came up fails the run instead of reporting a green tick.
 
-Both jobs are skipped entirely unless `AZURE_DEPLOY_ENABLED=true`.
+Both jobs are skipped entirely unless `DO_DEPLOY_ENABLED=true`.
 
-Two constraints the workflow depends on, both explained in
+The Droplet never builds anything: CI produces the image, the Droplet pulls it.
+Registry credentials are written on the box only for the length of the pull, and
+the token used is read-only, so a compromised Droplet cannot publish an image
+that the next deploy would happily roll out.
+
+Deploys are never cancelled mid-flight (`cancel-in-progress: false`). A
+half-rolled stack with some containers on the new image and some on the old is
+worse than a queued deploy.
+
+Two constraints the compose file depends on, both explained in
 [`DEPLOYMENT.md`](DEPLOYMENT.md):
 
-- **The API stays at one replica** while the image runs `alembic upgrade head`
-  on start — two replicas race each other through the migration.
-- **Beat stays at one replica** permanently. Two schedulers fire every periodic
-  task twice.
+- **The API stays at one container** while the image runs `alembic upgrade head`
+  on start — two would race each other through the migration. Worker and beat
+  wait on the API's healthcheck precisely so they never run tasks against an
+  older schema.
+- **Beat stays at one container** permanently. Two schedulers fire every
+  periodic task twice.
 
 ## Web delivery — `web-deploy.yml`
 
-Every route in `web/` prerenders to static HTML — the dashboard talks to the API
-from the browser, so the Next server holds no credentials and never needs to run.
-That makes Azure Static Web Apps the whole hosting story: no Node process in
-production, and a free tier that covers this comfortably.
+Every route in `web/` prerenders to static HTML (`output: "export"` in
+`web/next.config.ts`) — the dashboard talks to the API from the browser, so the
+Next server holds no credentials and never needs to run. The site is therefore a
+folder of files on App Platform's static tier: no Node process, no scaling, free.
 
-The workflow builds with `npm ci && npm run build` on the same Node version as
-CI, then uploads with `skip_app_build: true`. That flag matters:
-`NEXT_PUBLIC_API_BASE_URL` is **baked into the browser bundle at build time**, so
-letting the platform rebuild would drop it and ship a dashboard pointing at
-`localhost`. For the same reason the build step fails outright when that secret
-is unset, rather than shipping something broken.
+App Platform deploys the site **itself**: `.do/app.yaml` sets `deploy_on_push`,
+so merging a change under `web/` triggers a build on DigitalOcean's side. The
+workflow owns the two things it cannot:
 
-Pull requests touching `web/**` get their own preview URL, torn down by the
-`close_pull_request` job when the PR closes.
+1. **`verify-export`** runs on pull requests too, with no DigitalOcean
+   credential, and fails the PR when a route stops being statically exportable.
+   That regression is easy to introduce — a route handler, a `cookies()` call or
+   a dynamic segment is all it takes — and App Platform would only find it
+   mid-deploy. The job asserts the exported files exist rather than trusting the
+   build's exit code, because `next build` succeeds and emits nothing servable
+   if `output: "export"` is dropped.
+2. **`sync-spec`** applies `.do/app.yaml` with `doctl apps update`, so the
+   running app matches what is in git. Change the app's shape in the spec, not
+   in the console.
 
 ### Changing the API URL
 
-`NEXT_PUBLIC_API_BASE_URL` cannot be changed after the fact — a static bundle
-has nothing to re-read it from. Moving the API to a custom domain means updating
-the secret and **re-running Web Deploy**, not just restarting anything.
+`NEXT_PUBLIC_API_BASE_URL` is **baked into the browser bundle at build time** —
+a static file has nothing to re-read it from. It lives in `.do/app.yaml`, and
+changing it means editing the spec and letting the site rebuild. Restarting
+anything achieves nothing.
+
+The `/api/v1` suffix on it is not optional: `lib/api.ts` calls
+`${NEXT_PUBLIC_API_BASE_URL}/developer/…` against it.

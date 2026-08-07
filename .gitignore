@@ -6,6 +6,9 @@ __pycache__/
 .pytest_cache/
 *.db
 backend/.env
+# The production credential file, generated on the Droplet by deploy/provision.sh
+# and never committed. deploy/env.example is the template that *is* tracked.
+backend/deploy/.env
 backend/server_out.log
 backend/server_err.log
 

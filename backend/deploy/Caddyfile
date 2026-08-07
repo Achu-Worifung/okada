@@ -1,0 +1,49 @@
+# TLS terminator and the only public entry point on the Droplet.
+#
+# Caddy obtains and renews the certificate for {$API_DOMAIN} from Let's Encrypt
+# automatically, so there is no certbot, no cron renewal and no expiry to
+# diarise. It also redirects http:// to https:// on its own.
+
+{
+	# Where Let's Encrypt sends expiry and problem notices. A real address you
+	# read — this is the only warning you get before a certificate lapses.
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# WebSockets carry rider offers and live tracking. Caddy proxies an Upgrade
+	# through without special configuration — this is a plain reverse_proxy and
+	# ws:// works over it — but the timeouts below matter: a tracking socket is
+	# open for the length of a delivery, not the length of a request.
+	reverse_proxy api:8000 {
+		# The API is the only backend; if it is down, fail fast rather than
+		# holding the client while a dead container is retried.
+		health_uri /health
+		health_interval 10s
+		health_timeout 5s
+
+		# Preserve the caller's address. The rate limiter keys off client IP, so
+		# without these every request would look like it came from Caddy and one
+		# noisy caller would throttle everybody.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		# HSTS: Caddy already serves this name over TLS only; this tells browsers
+		# to refuse plaintext for a year even before they reach us.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
