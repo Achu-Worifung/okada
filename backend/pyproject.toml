@@ -21,6 +21,7 @@ dependencies = [
     "flower>=2.0",
     "firebase-admin>=6.5",
     "azure-storage-blob>=12.20",  # Blob storage backend (lazy-imported)
+    "boto3>=1.34",  # DigitalOcean Spaces / S3 storage backend (lazy-imported)
 ]
 
 [project.optional-dependencies]

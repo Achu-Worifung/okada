@@ -95,13 +95,40 @@ class Settings(BaseSettings):
     fcm_credentials_file: str | None = None
 
     # Uploaded files (rider verification documents + delivery proof photos).
-    # Stored in Azure Blob Storage when a connection string is configured;
-    # otherwise on local disk (dev/tests, and the single-node fallback). In
-    # Docker the local root is a mounted volume so uploads survive rebuilds.
+    # Stored in DigitalOcean Spaces when SPACES_* is configured (the deployed
+    # setup), Azure Blob Storage when a connection string is set, otherwise on
+    # local disk (dev/tests). Production refuses to start with neither — see
+    # app/core/storage.py. In Docker the local root is a mounted volume so
+    # uploads survive rebuilds.
     upload_dir: str = "uploads"
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB per document
     azure_storage_connection_string: str | None = None
     azure_storage_container: str = "soma-uploads"
+
+    # DigitalOcean Spaces (S3-compatible) — the production store when deployed
+    # to DigitalOcean. Endpoint, key and secret must all be set for it to
+    # engage; the bucket is created once out-of-band, not by the app. Any other
+    # S3-compatible store (AWS S3, MinIO, R2) works through the same settings —
+    # only the endpoint changes.
+    spaces_endpoint_url: str | None = None  # e.g. https://fra1.digitaloceanspaces.com
+    spaces_region: str = "fra1"
+    spaces_bucket: str = "okadadrop-uploads"
+    spaces_access_key_id: str | None = None
+    spaces_secret_access_key: str | None = None
+
+    @property
+    def spaces_configured(self) -> bool:
+        """True when Spaces has everything it needs to store a file.
+
+        All three matter: an endpoint with no credentials fails on the first
+        upload, not at boot, which is exactly the late failure this whole seam
+        exists to avoid.
+        """
+        return bool(
+            self.spaces_endpoint_url
+            and self.spaces_access_key_id
+            and self.spaces_secret_access_key
+        )
 
     # Shared secret for the admin verification endpoints (approve/reject). When
     # unset, those endpoints are unavailable — no accidental open admin in dev.
