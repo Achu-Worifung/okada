@@ -109,7 +109,8 @@ no duplicated sync data layer.
 | Sender live updates | Redis **pub/sub** (fan-out across workers) | `delivery:{id}` |
 | Rider job offers | Redis **pub/sub** | `rider:{user_id}` |
 | Driver positions + "nearby" | Redis **GEO** | `riders:geo` (sorted set) |
-| Rider presence (auto-expire) | TTL key, refreshed by heartbeat | `rider:{user_id}:online` |
+| Rider presence — live (auto-expire) | short TTL key, refreshed by heartbeat; gates the tracking dot | `rider:{user_id}:online` |
+| Rider presence — offer-eligible (auto-expire) | longer TTL key, refreshed by heartbeat; gates dispatch so a backgrounded rider still gets offers for a grace window | `rider:{user_id}:available` |
 | In-flight offer | TTL key, atomic claim | `offer:{delivery_id}` |
 | In-flight offer, by rider (replay on `/ws/rider` connect) | TTL key, full offer payload | `rider_offer:{rider_id}` |
 | Dispatch bookkeeping | set + value | `dispatch:{id}:tried`, `dispatch:{id}:radius` |
