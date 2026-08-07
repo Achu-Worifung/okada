@@ -106,6 +106,34 @@ async def test_settings_change_is_live_without_a_restart(client: AsyncClient) ->
 
 
 @pytest.mark.usefixtures("_admin_key")
+async def test_quote_lock_window_is_operator_tunable(client: AsyncClient) -> None:
+    """The operator owns how long a quoted price is held — live, like the rate."""
+    from datetime import datetime
+
+    quote = {"distance_km": 5.0}
+
+    short = await client.patch(
+        "/api/v1/admin/settings",
+        headers=_ADMIN,
+        json={"pricing_quote_ttl_seconds": 60},
+    )
+    assert short.status_code == 200, short.text
+    q1 = (await client.post("/api/v1/pricing/quote", json=quote)).json()
+
+    await client.patch(
+        "/api/v1/admin/settings",
+        headers=_ADMIN,
+        json={"pricing_quote_ttl_seconds": 3600},
+    )
+    q2 = (await client.post("/api/v1/pricing/quote", json=quote)).json()
+
+    # A longer window pushes the lock's expiry further out on the very next quote.
+    assert datetime.fromisoformat(q2["expires_at"]) > datetime.fromisoformat(
+        q1["expires_at"]
+    )
+
+
+@pytest.mark.usefixtures("_admin_key")
 async def test_read_exposes_every_knob(client: AsyncClient) -> None:
     response = await client.get("/api/v1/admin/settings", headers=_ADMIN)
     assert response.status_code == 200, response.text
@@ -114,6 +142,7 @@ async def test_read_exposes_every_knob(client: AsyncClient) -> None:
     for field in (
         "maps_country_code",
         "pricing_per_km",
+        "pricing_quote_ttl_seconds",
         "max_delivery_distance_km",
         "max_shift_hours",
         "dispatch_radius_max_km",

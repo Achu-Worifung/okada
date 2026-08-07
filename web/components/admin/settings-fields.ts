@@ -74,7 +74,7 @@ export const SECTIONS: Section[] = [
     id: "pricing",
     title: "Pricing",
     description:
-      "The rate card every quote is built from. A change applies to new quotes only — a delivery already booked keeps the fare it was quoted.",
+      "The rate card every quote is built from, and how long a quoted price is held. A change applies to new quotes only — a delivery already booked keeps the fare it was quoted.",
     fields: [
       {
         key: "pricing_base_fare",
@@ -115,6 +115,17 @@ export const SECTIONS: Section[] = [
         step: 0.5,
         min: 0,
         max: 10_000,
+      },
+      {
+        key: "pricing_quote_ttl_seconds",
+        label: "Quote hold time",
+        hint: "How long a price shown to a customer is honoured at booking, even if the rate card changes in between. 0 turns it off — every booking is priced at the current rate.",
+        kind: "number",
+        unit: "sec",
+        unitSide: "right",
+        step: 30,
+        min: 0,
+        max: 86_400,
       },
     ],
   },
@@ -363,8 +374,15 @@ export function consequenceOf(
   if (key === "maps_live" && after === false) {
     return "Address search will fall back to five canned Accra places. Senders outside that list will not be able to book.";
   }
-  // A rate that moves by a quarter is more likely a typo than a decision.
-  if (key.startsWith("pricing_") || key === "hourly_rate") {
+  if (key === "pricing_quote_ttl_seconds" && Number(after) === 0) {
+    return "Quoted prices will no longer be held. Every booking is priced at the current rate at checkout, so a customer can be charged more than they were just quoted if the rate card changes.";
+  }
+  // A rate that moves by a quarter is more likely a typo than a decision. The
+  // quote-hold time is a duration, not a rate, so it's excluded here.
+  if (
+    (key.startsWith("pricing_") && key !== "pricing_quote_ttl_seconds") ||
+    key === "hourly_rate"
+  ) {
     const from = before[key] as number;
     const to = Number(after);
     if (from > 0 && Math.abs(to - from) / from >= BIG_RATE_CHANGE) {
