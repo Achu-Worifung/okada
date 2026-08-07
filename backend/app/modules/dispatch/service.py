@@ -176,13 +176,18 @@ class DispatchService:
         return removed
 
     async def _mark_absent_riders_offline(self) -> int:
-        """Clear ``is_online`` for riders with no live presence key."""
+        """Clear ``is_online`` for riders whose availability window has lapsed.
+
+        Reconciled against availability, not live presence, so the DB flag (and the
+        admin online count) matches the eligibility dispatch actually uses — a rider
+        who backgrounds the app isn't reported offline while still being offered work.
+        """
         cutoff = datetime.now(UTC) - timedelta(
-            seconds=self._settings.rider_presence_ttl_s + _PRESENCE_GRACE_S
+            seconds=self._settings.rider_available_ttl_s + _PRESENCE_GRACE_S
         )
         marked = 0
         for rider in await self._riders.list_online_settled(cutoff):
-            if await self._locations.is_online(rider.user_id):
+            if await self._locations.is_available(rider.user_id):
                 continue
             rider.is_online = False
             # They were online right up to when presence lapsed, so stamp the

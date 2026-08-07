@@ -146,11 +146,24 @@ async def test_read_exposes_every_knob(client: AsyncClient) -> None:
         "max_delivery_distance_km",
         "max_shift_hours",
         "dispatch_radius_max_km",
+        "rider_available_ttl_s",
         "require_rider_verification",
         "webhook_timeout_s",
         "verification_enforced",
     ):
         assert field in body, field
+
+
+@pytest.mark.usefixtures("_admin_key")
+async def test_rider_available_ttl_is_operator_tunable(client: AsyncClient) -> None:
+    """The offer-eligibility grace window is a stored knob the console owns."""
+    patched = await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"rider_available_ttl_s": 300}
+    )
+    assert patched.status_code == 200, patched.text
+
+    read = await client.get("/api/v1/admin/settings", headers=_ADMIN)
+    assert read.json()["rider_available_ttl_s"] == 300
 
 
 @pytest.mark.usefixtures("_admin_key")

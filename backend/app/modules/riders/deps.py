@@ -39,7 +39,11 @@ def get_rider_location_store(
     redis: RedisDep,
     settings: RuntimeSettingsDep,
 ) -> RiderLocationStore:
-    return RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    return RiderLocationStore(
+        redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
 
 
 RiderLocationStoreDep = Annotated[RiderLocationStore, Depends(get_rider_location_store)]
@@ -61,7 +65,11 @@ def get_optional_rider_location_store(
         redis = get_redis_client()
     except RuntimeError:
         return None
-    return RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    return RiderLocationStore(
+        redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
 
 
 OptionalRiderLocationStoreDep = Annotated[

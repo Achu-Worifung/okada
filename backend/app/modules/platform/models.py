@@ -109,6 +109,12 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     rider_presence_ttl_s: Mapped[int] = mapped_column(
         Integer, default=15, nullable=False
     )
+    # How long a rider stays offer-eligible after their last heartbeat. Outlives
+    # the live presence TTL so a rider who backgrounds the app keeps receiving
+    # offer pushes for a grace window instead of dropping offline in seconds.
+    rider_available_ttl_s: Mapped[int] = mapped_column(
+        Integer, default=180, nullable=False
+    )
 
     # --- Verification -----------------------------------------------------
     # False treats every rider as approved. Ignored in production, which always
@@ -176,6 +182,7 @@ SETTINGS_FIELD_BY_COLUMN: dict[str, str] = {
     "dispatch_retry_backoff_s": "dispatch_retry_backoff_s",
     "dispatch_deadline_s": "dispatch_deadline_s",
     "rider_presence_ttl_s": "rider_presence_ttl_s",
+    "rider_available_ttl_s": "rider_available_ttl_s",
     "require_rider_verification": "require_rider_verification",
     "webhook_timeout_s": "webhook_timeout_s",
 }

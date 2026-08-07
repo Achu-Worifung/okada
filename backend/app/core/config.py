@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     dispatch_retry_backoff_s: int = 8       # wait between re-attempts when widening
     dispatch_deadline_s: int = 180          # give up (EXPIRED) after this long
     rider_presence_ttl_s: int = 15          # a rider is "online" this long after a heartbeat
+    rider_available_ttl_s: int = 180        # ...and stays offer-eligible this long after their
+                                            # last heartbeat, so a rider who backgrounds the app
+                                            # keeps receiving offer pushes (which wake them) for a
+                                            # grace window instead of dropping offline in ~15s
 
     # Firebase Cloud Messaging (push). Point at a service-account JSON file, or
     # leave unset to disable push (offers/updates still flow over WebSockets).

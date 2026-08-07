@@ -47,6 +47,11 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     // A cold restart (or just navigating back here) loses whatever job the
     // rider was on mid-delivery — resume it instead of stranding them offline.
     _resumeActiveJob();
+    // A force-kill also loses the in-memory "online" flag, though the backend
+    // may still have this rider online within the offer grace window. Re-sync so
+    // presence heartbeats resume and the offer socket reconnects, rather than
+    // showing "offline" and quietly dropping offers until a manual toggle.
+    ref.read(riderControllerProvider.notifier).restoreOnlineIfActive();
     // The accept sheet is normally driven by a live /ws/rider frame, but a
     // notification tap can land here after that frame was published (or, on a
     // cold start, before the socket is even up). Ask the backend directly for

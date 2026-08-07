@@ -74,8 +74,20 @@ async def _create_delivery(client: AsyncClient, headers: dict[str, str]) -> uuid
 
 async def _put_rider_online(redis, settings, lat: float, lng: float) -> uuid.UUID:
     user_id = uuid.uuid4()
-    store = RiderLocationStore(redis, presence_ttl_s=settings.rider_presence_ttl_s)
+    store = RiderLocationStore(
+        redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
     await store.heartbeat(user_id, lat, lng)
+    return user_id
+
+
+async def _put_rider_backgrounded(redis, settings, lat: float, lng: float) -> uuid.UUID:
+    """A rider who heartbeated, then backgrounded the app: their live presence key
+    has aged out, but they're still inside the availability grace window."""
+    user_id = await _put_rider_online(redis, settings, lat, lng)
+    await redis.delete(f"rider:{user_id}:online")  # heartbeat stopped; live TTL lapsed
     return user_id
 
 
@@ -861,3 +873,110 @@ async def test_reaper_spares_rider_who_just_went_online(
         await session.commit()
 
     assert await _is_online(sessionmaker, user_id) is True
+
+
+# ----- backgrounded rider grace window ---------------------------------------
+
+
+async def test_nearby_includes_backgrounded_rider_within_grace(fake_redis) -> None:
+    """A rider whose heartbeat stopped (app backgrounded) is still nearby-eligible
+    while their availability window is alive, so dispatch can reach them."""
+    settings = get_settings()
+    user_id = await _put_rider_backgrounded(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    store = RiderLocationStore(
+        fake_redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
+
+    assert await store.is_online(user_id) is False
+    assert await store.is_available(user_id) is True
+    nearby = await store.nearby(PICKUP_LAT, PICKUP_LNG, radius_km=3, limit=10)
+    assert [r.user_id for r in nearby] == [user_id]
+
+
+async def test_dispatch_offers_backgrounded_rider(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    fake_redis,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The whole point: a backgrounded-but-available rider still gets the offer
+    (and thus the push that wakes them)."""
+    settings = get_settings()
+    did = await _create_delivery(client, auth_headers)
+    rider = await _put_rider_backgrounded(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+
+    disp = RecordingDispatcher()
+    async with sessionmaker() as session:
+        await _service(session, fake_redis, disp, settings).dispatch(did)
+        await session.commit()
+
+    assert await OfferStore(fake_redis, state_ttl_s=999).get_offer(did) == rider
+
+
+async def test_position_none_for_backgrounded_rider(fake_redis) -> None:
+    """The live tracking dot stays strict: a backgrounded rider's last fix is not
+    served as their current position, even while they remain offer-eligible."""
+    settings = get_settings()
+    user_id = await _put_rider_backgrounded(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    store = RiderLocationStore(
+        fake_redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
+
+    assert await store.position(user_id) is None
+
+
+async def test_reaper_leaves_backgrounded_rider_online(
+    fake_redis, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """A rider inside the grace window keeps their flag and GEO membership, so the
+    admin online count and dispatch agree they're still working."""
+    settings = get_settings()
+    user_id = await _seed_online_rider(sessionmaker, went_online_s_ago=600)
+    await _put_rider_backgrounded(fake_redis, settings, PICKUP_LAT, PICKUP_LNG)
+    # Re-key the availability window onto the seeded DB rider.
+    store = RiderLocationStore(
+        fake_redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
+    await store.heartbeat(user_id, PICKUP_LAT, PICKUP_LNG)
+    await fake_redis.delete(f"rider:{user_id}:online")
+
+    async with sessionmaker() as session:
+        removed = await _service(
+            session, fake_redis, RecordingDispatcher(), settings
+        ).reap_stale_riders()
+        await session.commit()
+
+    assert removed == 0
+    assert await _is_online(sessionmaker, user_id) is True
+
+
+async def test_reaper_drops_rider_after_grace_window(
+    fake_redis, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """Once availability also lapses, the rider is reaped from GEO and marked
+    offline — the grace window is bounded, not indefinite."""
+    settings = get_settings()
+    user_id = await _seed_online_rider(sessionmaker, went_online_s_ago=600)
+    store = RiderLocationStore(
+        fake_redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    )
+    await store.heartbeat(user_id, PICKUP_LAT, PICKUP_LNG)
+    # Both windows gone: heartbeat stopped long enough ago to age fully out.
+    await fake_redis.delete(f"rider:{user_id}:online", f"rider:{user_id}:available")
+
+    async with sessionmaker() as session:
+        removed = await _service(
+            session, fake_redis, RecordingDispatcher(), settings
+        ).reap_stale_riders()
+        await session.commit()
+
+    assert removed == 1
+    assert await _is_online(sessionmaker, user_id) is False
