@@ -1,0 +1,174 @@
+# Production stack for the OkadaDrop Droplet.
+#
+# Six containers on one box:
+#   caddy    — the only thing listening on the public internet; terminates TLS
+#   api      — FastAPI, reachable only through Caddy
+#   worker   — Celery worker (dispatch, notifications, webhooks)
+#   beat     — Celery beat (scheduled deliveries, stale-rider reaping)
+#   postgres — primary datastore, on a named volume
+#   redis    — broker, pub/sub, geo-index, presence, rate limiter
+#
+# Deliberately different from ../docker-compose.yml (the local dev stack):
+#   * images come from the registry by digest/tag, nothing is built here — the
+#     Droplet never compiles anything, CI does
+#   * postgres and redis publish no ports; they are reachable only on the
+#     compose network
+#   * every credential comes from .env, which is not in git
+#
+# Usage on the Droplet (see deploy/provision.sh for the one-time setup):
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Sets the project name, which fixes the container names the deploy workflow
+# inspects (okadadrop-api-1 and friends).
+name: okadadrop
+
+# The three app containers are the same image and the same environment; only the
+# command differs. Anchored so a change to the image tag or env can't be applied
+# to two of them and forgotten on the third.
+x-app: &app
+  image: ${BACKEND_IMAGE:?BACKEND_IMAGE is not set — see deploy/env.example}
+  env_file: [.env]
+  # Derived from the credentials above rather than written out again in .env.
+  # Spelling the password into a second DATABASE_URL setting means every
+  # rotation has to change both, and getting that wrong fails at connect time
+  # with "password authentication failed" — long after the edit looked fine.
+  # These describe the compose network, which is this file's business anyway.
+  environment:
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    # Without a cap these fill the Droplet's disk and take the database down
+    # with them. 3x10MB per container is plenty to debug a bad deploy.
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Caddy provisions and renews the certificate for this name over HTTP-01,
+      # which is why port 80 stays open even though everything redirects to 443.
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is not set — see deploy/env.example}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is not set — see deploy/env.example}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live here. Losing this volume means re-issuing on next
+      # boot, and Let's Encrypt rate-limits that — keep it.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  api:
+    <<: *app
+    # No `ports:` on purpose. Publishing 8000 would bypass Caddy — and with it
+    # TLS — for anyone who hit the Droplet's IP directly.
+    expose: ["8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      # python:3.12-slim ships no curl or wget, so ask Python directly.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          sys.exit(0 if urllib.request.urlopen(
+              "http://localhost:8000/health", timeout=5).status == 200 else 1)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      # Generous: this container runs `alembic upgrade head` before it serves,
+      # and a migration on a real dataset is not instant. Too short a window
+      # here would restart the container mid-migration.
+      start_period: 90s
+
+  worker:
+    <<: *app
+    command: celery -A app.core.celery_app:celery_app worker --loglevel=info --concurrency=4
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      # Waits for migrations. The API applies them on boot, and a worker that
+      # starts first would run tasks against yesterday's schema.
+      api: {condition: service_healthy}
+
+  beat:
+    <<: *app
+    command: celery -A app.core.celery_app:celery_app beat --loglevel=info
+    depends_on:
+      redis: {condition: service_healthy}
+      api: {condition: service_healthy}
+    # Never scale this past 1. Two schedulers means every periodic task —
+    # dispatch sweeps, stale-rider reaping, the inactive-rider sweep — fires
+    # twice.
+    deploy:
+      replicas: 1
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published port. The database is reachable from the other containers and
+    # from nothing else; to get a psql prompt, use `docker compose exec`.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Celery's broker is Redis db 1 and its results db 2 (see Settings). Losing
+    # them on restart costs at most a few in-flight tasks, so persistence here
+    # is a convenience, not a guarantee — the source of truth is Postgres.
+    command: redis-server --save 60 1000 --appendonly no
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  # Celery monitoring. Off by default — it exposes queue internals and has no
+  # auth of its own. Start it only when you need it, and reach it over an SSH
+  # tunnel rather than opening a port:
+  #   docker compose -f docker-compose.prod.yml --profile monitoring up -d flower
+  #   ssh -L 5555:localhost:5555 deploy@<droplet-ip>
+  flower:
+    <<: *app
+    profiles: ["monitoring"]
+    command: celery -A app.core.celery_app:celery_app flower --port=5555
+    ports: ["127.0.0.1:5555:5555"]
+    depends_on:
+      redis: {condition: service_healthy}
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy-data:
+  caddy-config:
