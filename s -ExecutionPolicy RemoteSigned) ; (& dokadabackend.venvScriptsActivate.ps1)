@@ -1,0 +1,318 @@
+[33mcommit 7a34b3d2b1e5a910abf26370e46dc6826775d85d[m[33m ([m[1;36mHEAD -> [m[1;32mclaude/fix-ssh-fingerprint-doc[m[33m, [m[1;31morigin/claude/fix-ssh-fingerprint-doc[m[33m)[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 23:25:11 2026 -0700
+
+    Derive the image reference in both jobs instead of passing it
+    
+    GitHub redacts any job output containing a secret. The image reference
+    is built from secrets.DO_REGISTRY_NAME, so promoting it to a job output
+    and reading it back through `needs` yielded an empty string — while the
+    build job itself pushed the image perfectly well, because within a job
+    the step output is intact.
+    
+    The deploy then wrote an empty BACKEND_IMAGE and compose failed on an
+    unset variable, an error that points at the compose file rather than at
+    the redaction three steps earlier.
+    
+    Both jobs now derive the same reference from the same inputs, which is
+    deterministic since github.sha is fixed for the run, and the deploy
+    checks that the reference resolved before touching .env — so a future
+    break in this chain fails where the fault is.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit caf15f05c060fc4ffccbb28da7ec693441157d56[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 23:18:39 2026 -0700
+
+    Pin the ECDSA host key fingerprint, not the ED25519 one
+    
+    A Droplet offers ED25519, ECDSA and RSA host keys, and the fingerprint
+    in DROPLET_SSH_FINGERPRINT has to be the one the client actually
+    negotiates. The appleboy SSH actions are Go programs, and Go's
+    x/crypto/ssh ranks ECDSA above ED25519, so it receives the ECDSA key.
+    
+    The guide said to use `ssh-keyscan -t ed25519` — what OpenSSH would
+    pick, and what ssh-keyscan returns by default. Following it fails the
+    deploy with "ssh: handshake failed: ssh: host key fingerprint mismatch",
+    which reads like a wrong key or a hijacked host and is neither.
+    
+    Verified by running appleboy/drone-scp against both fingerprints: ECDSA
+    transfers, ED25519 reproduces the error exactly. Includes that command
+    so the next person can check rather than guess.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit 3d961d5da45e5b27e2f921e020e60b78ba49823a[m[33m ([m[1;31morigin/claude/digitalocean-deploy[m[33m, [m[1;32mclaude/digitalocean-deploy[m[33m)[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 22:55:02 2026 -0700
+
+    Keep Linux-executed files at LF regardless of platform
+    
+    core.autocrlf is true by default on Windows, so a clone there checks the
+    deploy scripts out with CRLF. scp one to the Droplet and bash fails on
+    the carriage return, reporting a syntax error on a line that is plainly
+    correct — "set: pipefail: invalid option name" was the first symptom.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit c9436e2f5c871082b968bfbb3a5e51d702b69b85[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 22:54:24 2026 -0700
+
+    Deploy to DigitalOcean instead of Azure
+    
+    Retargets both deploy workflows. The backend runs as Docker Compose on a
+    single Droplet behind Caddy; the web app is an App Platform static site.
+    Same gating as before, now on DO_DEPLOY_ENABLED, so this is inert until
+    the variable is set.
+    
+    backend/deploy/ is the Droplet's whole configuration: the compose stack,
+    a Caddyfile that terminates TLS and forwards the client IP so the rate
+    limiter still keys off real callers, an idempotent provisioning script,
+    and a nightly backup that copies dumps off the box — local-only backups
+    do not survive the failure they exist for.
+    
+    Postgres and Redis publish no ports and the API publishes none either,
+    so Caddy is the only way in. DATABASE_URL is derived from the POSTGRES_*
+    variables rather than written out again, because a password spelled in
+    two places is one rotation away from an authentication failure that
+    reads like a database fault.
+    
+    The Droplet never builds anything: CI pushes an image to the registry
+    and the Droplet pulls it, with read-only credentials that live on the
+    box only for the length of the pull.
+    
+    The web workflow runs its export check on pull requests with no cloud
+    credential, because a route that stops being statically exportable is
+    easy to introduce and App Platform would only find out mid-deploy.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit d437c9ba0c0b39a0655e73d9fd97bad4f01299c4[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 22:54:09 2026 -0700
+
+    Prerender the web app to a static export
+    
+    Nothing in web/ needs a Node process at runtime: there are no route
+    handlers, no server actions and no dynamic segments, and the dashboard
+    talks to the API from the browser. Making that explicit with
+    `output: "export"` turns the whole site into a folder of files, which is
+    what lets it serve from a CDN with no server to run or patch.
+    
+    Three routes had to opt in explicitly — sitemap, robots and the
+    OpenGraph image are all pure functions of checked-in content, but Next
+    will not export a route handler without being told it is static.
+    
+    trailingSlash emits directory-style paths, because a static host
+    resolves /track by looking for /track/index.html.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit ebcb5237c75cc8b5bc1e9367ef2b0dfa365de739[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 22:54:00 2026 -0700
+
+    Store uploads in DigitalOcean Spaces as well as Azure Blob
+    
+    The production guard in build_file_storage accepted only Azure, so a
+    process deployed anywhere else refused to start — correctly, since a
+    container's disk is destroyed on the next deploy, but it made
+    DigitalOcean impossible.
+    
+    Adds SpacesStorage over the same FileStorage seam. Spaces speaks S3, so
+    this is boto3 pointed at a DigitalOcean endpoint, and it works unchanged
+    for any S3-compatible store. The bucket is deliberately not created on
+    demand: provisioning one needs different credentials than uploading
+    does, and silently creating a second bucket because of a typo in the
+    name is worse than failing.
+    
+    Spaces is checked before Azure so a box still carrying a stale Azure
+    connection string cannot keep writing to the account we moved off.
+    Configuration is all-or-nothing: an endpoint without a key would fail on
+    the first upload rather than at boot, which is the late failure this
+    whole seam exists to prevent.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit e07a181d4a0cf92f520d84c38bc24b8dbadf8ae7[m
+Author: worifung achu <achuclinton47@gmail.com>
+Date:   Thu Aug 6 22:53:50 2026 -0700
+
+    Create the dispute enum types the model has always declared
+    
+    RiderDispute maps `status` and `reason` to the Postgres enum types
+    `dispute_status` and `dispute_reason`, but 0018 created both columns as
+    plain VARCHAR and no migration ever created the types. Every statement
+    therefore bound the values as `$n::dispute_status`, which Postgres
+    rejects at parse time with `type "dispute_status" does not exist` — so
+    the admin overview 500'd on its open-dispute count, and filing a dispute
+    would have failed the same way.
+    
+    Same shape as 0013_stop_status_enum, which fixed this for
+    delivery_stops.status. A sweep of every `str_enum(...)` name in the
+    models against the names in the migrations found these two and nothing
+    else.
+    
+    The status column's 'open' VARCHAR default cannot be cast to the new
+    type automatically, so it is dropped before the type change and restored
+    as an enum literal afterwards.
+    
+    Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+
+[33mcommit c9fef2009113b71d44779c981018f2ebb0658778[m[33m ([m[1;32mmaster[m[33m)[m
+Merge: 59df8b8 8e8b589
+Author: WORIFUNG CLINTON ACHU <achuclinton47@gmail.com>
+Date:   Thu Aug 6 14:46:19 2026 -0700
+
+    Merge pull request #27 from Achu-Worifung/claude/idempotent-price-calculations-nh8u4y
+
+[33mcommit 8e8b589d777420a120aa72e9cc37ee97ca614b8d[m
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Aug 6 15:07:22 2026 +0000
+
+    Re-price an expired quote fresh instead of refusing it
+    
+    An expired quote token was rejected with a 422, forcing the client to
+    re-quote for the very same route. That's needless friction for a quote
+    that was genuinely this trip's — just stale.
+    
+    Treat expiry as its own case: booking with an expired token now prices
+    the delivery fresh at the current rate card and succeeds, rather than
+    erroring. A tampered, malformed, or wrong-route token is still refused —
+    those aren't stale quotes for this trip but tokens that don't legitimately
+    belong to it, and silently re-pricing them would hide a client bug or
+    manipulation.
+    
+    - quote_lock: QuoteExpiredError (subclass) distinguishes stale from broken
+    - PricingService.redeem -> price_for_booking: the one booking-fare policy
+      (no token / expired -> fresh; valid -> locked; tampered/mismatch -> 422),
+      with an injectable clock for tests
+    - DeliveryService._create_one calls the single policy method
+    - tests: expired token re-prices fresh (not refused); tamper/mismatch
+      still rejected
+    - docs/config: expiry re-prices, only tamper/wrong-route is a 422
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_016QVsvmGw8j55q85Ms59LZS
+
+[33mcommit b90c40abadcddda57a84d7a21f4ad73c532e5069[m
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Aug 6 14:49:06 2026 +0000
+
+    Lock fares into signed quote tokens so a quoted price holds at booking
+    
+    Pricing today is a pure function of distance + rate card, computed once
+    when a customer is quoted and again, independently, at booking. Under
+    static pricing those agree; once pricing goes dynamic they won't, so a
+    store could quote a customer one price and have it change minutes later.
+    
+    Make the quote the source of truth for the price. The quote endpoints now
+    issue a signed, time-boxed token (HMAC over the fare + expiry + quoted
+    distance) alongside the breakdown. Presenting that token at booking prices
+    the delivery from the token instead of re-pricing, so the quoted number is
+    guaranteed regardless of any rate change in between. Redeeming a token is
+    idempotent — the same token always resolves to the same fare.
+    
+    The lock is stateless (price lives in the token, no quote table),
+    tamper-proof (any edit breaks the signature), route-bound (a short-route
+    quote can't be replayed onto a longer trip), and time-boxed
+    (pricing_quote_ttl_seconds, default 15m; expired -> re-quote). Bookings
+    without a token price at the current rate card exactly as before, so the
+    change is backward compatible.
+    
+    - pricing/quote_lock.py: pure encode/decode of the signed token
+    - PricingService.issue_quote / redeem; endpoints return FareQuote
+    - DeliveryCreate.quote_token honoured in DeliveryService._create_one
+      (single-drop create + partner bookings; split orders re-price per leg)
+    - mobile: Fare carries quote_token; single-drop bookings send it back
+    - tests: rate-change hold, idempotency, tamper/expiry/route-mismatch,
+      booking-honours-quote integration
+    - docs: PARTNER_API "Locking a quote" section
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_016QVsvmGw8j55q85Ms59LZS
+
+[33mcommit 59df8b877e59b13956d29488ae424c744c58cd57[m
+Merge: 91d06ca d725e4e
+Author: WORIFUNG CLINTON ACHU <achuclinton47@gmail.com>
+Date:   Thu Aug 6 07:36:55 2026 -0700
+
+    Merge pull request #26 from Achu-Worifung/claude/inactive-rider-removal-r10lyd
+
+[33mcommit d725e4ebb7151e57d8b1d57645c41a807cf4645c[m
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Aug 6 14:22:15 2026 +0000
+
+    Remember a waitlisted rider's region and auto-restore it on return
+    
+    When the sweep waitlists a dormant rider it now records the region they held
+    (waitlisted_region_id) before freeing the spot, so a returning rider is offered
+    their old region back instead of starting over.
+    
+    - On go-online, a waitlisted rider's remembered region is auto-restored via
+      RegionService.restore_from_waitlist: if it's still active and under cap they're
+      put straight back into it and taken off the waitlist; if it filled up or was
+      retired, it raises (region_full / waitlisted) so the app steers them to pick
+      another region. Both paths re-check the cap and clear the flag.
+    - assign_rider clears the remembered region too, so picking any region forgets it.
+    - waitlisted_region_id is a SET NULL FK to regions (retiring a region just makes
+      the rider re-pick); migration 0021 adds the column.
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01YCV3sqZeUCsD7SQB3Lyz6z
+
+[33mcommit b95082b34549f3e93c39090decf0c672e933a40f[m
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Aug 6 14:04:11 2026 +0000
+
+    Waitlist dormant riders instead of banning them
+    
+    Correcting the dormant-rider sweep: a rider who stops coming online should be
+    waitlisted so their region spot opens for an active rider — not banned. A region
+    only takes so many riders and the cap counts every assigned rider whether or not
+    they turn up, so a quiet rider is holding a scarce spot.
+    
+    - The nightly sweep now moves dormant riders to the waitlist: clears their
+      region_id (freeing the spot, since the cap counts by region), sets a
+      `waitlisted` flag, and knocks them offline. No ban, clean record — logged as a
+      `waitlist` lifecycle event, not a moderation ban.
+    - A waitlisted rider is blocked from going online until they re-join a region;
+      re-joining runs the normal region cap check and clears the flag, so a returning
+      rider takes the next open spot (or picks another region if theirs filled up).
+    - Expose `waitlisted` on RiderRead (app can prompt re-join) and `waitlisted` /
+      `waitlisted_at` on the admin driver roster.
+    - riders.last_online_at clock unchanged (refreshed on go-online / go-offline /
+      presence-reap); inactive_rider_max_days still operator-tunable (0 disables);
+      nightly beat at 03:00 UTC; migration 0021 now adds the waitlist columns.
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01YCV3sqZeUCsD7SQB3Lyz6z
+
+[33mcommit bece482627664419b2fb5dbf7e1085c9472ccbe1[m
+Author: Claude <noreply@anthropic.com>
+Date:   Thu Aug 6 13:56:20 2026 +0000
+
+    Deactivate riders who haven't come online in a long time
+    
+    Riders who stop coming online linger as accounts that can't be dispatched
+    but still count toward region caps and clutter the admin roster. Add a
+    nightly Celery beat sweep that kicks them out.
+    
+    - Track riders.last_online_at — the "last seen working" clock, refreshed on
+      go-online, go-offline, and presence-reap (never on every heartbeat, so an
+      online session costs no extra writes). NULL until first online, where the
+      sweep counts from the rider account's creation instead.
+    - InactiveRiderService.deactivate_inactive() suspends every rider dormant
+      longer than inactive_rider_max_days, reusing the moderation ban gate (a
+      banned rider can't go online, accept, or be dispatched) logged with its own
+      `deactivate` action and a `system` actor, so it's distinct from a misconduct
+      ban and a returning rider is restored by an ordinary unban. Currently-online
+      and already-banned riders are skipped; the sweep is idempotent.
+    - Best-effort push so a returning rider knows why they're locked out.
+    - inactive_rider_max_days is operator-tunable via platform settings (0
+      disables); nightly beat schedule at 03:00 UTC; migration 0021.
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01YCV3sqZeUCsD7SQB3Lyz6z
