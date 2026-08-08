@@ -59,6 +59,7 @@ class PlatformSettingsRead(BaseModel):
     dispatch_retry_backoff_s: int
     dispatch_deadline_s: int
     rider_presence_ttl_s: int
+    rider_available_ttl_s: int
 
     # Verification
     require_rider_verification: bool
@@ -113,6 +114,9 @@ class PlatformSettingsUpdate(BaseModel):
     dispatch_retry_backoff_s: int | None = Field(default=None, ge=0, le=300)
     dispatch_deadline_s: int | None = Field(default=None, ge=10, le=3_600)
     rider_presence_ttl_s: int | None = Field(default=None, ge=5, le=600)
+    # The offer-eligibility grace window. Capped at an hour: a window far longer
+    # than that dispatches to riders whose last fix is too stale to trust.
+    rider_available_ttl_s: int | None = Field(default=None, ge=5, le=3_600)
 
     require_rider_verification: bool | None = None
 

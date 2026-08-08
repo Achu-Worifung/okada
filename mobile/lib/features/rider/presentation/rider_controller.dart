@@ -108,6 +108,31 @@ class RiderController extends Notifier<RiderState> {
     }
   }
 
+  /// Re-sync availability with the backend after a cold start. A force-killed
+  /// app loses this controller's in-memory [RiderState.online] flag, but the
+  /// backend may still have the rider online — their `is_online` flag (and the
+  /// offer-eligibility grace window) outlives the app for a few minutes. Without
+  /// this, the rider would return to a screen that says "offline" and silently
+  /// receives no offers until they manually toggle off and on again.
+  ///
+  /// Fail-soft: any error (not a rider, offline, or offline network) leaves the
+  /// state untouched, so the rider simply stays offline and can toggle manually.
+  /// The backend flag is already set, so this deliberately skips re-POSTing
+  /// `/riders/online` and just resumes heartbeats and the offer socket.
+  Future<void> restoreOnlineIfActive() async {
+    if (state.online || state.busy) return;
+    try {
+      if (!await ref.read(riderApiProvider).isOnline()) return;
+      // A racing manual toggle may have run while we were awaiting.
+      if (state.online || state.busy) return;
+      final here = await ref.read(locationServiceProvider).currentLocation();
+      state = state.copyWith(online: true, location: here, clearError: true);
+      _startHeartbeat();
+    } catch (_) {
+      // Couldn't confirm — leave the rider offline; they can toggle manually.
+    }
+  }
+
   void _startHeartbeat() {
     _heartbeat?.cancel();
     _heartbeat = Timer.periodic(const Duration(seconds: 5), (_) async {

@@ -5,10 +5,17 @@ Postgres (no PostGIS). Two structures per rider (keyed by the rider's *user id*,
 which is also the delivery's ``rider_id`` and the WS channel key):
 
 * a single GEO set ``riders:geo`` (a sorted set) holding everyone's coordinates;
-* a presence key ``rider:{user_id}:online`` with a short TTL, refreshed on every
-  heartbeat. A rider only counts as available while that key is alive, so a rider
-  whose app dies simply ages out. Stale members linger in the GEO set until the
-  reaper (or the next filtered query) drops them.
+* two presence keys, both refreshed on every heartbeat:
+  * ``rider:{user_id}:online`` — a short TTL marking that the rider is heartbeating
+    *right now*. Only the live tracking dot reads it, so a sender is never shown a
+    stale fix as though it were current.
+  * ``rider:{user_id}:available`` — a longer TTL marking that the rider heartbeated
+    *recently enough* to still be offered work. Dispatch eligibility reads this, so a
+    rider who backgrounds the app (and whose heartbeat therefore stops) keeps
+    receiving offers for a grace window instead of dropping offline within seconds.
+
+A rider whose app dies simply ages out of both. Stale members linger in the GEO set
+until the reaper (or the next filtered query) drops them.
 """
 from __future__ import annotations
 
@@ -25,6 +32,10 @@ _AVG_SPEED_KMH = 25.0  # rough okada speed for ETA estimates
 
 def _presence_key(user_id: uuid.UUID) -> str:
     return f"rider:{user_id}:online"
+
+
+def _available_key(user_id: uuid.UUID) -> str:
+    return f"rider:{user_id}:available"
 
 
 def eta_minutes_from_km(distance_km: float) -> int:
@@ -51,23 +62,42 @@ class NearbyRider:
 class RiderLocationStore:
     """Presence + geospatial index for riders. All keys keyed by user id."""
 
-    def __init__(self, redis: Redis, *, presence_ttl_s: int) -> None:
+    def __init__(
+        self,
+        redis: Redis,
+        *,
+        presence_ttl_s: int,
+        available_ttl_s: int | None = None,
+    ) -> None:
         self._redis = redis
         self._ttl = presence_ttl_s
+        # Falls back to the live TTL when unset, so a caller that doesn't opt into
+        # the grace window behaves exactly as it did before it existed.
+        self._available_ttl = available_ttl_s or presence_ttl_s
 
     async def heartbeat(self, user_id: uuid.UUID, lat: float, lng: float) -> None:
-        """Record a rider's position and refresh their presence window."""
+        """Record a rider's position and refresh both presence windows."""
         member = str(user_id)
         await self._redis.geoadd(GEO_KEY, [lng, lat, member])
         await self._redis.set(_presence_key(user_id), "1", ex=self._ttl)
+        await self._redis.set(_available_key(user_id), "1", ex=self._available_ttl)
 
     async def go_offline(self, user_id: uuid.UUID) -> None:
         member = str(user_id)
         await self._redis.zrem(GEO_KEY, member)
-        await self._redis.delete(_presence_key(user_id))
+        await self._redis.delete(_presence_key(user_id), _available_key(user_id))
 
     async def is_online(self, user_id: uuid.UUID) -> bool:
         return bool(await self._redis.exists(_presence_key(user_id)))
+
+    async def is_available(self, user_id: uuid.UUID) -> bool:
+        """Whether the rider heartbeated recently enough to still be offered work.
+
+        Outlives :meth:`is_online` by the grace window, so a rider who backgrounds
+        the app stays offer-eligible (and reachable by push) instead of vanishing
+        the moment their heartbeat stops.
+        """
+        return bool(await self._redis.exists(_available_key(user_id)))
 
     async def position(self, user_id: uuid.UUID) -> tuple[float, float] | None:
         """One rider's current ``(lat, lng)``, or None if they aren't live.
@@ -94,7 +124,11 @@ class RiderLocationStore:
         limit: int,
         exclude: set[uuid.UUID] | None = None,
     ) -> list[NearbyRider]:
-        """Online riders within ``radius_km``, nearest first, presence-filtered."""
+        """Available riders within ``radius_km``, nearest first, presence-filtered.
+
+        Filtered on availability, not live presence, so a rider who backgrounded the
+        app is still offered nearby work throughout the grace window.
+        """
         exclude = exclude or set()
         raw = await self._redis.geosearch(
             GEO_KEY,
@@ -115,7 +149,7 @@ class RiderLocationStore:
                 continue
             if user_id in exclude:
                 continue
-            if not await self.is_online(user_id):
+            if not await self.is_available(user_id):
                 await self._redis.zrem(GEO_KEY, member)  # opportunistic cleanup
                 continue
             results.append(NearbyRider(user_id, float(rlat), float(rlng), float(dist)))
@@ -124,7 +158,11 @@ class RiderLocationStore:
         return results
 
     async def reap_stale(self) -> int:
-        """Drop GEO members whose presence key has expired. Returns count removed."""
+        """Drop GEO members whose availability window has lapsed. Returns count removed.
+
+        Keyed on availability, not live presence, so a backgrounded rider stays in the
+        index (and dispatchable) until their grace window ends.
+        """
         members = await self._redis.zrange(GEO_KEY, 0, -1)
         removed = 0
         for member in members:
@@ -132,7 +170,7 @@ class RiderLocationStore:
                 user_id = uuid.UUID(member)
             except ValueError:
                 continue
-            if not await self.is_online(user_id):
+            if not await self.is_available(user_id):
                 await self._redis.zrem(GEO_KEY, member)
                 removed += 1
         return removed

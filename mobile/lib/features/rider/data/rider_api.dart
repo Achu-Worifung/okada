@@ -22,6 +22,16 @@ class RiderApi {
     await _dio.post<void>('/riders/location', data: {'lat': lat, 'lng': lng});
   }
 
+  /// Whether the backend currently considers this rider online. Used to re-sync
+  /// availability after a cold start: a force-killed app loses the in-memory
+  /// toggle, but the rider may still be online server-side (their `is_online`
+  /// flag outlives the app until the offer grace window lapses), so the app can
+  /// restore "online" instead of stranding them until a manual off/on.
+  Future<bool> isOnline() async {
+    final response = await _dio.get<Map<String, dynamic>>('/riders/me');
+    return response.data?['is_online'] as bool? ?? false;
+  }
+
   /// Accept an offer — atomically wins the job and returns the assigned delivery.
   Future<Delivery> acceptOffer(String deliveryId) async {
     final response = await _dio.post<Map<String, dynamic>>(
