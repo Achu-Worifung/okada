@@ -27,8 +27,15 @@ class LegalScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       doc.title,
-                      style: context.text.h3,
-                      maxLines: 1,
+                      // Matches the consent gate's cascade — this screen and
+                      // that one render the same document, so they can't
+                      // disagree about what a document title looks like.
+                      style: context.text.h2,
+                      // Two lines, because one plus ellipsis truncated
+                      // "Terms of Service" to "Terms of Se…" as soon as the
+                      // system font size came up, which is the setting most
+                      // likely to be on for someone reading terms.
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -40,12 +47,16 @@ class LegalScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 30),
                 children: [
                   Text(doc.updated, style: context.text.caption),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 18),
                   Text(doc.intro, style: context.text.body),
+                  // Same type and same rhythm as the consent gate: h3 headings
+                  // (they were `labelBold`, two pixels under the body they
+                  // head), 32 above against 10 below so a section break beats
+                  // the 24dp body line box instead of losing to it.
                   for (final section in doc.sections) ...[
-                    const SizedBox(height: 24),
-                    Text(section.heading, style: context.text.labelBold),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 32),
+                    Text(section.heading, style: context.text.h3),
+                    const SizedBox(height: 10),
                     Text(section.body, style: context.text.body),
                   ],
                 ],

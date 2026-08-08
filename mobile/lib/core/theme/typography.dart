@@ -44,8 +44,16 @@ class SomaTextTheme {
       _base(30, FontWeight.w800, _palette.ink, height: 1.14, spacing: -0.6);
   TextStyle get h1 =>
       _base(27, FontWeight.w800, _palette.ink, height: 1.18, spacing: -0.5);
-  TextStyle get h2 => _base(21, FontWeight.w800, _palette.ink, spacing: -0.4);
-  TextStyle get h3 => _base(18, FontWeight.w800, _palette.ink);
+  // The leading taper used to stop after h1, which was fine while every h2 and
+  // h3 in the app was a one-or-two-word screen title. The legal documents put
+  // multi-word headings at these sizes — six of the terms' nineteen wrap at a
+  // phone measure — and an unset height falls back to the font's own loose
+  // default, so a wrapped heading read as two loosely-stacked lines rather than
+  // one block. Continuing the taper (1.14 → 1.18 → 1.20 → 1.22) costs a single-
+  // line title about a pixel of box height and nothing else.
+  TextStyle get h2 =>
+      _base(21, FontWeight.w800, _palette.ink, height: 1.2, spacing: -0.4);
+  TextStyle get h3 => _base(18, FontWeight.w800, _palette.ink, height: 1.22);
   TextStyle get titleM => _base(17, FontWeight.w700, _palette.ink);
   TextStyle get label => _base(15, FontWeight.w600, _palette.ink);
   TextStyle get labelBold => _base(14, FontWeight.w700, _palette.ink);

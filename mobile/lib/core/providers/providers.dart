@@ -9,6 +9,7 @@ import '../notifications/notifications_api.dart';
 import '../notifications/push_service.dart';
 import '../storage/onboarding_storage.dart';
 import '../storage/recent_recipients_storage.dart';
+import '../storage/terms_progress_storage.dart';
 import '../storage/token_storage.dart';
 
 /// Application-wide singletons composed via Riverpod (the DI container).
@@ -19,6 +20,9 @@ final onboardingStorageProvider =
 
 final recentRecipientsStorageProvider =
     Provider<RecentRecipientsStorage>((ref) => RecentRecipientsStorage());
+
+final termsProgressStorageProvider =
+    Provider<TermsProgressStorage>((ref) => TermsProgressStorage());
 
 final dioProvider = Provider<Dio>(
   (ref) => DioClient.create(ref.read(tokenStorageProvider)),

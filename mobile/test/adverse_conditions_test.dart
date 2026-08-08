@@ -211,4 +211,59 @@ void main() {
       expect(find.textContaining('host lookup'), findsNothing);
     });
   });
+
+  group('the primary action honours Remove animations', () {
+    Widget button({required bool enabled, required bool noAnimations}) =>
+        MaterialApp(
+          home: Builder(
+            builder: (context) => MediaQuery(
+              // Copied from the ambient query so the Scaffold still gets a real
+              // size; only the one flag under test is overridden.
+              data: MediaQuery.of(context)
+                  .copyWith(disableAnimations: noAnimations),
+              child: Scaffold(
+                body: PrimaryButton(
+                  label: 'Go',
+                  onPressed: enabled ? () {} : null,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Color fillOf(WidgetTester tester) => tester
+        .widget<Material>(
+          find.descendant(
+            of: find.byType(PrimaryButton),
+            matching: find.byType(Material),
+          ),
+        )
+        .color!;
+
+    testWidgets('the fill crosses rather than cuts', (tester) async {
+      await tester.pumpWidget(button(enabled: false, noAnimations: false));
+      final inert = fillOf(tester);
+
+      await tester.pumpWidget(button(enabled: true, noAnimations: false));
+      await tester.pump(const Duration(milliseconds: 80));
+      final partway = fillOf(tester);
+      // Started, but nowhere near arrived: this is the middle of the 240ms.
+      expect(partway, isNot(inert));
+
+      await tester.pumpAndSettle();
+      expect(fillOf(tester), isNot(partway));
+    });
+
+    testWidgets('and cuts when the system asks it to', (tester) async {
+      // Android's "Remove animations" is an accessibility setting. A shorter
+      // animation is not compliance; there has to be nothing left to animate.
+      await tester.pumpWidget(button(enabled: false, noAnimations: true));
+      await tester.pumpWidget(button(enabled: true, noAnimations: true));
+      await tester.pump();
+      final afterOneFrame = fillOf(tester);
+
+      await tester.pumpAndSettle();
+      expect(fillOf(tester), afterOneFrame);
+    });
+  });
 }
