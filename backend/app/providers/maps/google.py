@@ -32,14 +32,18 @@ class GoogleGeoProvider(GeoProvider):
         # Optional (lat, lng) centre that pulls nearby results up the ranking.
         self._bias = bias
 
-    async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
+    async def autocomplete(
+        self, query: str, *, near: GeoPoint | None = None
+    ) -> list[PlaceSuggestion]:
         params = {"input": query, "key": self._key}
         if self._country_code is not None:
             params["components"] = f"country:{self._country_code}"
-        if self._bias is not None:
+        # Where the sender is beats the configured centre.
+        bias = (near.lat, near.lng) if near is not None else self._bias
+        if bias is not None:
             # A radius-less point bias: prefer results near here, don't exclude
             # anything further out.
-            params["locationbias"] = f"point:{self._bias[0]},{self._bias[1]}"
+            params["locationbias"] = f"point:{bias[0]},{bias[1]}"
         data = await self._get(
             "https://maps.googleapis.com/maps/api/place/autocomplete/json", params
         )

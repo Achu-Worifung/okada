@@ -3,7 +3,13 @@ import 'booking_draft.dart';
 
 /// Booking + delivery operations the UI depends on.
 abstract interface class DeliveryRepository {
-  Future<List<PlaceSuggestion>> autocomplete(String query);
+  /// [lat]/[lng] optionally say where the searcher is, ranking nearby places
+  /// first. Omitted when location is unavailable — search still works.
+  Future<List<PlaceSuggestion>> autocomplete(
+    String query, {
+    double? lat,
+    double? lng,
+  });
 
   Future<GeoPlace> resolve(String placeId);
 

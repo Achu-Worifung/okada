@@ -38,7 +38,9 @@ class PhotonGeoProvider(GeoProvider):
         # Optional (lat, lng) centre that pulls nearby results up the ranking.
         self._bias = bias
 
-    async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
+    async def autocomplete(
+        self, query: str, *, near: GeoPoint | None = None
+    ) -> list[PlaceSuggestion]:
         q = query.strip()
         if not q:
             return []
@@ -47,8 +49,11 @@ class PhotonGeoProvider(GeoProvider):
         # foreign matches that filter down to nothing.
         limit = _LIMIT if self._country_code is None else _LIMIT * 4
         params = {"q": q, "limit": str(limit), "lang": "en"}
-        if self._bias is not None:
-            bias_lat, bias_lng = self._bias
+        # Where the sender is beats the configured centre; without either,
+        # Photon ranks globally and "town hall" answers with another continent.
+        bias = (near.lat, near.lng) if near is not None else self._bias
+        if bias is not None:
+            bias_lat, bias_lng = bias
             params["lat"], params["lon"] = f"{bias_lat:.6f}", f"{bias_lng:.6f}"
         data = await self._get("https://photon.komoot.io/api/", params)
         suggestions: list[PlaceSuggestion] = []
@@ -63,12 +68,28 @@ class PhotonGeoProvider(GeoProvider):
                 continue
             lng, lat = float(coords[0]), float(coords[1])
 
-            title = props.get("name") or props.get("street") or q
+            # Photon returns the house number as its own property, so titling a
+            # result by name-or-street silently drops it — and "West Jasper
+            # Butte Drive" sends a rider to the street rather than the door.
+            name, street = props.get("name"), props.get("street")
+            number = props.get("housenumber")
+            if name:
+                title = name
+            elif street:
+                title = f"{number} {street}" if number else street
+            else:
+                title = q
+
             detail_parts: list[str] = []
             for key in ("street", "district", "city", "state"):
                 value = props.get(key)
-                if value and value != title and value not in detail_parts:
-                    detail_parts.append(value)
+                if not value or value == title or value in detail_parts:
+                    continue
+                # The street already reads in the title when it formed one; the
+                # equality check above misses it once a number is prepended.
+                if key == "street" and not name:
+                    continue
+                detail_parts.append(value)
             # The country disambiguates results now that search is worldwide, so
             # it is the subtitle when nothing more specific is available.
             subtitle = ", ".join(detail_parts) or props.get("country", "")

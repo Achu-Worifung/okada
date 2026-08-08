@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/utils/gh_phone.dart';
@@ -16,6 +17,7 @@ import 'booking_controller.dart';
 import 'recipient_quick_fill.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
+import '../../../shared/widgets/search_error.dart';
 import '../../../shared/widgets/skeleton.dart';
 
 /// Adds one extra drop-off to a multi-drop order: pick a location, then the
@@ -36,6 +38,15 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
   Timer? _debounce;
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
+
+  /// The query the on-screen results belong to. Searches are fired off a
+  /// debounce and answered out of order, so a slow response for an old query
+  /// would otherwise overwrite a newer, better one.
+  String _query = '';
+
+  /// The message from the last failed search, cleared by the next one that
+  /// succeeds. Null while search is healthy.
+  String? _searchError;
 
   /// Whether the search list is up, as explicit state rather than
   /// `_searchFocus.hasFocus`: on the web, clicking a suggestion blurs the field
@@ -82,12 +93,23 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
   }
 
   Future<void> _search(String query) async {
+    _query = query;
     try {
       final results =
           await ref.read(bookingControllerProvider.notifier).search(query);
-      if (mounted) setState(() => _results = results);
-    } catch (_) {
-      /* ignore transient search errors */
+      if (!mounted || query != _query) return;
+      setState(() {
+        _results = results;
+        _searchError = null;
+      });
+    } catch (error) {
+      if (!mounted || query != _query) return;
+      // Reported in the list rather than a snack: the sender is mid-type, and
+      // the failure belongs where the results they're waiting for would be.
+      setState(() {
+        _results = const [];
+        _searchError = asApiException(error).message;
+      });
     }
   }
 
@@ -158,23 +180,7 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
               child: _resolving
                   ? const SkeletonRows(count: 5, leadingSize: 34)
                   : searching
-                      ? _results.isEmpty
-                          ? SizedBox.shrink()
-                          : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              itemCount: _results.length,
-                              separatorBuilder: (_, __) => Divider(
-                                height: 1,
-                                color: context.soma.divider,
-                              ),
-                              itemBuilder: (_, i) => PlaceTile(
-                                title: _results[i].title,
-                                subtitle: _results[i].subtitle,
-                                onTap: () => _select(_results[i]),
-                              ),
-                            )
+                      ? _buildSearchResults()
                       : _RecipientForm(
                           nameController: _recipientName,
                           phoneController: _recipientPhone,
@@ -192,6 +198,33 @@ class _AddDropScreenState extends ConsumerState<AddDropScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSearchResults() {
+    if (_searchError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+        child: SearchError(
+          message: _searchError!,
+          onRetry: () => _search(_query),
+        ),
+      );
+    }
+    if (_results.isEmpty) return const SizedBox.shrink();
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: _results.length,
+      separatorBuilder: (_, __) => Divider(
+        height: 1,
+        color: context.soma.divider,
+      ),
+      itemBuilder: (_, i) => PlaceTile(
+        title: _results[i].title,
+        subtitle: _results[i].subtitle,
+        onTap: () => _select(_results[i]),
       ),
     );
   }

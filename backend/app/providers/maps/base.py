@@ -25,7 +25,16 @@ class GeoPoint:
 class GeoProvider(Protocol):
     """Abstracts place search, geocoding and distance calculation."""
 
-    async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
+    async def autocomplete(
+        self, query: str, *, near: GeoPoint | None = None
+    ) -> list[PlaceSuggestion]:
+        """Place suggestions for ``query``.
+
+        ``near`` is where the searcher actually is, and outranks the operator's
+        configured bias when given: "town hall" means the one down the road, not
+        the one that happens to sort first worldwide. Nothing is excluded by it —
+        a sender can still search an address across the country.
+        """
         ...
 
     async def resolve(self, place_id: str) -> GeoPoint:

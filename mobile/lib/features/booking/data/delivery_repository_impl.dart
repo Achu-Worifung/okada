@@ -14,7 +14,11 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
   final DeliveriesApi _deliveries;
 
   @override
-  Future<List<PlaceSuggestion>> autocomplete(String query) => _places.autocomplete(query);
+  Future<List<PlaceSuggestion>> autocomplete(
+    String query, {
+    double? lat,
+    double? lng,
+  }) => _places.autocomplete(query, lat: lat, lng: lng);
 
   @override
   Future<GeoPlace> resolve(String placeId) => _places.resolve(placeId);

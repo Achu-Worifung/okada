@@ -8,10 +8,19 @@ class PlacesApi {
 
   final Dio _dio;
 
-  Future<List<PlaceSuggestion>> autocomplete(String query) async {
+  /// [lat]/[lng] are where the sender is searching from, which ranks nearby
+  /// places first. Both or neither — half a coordinate is not a location.
+  Future<List<PlaceSuggestion>> autocomplete(
+    String query, {
+    double? lat,
+    double? lng,
+  }) async {
     final response = await _dio.get<List<dynamic>>(
       '/places/autocomplete',
-      queryParameters: {'q': query},
+      queryParameters: {
+        'q': query,
+        if (lat != null && lng != null) ...{'lat': lat, 'lng': lng},
+      },
     );
     return (response.data ?? [])
         .map((e) => PlaceSuggestion.fromJson(e as Map<String, dynamic>))

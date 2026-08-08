@@ -16,6 +16,7 @@ from app.modules.places.schemas import (
     SavedPlaceRead,
 )
 from app.modules.places.service import PlaceService
+from app.providers.maps.base import GeoPoint
 
 router = APIRouter(prefix="/places", tags=["places"])
 
@@ -30,9 +31,24 @@ PlaceServiceDep = Annotated[PlaceService, Depends(get_place_service)]
 @router.get("/autocomplete", response_model=list[PlaceSuggestionRead])
 async def autocomplete(
     service: PlaceServiceDep,
-    q: Annotated[str, Query(min_length=1, max_length=120)] = "",
+    # An empty query is a request for the provider's default list — that is what
+    # the home screen's suggested destinations ask for — so it is answered, not
+    # rejected. Every provider already handles "" (the live ones return nothing
+    # to search for; the dev one returns its canned places).
+    q: Annotated[str, Query(max_length=120)] = "",
+    # Where the sender is searching from. Optional — location permission may be
+    # refused — and only ever ranks results, so a refusal costs relevance and
+    # not the ability to search. Falls back to the operator's configured bias.
+    lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    lng: Annotated[float | None, Query(ge=-180, le=180)] = None,
 ) -> list[PlaceSuggestionRead]:
-    return await service.autocomplete(q)
+    # Half a coordinate is not a location, so both are required to bias.
+    near = (
+        GeoPoint(lat=lat, lng=lng, address="")
+        if lat is not None and lng is not None
+        else None
+    )
+    return await service.autocomplete(q, near=near)
 
 
 @router.get("/resolve", response_model=ResolvedPlaceRead)

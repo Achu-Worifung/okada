@@ -25,7 +25,10 @@ _SUGGESTIONS = [
 
 
 class FakeGeoProvider(GeoProvider):
-    async def autocomplete(self, query: str) -> list[PlaceSuggestion]:
+    async def autocomplete(
+        self, query: str, *, near: GeoPoint | None = None
+    ) -> list[PlaceSuggestion]:
+        # ``near`` is ignored: five canned Accra places have no ranking to bias.
         q = query.strip().lower()
         if not q:
             return _SUGGESTIONS

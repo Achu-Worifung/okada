@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../../core/network/dio_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
@@ -17,6 +18,7 @@ import '../domain/entities.dart';
 import 'booking_controller.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
+import '../../../shared/widgets/search_error.dart';
 import '../../../shared/widgets/skeleton.dart';
 
 /// Which search row the suggestion list belongs to.
@@ -41,6 +43,15 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
   Timer? _debounce;
   bool _resolving = false;
   List<PlaceSuggestion> _results = const [];
+
+  /// The query the on-screen results belong to. Searches are fired off a
+  /// debounce and answered out of order, so a slow response for an old query
+  /// would otherwise overwrite a newer, better one.
+  String _query = '';
+
+  /// The message from the last failed search, cleared by the next one that
+  /// succeeds. Null while search is healthy.
+  String? _searchError;
 
   /// The row the suggestions belong to, and whether to show them at all.
   ///
@@ -106,13 +117,24 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
   }
 
   Future<void> _search(String query) async {
+    _query = query;
     try {
       final results = await ref
           .read(bookingControllerProvider.notifier)
           .search(query);
-      if (mounted) setState(() => _results = results);
-    } catch (_) {
-      /* ignore transient search errors */
+      if (!mounted || query != _query) return;
+      setState(() {
+        _results = results;
+        _searchError = null;
+      });
+    } catch (error) {
+      if (!mounted || query != _query) return;
+      // Reported in the list rather than a snack: the sender is mid-type, and
+      // the failure belongs where the results they're waiting for would be.
+      setState(() {
+        _results = const [];
+        _searchError = asApiException(error).message;
+      });
     }
   }
 
@@ -250,6 +272,11 @@ class _RouteScreenState extends ConsumerState<RouteScreen> {
             _CurrentLocationTile(onTap: _useCurrentLocation),
             Divider(height: 1, color: context.soma.divider),
           ],
+          if (_searchError != null)
+            SearchError(
+              message: _searchError!,
+              onRetry: () => _search(_query),
+            ),
           for (var i = 0; i < _results.length; i++) ...[
             PlaceTile(
               title: _results[i].title,

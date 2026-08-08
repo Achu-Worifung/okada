@@ -11,6 +11,24 @@ async def test_autocomplete_returns_suggestions(client: AsyncClient) -> None:
     assert results and all({"place_id", "title", "subtitle"} <= r.keys() for r in results)
 
 
+async def test_autocomplete_accepts_an_empty_query(client: AsyncClient) -> None:
+    """The home screen's suggested destinations ask for the default list."""
+    response = await client.get("/api/v1/places/autocomplete", params={"q": ""})
+    assert response.status_code == 200, response.text
+    assert response.json()  # the dev provider answers "" with its canned places
+
+
+async def test_autocomplete_accepts_a_searcher_location(client: AsyncClient) -> None:
+    """Both coordinates are optional, and half of one is simply ignored."""
+    for params in (
+        {"q": "East Legon", "lat": 5.6037, "lng": -0.1870},
+        {"q": "East Legon", "lat": 5.6037},
+    ):
+        response = await client.get("/api/v1/places/autocomplete", params=params)
+        assert response.status_code == 200, response.text
+        assert response.json()
+
+
 async def test_route_returns_polyline(client: AsyncClient) -> None:
     response = await client.get(
         "/api/v1/places/route",

@@ -20,8 +20,10 @@ class PlaceService:
         self._repository = repository
         self._geo = geo
 
-    async def autocomplete(self, query: str) -> list[PlaceSuggestionRead]:
-        results = await self._geo.autocomplete(query)
+    async def autocomplete(
+        self, query: str, *, near: GeoPoint | None = None
+    ) -> list[PlaceSuggestionRead]:
+        results = await self._geo.autocomplete(query, near=near)
         return [
             PlaceSuggestionRead(place_id=r.place_id, title=r.title, subtitle=r.subtitle)
             for r in results

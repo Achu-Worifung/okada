@@ -97,3 +97,52 @@ async def test_photon_keeps_foreign_results_when_unrestricted() -> None:
     )
     results = await photon.autocomplete("Mall")
     assert [r.title for r in results] == ["Accra Mall", "Lagos Mall"]
+
+
+async def test_photon_keeps_the_house_number() -> None:
+    """A street without its number is the wrong door for a delivery."""
+    photon = PhotonGeoProvider()
+    _capture(
+        photon,
+        {
+            "features": [
+                {
+                    "geometry": {"coordinates": [-111.5897, 33.1740]},
+                    "properties": {
+                        "housenumber": "2209",
+                        "street": "West Jasper Butte Drive",
+                        "city": "San Tan Valley",
+                        "state": "Arizona",
+                        "countrycode": "US",
+                    },
+                }
+            ]
+        },
+    )
+    (result,) = await photon.autocomplete("2209 west jasper")
+    assert result.title == "2209 West Jasper Butte Drive"
+    # The street is in the title, so it must not repeat in the subtitle.
+    assert result.subtitle == "San Tan Valley, Arizona"
+    assert result.place_id.endswith("2209 West Jasper Butte Drive, San Tan Valley, Arizona")
+
+
+async def test_searcher_location_outranks_the_configured_bias() -> None:
+    """An operator's launch-market centre must not pin a sender elsewhere."""
+    here = GeoPoint(33.1740, -111.5897, "")
+
+    photon = PhotonGeoProvider(bias=(5.6037, -0.187))
+    photon_params = _capture(photon, {"features": []})
+    await photon.autocomplete("town hall", near=here)
+    assert photon_params["lat"] == "33.174000" and photon_params["lon"] == "-111.589700"
+
+    google = GoogleGeoProvider(api_key="test-key", bias=(5.6037, -0.187))
+    google_params = _capture(google, {"predictions": []})
+    await google.autocomplete("town hall", near=here)
+    assert google_params["locationbias"] == "point:33.174,-111.5897"
+
+
+async def test_configured_bias_still_applies_without_a_searcher_location() -> None:
+    photon = PhotonGeoProvider(bias=(5.6037, -0.187))
+    params = _capture(photon, {"features": []})
+    await photon.autocomplete("Mall")
+    assert params["lat"] == "5.603700" and params["lon"] == "-0.187000"

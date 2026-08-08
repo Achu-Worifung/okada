@@ -24,6 +24,15 @@ final deliveryRepositoryProvider = Provider<DeliveryRepository>(
   ),
 );
 
+/// Where the sender is, for ranking place suggestions near them.
+///
+/// Read once and cached for the session rather than per keystroke: a GPS fix
+/// costs seconds and search only needs to know which town you're in. Null when
+/// location is unavailable, which costs relevance and nothing else.
+final searchOriginProvider = FutureProvider<LatLng?>(
+  (ref) => ref.read(locationServiceProvider).currentLocation(),
+);
+
 /// Holds the in-progress booking and exposes intent methods for each step.
 class BookingController extends Notifier<BookingDraft> {
   DeliveryRepository get _repo => ref.read(deliveryRepositoryProvider);
@@ -134,7 +143,21 @@ class BookingController extends Notifier<BookingDraft> {
         .catchError((_) {});
   }
 
-  Future<List<PlaceSuggestion>> search(String query) => _repo.autocomplete(query);
+  Future<List<PlaceSuggestion>> search(String query) async {
+    // Best-effort: a location we can't get just means unranked results, so it
+    // must never fail the search.
+    LatLng? here;
+    try {
+      here = await ref.read(searchOriginProvider.future);
+    } catch (_) {
+      here = null;
+    }
+    return _repo.autocomplete(
+      query,
+      lat: here?.latitude,
+      lng: here?.longitude,
+    );
+  }
 }
 
 final bookingControllerProvider =
