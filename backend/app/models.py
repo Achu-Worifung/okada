@@ -19,8 +19,8 @@ from app.modules.payouts.models import Payout
 from app.modules.places.models import SavedPlace
 from app.modules.platform.models import PlatformSettings
 from app.modules.regions.models import Region
-from app.modules.riders.models import Rider, RiderModerationEvent, RiderShift
-from app.modules.users.models import User
+from app.modules.riders.models import Rider, RiderShift
+from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
 
 __all__ = [
@@ -29,6 +29,7 @@ __all__ = [
     "DeveloperAccount",
     "RiderDispute",
     "User",
+    "UserModerationEvent",
     "SavedPlace",
     "Delivery",
     "DeliveryEvent",
@@ -37,7 +38,6 @@ __all__ = [
     "Region",
     "Rider",
     "RiderShift",
-    "RiderModerationEvent",
     "Payment",
     "SavedPaymentMethod",
     "Payout",

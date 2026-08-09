@@ -20,8 +20,8 @@ from datetime import UTC, datetime, timedelta
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.modules.notifications.base import Notifier, NullNotifier
-from app.modules.riders.models import RiderModerationEvent
 from app.modules.riders.repository import RiderRepository
+from app.modules.users.models import UserModerationEvent
 
 logger = get_logger(__name__)
 
@@ -70,7 +70,7 @@ class InactiveRiderService:
             rider.region_id = None
             rider.is_online = False
             self._riders.session.add(
-                RiderModerationEvent(
+                UserModerationEvent(
                     user_id=rider.user_id,
                     action=_MODERATION_ACTION,
                     reason=reason,

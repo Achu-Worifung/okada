@@ -28,11 +28,11 @@ from app.modules.regions.models import Region
 from app.modules.regions.repository import RegionRepository
 from app.modules.regions.service import RegionService
 from app.modules.riders.lifecycle import InactiveRiderService
-from app.modules.riders.models import Rider, RiderModerationEvent
+from app.modules.riders.models import Rider
 from app.modules.riders.repository import RiderRepository
 from app.modules.riders.schemas import RiderOnlineUpdate
 from app.modules.riders.service import RiderService
-from app.modules.users.models import User
+from app.modules.users.models import User, UserModerationEvent
 
 
 async def _seed_rider(
@@ -116,11 +116,11 @@ async def _reload(
 
 async def _moderation_events(
     sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID
-) -> list[RiderModerationEvent]:
+) -> list[UserModerationEvent]:
     async with sessionmaker() as session:
         result = await session.execute(
-            select(RiderModerationEvent).where(
-                RiderModerationEvent.user_id == user_id
+            select(UserModerationEvent).where(
+                UserModerationEvent.user_id == user_id
             )
         )
         return list(result.scalars().all())

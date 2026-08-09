@@ -15,6 +15,7 @@ from app.modules.enums import (
     DeliveryStatus,
     DocumentStatus,
     DocumentType,
+    MomoProvider,
     PackageSize,
     PaymentMethod,
     PaymentStatus,
@@ -47,6 +48,8 @@ class AdminOverview(BaseModel):
     total_senders: int
     total_riders: int
     online_riders: int
+    new_users_today: int
+    banned_users: int           # senders and riders currently suspended
     pending_verifications: int  # drivers whose documents are in, awaiting review
     action_needed_drivers: int  # drivers with at least one rejected document
     open_disputes: int          # rider disputes awaiting operator action
@@ -167,6 +170,87 @@ class AdminDriverPage(BaseModel):
     items: list[AdminDriverRead]
 
 
+class AdminUserRead(BaseModel):
+    """A sender row in the user roster — who they are plus their lifetime
+    behaviour, which is what an operator actually judges an account on."""
+
+    user_id: uuid.UUID
+    name: str | None
+    phone: str
+    avatar_initial: str | None
+    joined_at: datetime
+
+    is_banned: bool = False
+    ban_reason: str | None = None
+    banned_at: datetime | None = None
+
+    # NULL means they have never accepted any version of the terms.
+    terms_accepted_version: str | None = None
+
+    total_orders: int
+    completed_orders: int
+    cancelled_orders: int
+    active_orders: int          # accepted / picked_up / in_transit
+    total_spend: float          # fares on delivered orders
+    # Share of *finished* orders that ended cancelled, 0–1. Excludes orders still
+    # in flight, which would otherwise drag a brand-new account's rate around.
+    cancellation_rate: float
+    last_order_at: datetime | None = None
+    disputes_filed: int = 0
+
+
+class AdminUserPage(BaseModel):
+    total: int
+    items: list[AdminUserRead]
+
+
+class AdminUserOrder(BaseModel):
+    """One of a user's recent orders, trimmed to what reads well in a list."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    status: DeliveryStatus
+    pickup_address: str
+    dropoff_address: str
+    total_fare: float
+    payment_method: PaymentMethod
+    payment_status: PaymentStatus
+    rider_name: str | None
+    rating: int | None
+    created_at: datetime
+
+
+class AdminUserPaymentMethod(BaseModel):
+    """A saved MoMo account. The phone is masked and the Paystack recipient code
+    is never returned — an operator needs to see *that* a method exists and which
+    one is default, not enough to move money with."""
+
+    id: uuid.UUID
+    provider: MomoProvider
+    account_name: str
+    masked_phone: str
+    is_default: bool
+    created_at: datetime
+
+
+class AdminUserDevice(BaseModel):
+    """A registered push device. The token is truncated to a fingerprint: enough
+    to tell two devices apart, not enough to push to one."""
+
+    platform: str
+    token_hint: str
+    created_at: datetime
+
+
+class AdminUserDetail(AdminUserRead):
+    """A user opened up: their recent orders and what's attached to the account."""
+
+    recent_orders: list[AdminUserOrder] = []
+    payment_methods: list[AdminUserPaymentMethod] = []
+    devices: list[AdminUserDevice] = []
+
+
 class DocumentReviewRequest(BaseModel):
     """Approve or reject one submitted driver document."""
 
@@ -177,15 +261,15 @@ class DocumentReviewRequest(BaseModel):
     expires_at: datetime | None = None
 
 
-class DriverBanRequest(BaseModel):
-    """Ban a rider from working. The reason is shown back in the console and
-    kept on the user record."""
+class BanRequest(BaseModel):
+    """Ban an account. The reason is shown back in the console and kept on the
+    user record. Shared by the driver and user rosters."""
 
     reason: str | None = Field(default=None, max_length=255)
 
 
 class AdminModerationEvent(BaseModel):
-    """One entry in a driver's moderation history (ban / unban)."""
+    """One entry in an account's moderation history (ban / unban)."""
 
     model_config = ConfigDict(from_attributes=True)
 

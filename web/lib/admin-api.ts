@@ -37,7 +37,7 @@ export function writeAdminKey(key: string | null): void {
 type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
-  params?: Record<string, string | number | undefined | null>;
+  params?: Record<string, string | number | boolean | undefined | null>;
 };
 
 function withQuery(path: string, params?: RequestOptions["params"]): string {
@@ -130,6 +130,10 @@ export type AdminOverview = {
   total_senders: number;
   total_riders: number;
   online_riders: number;
+  /** Accounts created since midnight UTC, both roles. */
+  new_users_today: number;
+  /** Accounts currently suspended, both roles. */
+  banned_users: number;
   pending_verifications: number;
   action_needed_drivers: number;
   /** Rider disputes still awaiting operator action. */
@@ -210,6 +214,9 @@ export type AdminDriver = {
   is_banned: boolean;
   ban_reason: string | null;
   banned_at: string | null;
+  /** Swept into the waitlist for dormancy — not a ban; their region spot was freed. */
+  waitlisted: boolean;
+  waitlisted_at: string | null;
   region_id: string | null;
   completed_deliveries: number;
   total_earned: number;
@@ -223,7 +230,72 @@ export type AdminDriverPage = {
   items: AdminDriver[];
 };
 
-/** One entry in a driver's moderation history (`GET /admin/drivers/{id}/moderation`). */
+/** A customer row in the user roster (`GET /admin/users`). */
+export type AdminUser = {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  avatar_initial: string | null;
+  joined_at: string;
+  /** Moderation: a banned user can't sign in or place an order. */
+  is_banned: boolean;
+  ban_reason: string | null;
+  banned_at: string | null;
+  /** The terms version they last accepted; null means they never have. */
+  terms_accepted_version: string | null;
+  total_orders: number;
+  completed_orders: number;
+  cancelled_orders: number;
+  active_orders: number;
+  total_spend: number;
+  /** Share of *finished* orders that ended cancelled, 0–1. */
+  cancellation_rate: number;
+  last_order_at: string | null;
+  disputes_filed: number;
+};
+
+export type AdminUserPage = {
+  total: number;
+  items: AdminUser[];
+};
+
+export type AdminUserOrder = {
+  id: string;
+  status: DeliveryStatus;
+  pickup_address: string;
+  dropoff_address: string;
+  total_fare: number;
+  payment_method: string;
+  payment_status: string;
+  rider_name: string | null;
+  rating: number | null;
+  created_at: string;
+};
+
+/** A saved MoMo account. The phone arrives masked; the recipient code never does. */
+export type AdminUserPaymentMethod = {
+  id: string;
+  provider: string;
+  account_name: string;
+  masked_phone: string;
+  is_default: boolean;
+  created_at: string;
+};
+
+/** A registered push device. `token_hint` is a fingerprint, not a usable token. */
+export type AdminUserDevice = {
+  platform: string;
+  token_hint: string;
+  created_at: string;
+};
+
+export type AdminUserDetail = AdminUser & {
+  recent_orders: AdminUserOrder[];
+  payment_methods: AdminUserPaymentMethod[];
+  devices: AdminUserDevice[];
+};
+
+/** One entry in an account's moderation history (`GET /admin/{drivers,users}/{id}/moderation`). */
 export type AdminModerationEvent = {
   id: string;
   /** "ban" | "unban". */
@@ -445,6 +517,33 @@ export const adminApi = {
       key,
       `/admin/drivers/${userId}/moderation`,
     ),
+
+  /** The customer roster. `banned` filters server-side, so the pager stays true. */
+  users: (
+    key: string,
+    params: { q?: string; banned?: boolean; limit?: number; offset?: number },
+  ) => adminRequest<AdminUserPage>(key, "/admin/users", { params }),
+
+  user: (key: string, userId: string) =>
+    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}`),
+
+  /** Suspend a customer — blocks sign-in and new orders. */
+  banUser: (key: string, userId: string, reason?: string | null) =>
+    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}/ban`, {
+      method: "POST",
+      body: { reason: reason ?? null },
+    }),
+
+  /** Lift a customer's suspension. */
+  unbanUser: (key: string, userId: string) =>
+    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}/unban`, {
+      method: "POST",
+      body: {},
+    }),
+
+  /** A customer's suspension history, newest first. */
+  userModeration: (key: string, userId: string) =>
+    adminRequest<AdminModerationEvent[]>(key, `/admin/users/${userId}/moderation`),
 
   /** Rider disputes, newest first, optionally filtered by review status. */
   disputes: (

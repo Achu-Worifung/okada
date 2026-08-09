@@ -23,8 +23,10 @@ from app.modules.enums import (
     DocumentType,
     UserRole,
 )
-from app.modules.riders.models import Rider, RiderModerationEvent, RiderShift
-from app.modules.users.models import User
+from app.modules.notifications.models import DeviceToken
+from app.modules.payment_methods.models import SavedPaymentMethod
+from app.modules.riders.models import Rider, RiderShift
+from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
 
 # A rider is actively carrying out a delivery in these states.
@@ -69,6 +71,18 @@ class AdminRepository:
             select(User.role, func.count(User.id)).group_by(User.role)
         )
         return {role: int(count) for role, count in result.all()}
+
+    async def banned_user_count(self) -> int:
+        result = await self.session.execute(
+            select(func.count(User.id)).where(User.is_banned.is_(True))
+        )
+        return int(result.scalar_one())
+
+    async def users_since(self, since: datetime) -> int:
+        result = await self.session.execute(
+            select(func.count(User.id)).where(User.created_at >= since)
+        )
+        return int(result.scalar_one())
 
     async def online_rider_count(self) -> int:
         result = await self.session.execute(
@@ -222,9 +236,12 @@ class AdminRepository:
 
     def add_moderation_event(
         self, *, user_id: uuid.UUID, action: str, reason: str | None, actor: str
-    ) -> RiderModerationEvent:
-        """Append one entry to the moderation log (never updated or deleted)."""
-        event = RiderModerationEvent(
+    ) -> UserModerationEvent:
+        """Append one entry to the moderation log (never updated or deleted).
+
+        Role-agnostic: the same log backs rider and sender moderation.
+        """
+        event = UserModerationEvent(
             user_id=user_id, action=action, reason=reason, actor=actor
         )
         self.session.add(event)
@@ -232,12 +249,12 @@ class AdminRepository:
 
     async def moderation_history(
         self, user_id: uuid.UUID, *, limit: int
-    ) -> list[RiderModerationEvent]:
-        """A rider's moderation events, newest first."""
+    ) -> list[UserModerationEvent]:
+        """A user's moderation events, newest first."""
         result = await self.session.execute(
-            select(RiderModerationEvent)
-            .where(RiderModerationEvent.user_id == user_id)
-            .order_by(RiderModerationEvent.created_at.desc())
+            select(UserModerationEvent)
+            .where(UserModerationEvent.user_id == user_id)
+            .order_by(UserModerationEvent.created_at.desc())
             .limit(limit)
         )
         return list(result.scalars().all())
@@ -308,3 +325,122 @@ class AdminRepository:
             .group_by(RiderShift.user_id)
         )
         return {user_id: float(total) for user_id, total in result.all()}
+
+    # --- Users (senders) --------------------------------------------------
+    # The customer side of the marketplace. Riders are served by the driver
+    # queries above; keeping the two rosters apart means each can carry the
+    # columns that actually mean something for that role.
+
+    async def count_senders(self, *, query: str | None, banned: bool | None) -> int:
+        stmt = select(func.count(User.id)).where(User.role == UserRole.SENDER)
+        stmt = self._apply_sender_filter(stmt, query=query, banned=banned)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def list_senders(
+        self, *, query: str | None, banned: bool | None, limit: int, offset: int
+    ) -> list[User]:
+        stmt = (
+            select(User)
+            .where(User.role == UserRole.SENDER)
+            .order_by(User.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        stmt = self._apply_sender_filter(stmt, query=query, banned=banned)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def get_user(self, user_id: uuid.UUID) -> User | None:
+        return await self.session.get(User, user_id)
+
+    def _apply_sender_filter(self, stmt, *, query: str | None, banned: bool | None):
+        # Shared by ``count_senders`` and ``list_senders`` for the same reason the
+        # delivery filter is: a total computed under different predicates than the
+        # page it describes breaks the pager.
+        if query:
+            like = f"%{query.strip()}%"
+            stmt = stmt.where(or_(User.name.ilike(like), User.phone.ilike(like)))
+        if banned is not None:
+            stmt = stmt.where(User.is_banned.is_(banned))
+        return stmt
+
+    async def order_stats_by_sender(
+        self, user_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, dict[DeliveryStatus, tuple[int, float]]]:
+        """(count, fare total) per status, per sender — one grouped query for the
+        whole page rather than a per-row round trip."""
+        if not user_ids:
+            return {}
+        result = await self.session.execute(
+            select(
+                Delivery.sender_id,
+                Delivery.status,
+                func.count(Delivery.id),
+                func.coalesce(func.sum(Delivery.total_fare), 0.0),
+            )
+            .where(Delivery.sender_id.in_(user_ids))
+            .group_by(Delivery.sender_id, Delivery.status)
+        )
+        stats: dict[uuid.UUID, dict[DeliveryStatus, tuple[int, float]]] = {}
+        for sender_id, status, count, total in result.all():
+            stats.setdefault(sender_id, {})[status] = (int(count), float(total))
+        return stats
+
+    async def last_order_by_sender(
+        self, user_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, datetime]:
+        if not user_ids:
+            return {}
+        result = await self.session.execute(
+            select(Delivery.sender_id, func.max(Delivery.created_at))
+            .where(Delivery.sender_id.in_(user_ids))
+            .group_by(Delivery.sender_id)
+        )
+        return {sender_id: at for sender_id, at in result.all() if at is not None}
+
+    async def dispute_counts_by_sender(
+        self, user_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, int]:
+        """How many disputes each sender has filed."""
+        if not user_ids:
+            return {}
+        result = await self.session.execute(
+            select(RiderDispute.sender_id, func.count(RiderDispute.id))
+            .where(RiderDispute.sender_id.in_(user_ids))
+            .group_by(RiderDispute.sender_id)
+        )
+        return {sender_id: int(count) for sender_id, count in result.all()}
+
+    async def recent_deliveries_for_sender(
+        self, user_id: uuid.UUID, *, limit: int
+    ) -> list[tuple[Delivery, User | None]]:
+        """A sender's most recent orders, newest first, each with its rider."""
+        rider = aliased(User)
+        result = await self.session.execute(
+            select(Delivery, rider)
+            .join(rider, Delivery.rider_id == rider.id, isouter=True)
+            .where(Delivery.sender_id == user_id)
+            .order_by(Delivery.created_at.desc())
+            .limit(limit)
+        )
+        return [(d, r) for d, r in result.all()]
+
+    async def payment_methods_for_user(
+        self, user_id: uuid.UUID
+    ) -> list[SavedPaymentMethod]:
+        result = await self.session.execute(
+            select(SavedPaymentMethod)
+            .where(SavedPaymentMethod.user_id == user_id)
+            .order_by(
+                SavedPaymentMethod.is_default.desc(), SavedPaymentMethod.created_at
+            )
+        )
+        return list(result.scalars().all())
+
+    async def devices_for_user(self, user_id: uuid.UUID) -> list[DeviceToken]:
+        result = await self.session.execute(
+            select(DeviceToken)
+            .where(DeviceToken.user_id == user_id)
+            .order_by(DeviceToken.created_at.desc())
+        )
+        return list(result.scalars().all())

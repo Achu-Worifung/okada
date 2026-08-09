@@ -83,6 +83,38 @@ export function OverviewPanel({
           />
         </div>
 
+        {/* Who's on the platform, as opposed to what's moving on it. Growth and
+            suspensions are the two numbers an operator checks without having to
+            open the roster. */}
+        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard
+            icon="users"
+            label="Customers"
+            value={data.total_senders}
+            sub={`${data.total_users} accounts in all`}
+          />
+          <StatCard
+            icon="bike"
+            label="Drivers"
+            value={data.total_riders}
+            sub={`${data.online_riders} online now`}
+          />
+          <StatCard
+            icon="plus"
+            label="Joined today"
+            value={data.new_users_today}
+            sub="New accounts, both sides"
+            tone={data.new_users_today > 0 ? "signal" : "neutral"}
+          />
+          <StatCard
+            icon="alert"
+            label="Suspended"
+            value={data.banned_users}
+            sub="Locked out of the app"
+            tone={data.banned_users > 0 ? "warn" : "neutral"}
+          />
+        </div>
+
         {/* Open disputes is an operational queue that shouldn't need a tab
             switch to notice; the launch incentive is a standing cost while it's
             on — both belong on the landing view. */}

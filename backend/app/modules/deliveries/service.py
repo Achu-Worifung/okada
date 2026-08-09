@@ -129,6 +129,20 @@ class DeliveryService:
         self._call_teardown = call_teardown or NullCallTeardown()
         self._webhook = webhook_emitter or NullWebhookEmitter()
 
+    @staticmethod
+    def _require_not_banned(sender: User) -> None:
+        """A suspended account can't place an order.
+
+        Sign-in already refuses a banned user, so this catches the gap that leaves:
+        a token minted before the ban, still valid until it expires. The sender row
+        is already loaded, so the check costs no query.
+        """
+        if sender.is_banned:
+            raise ForbiddenError(
+                "This account is suspended and can't place orders. Contact support.",
+                details={"reason": "banned"},
+            )
+
     def _drops(self, payload: DeliveryCreate) -> list[Drop]:
         """Every drop in the booking (waypoints + final destination), unordered."""
         return [
@@ -161,6 +175,7 @@ class DeliveryService:
         (waypoints as supplied, then the final destination). For direction-aware
         splitting across riders, use :meth:`create_order`.
         """
+        self._require_not_banned(sender)
         momo = await self._resolve_momo(sender, payload)
         drops = self._drops(payload)
         return await self._create_one(
@@ -182,6 +197,7 @@ class DeliveryService:
         diverge in direction become separate deliveries (each dispatched to its
         own rider), linked by a shared ``order_group_id``.
         """
+        self._require_not_banned(sender)
         # Resolve the saved payment method up front so a bad id fails the
         # whole order before any delivery row exists.
         momo = await self._resolve_momo(sender, payload)

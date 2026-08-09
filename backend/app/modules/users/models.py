@@ -1,9 +1,10 @@
-"""User ORM model — phone-authenticated account with a role."""
+"""User ORM models — the phone-authenticated account and its moderation log."""
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
@@ -22,10 +23,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     avatar_initial: Mapped[str | None] = mapped_column(String(2), nullable=True)
 
     # --- Moderation -------------------------------------------------------
-    # An operator can ban a rider from working (see the admin console). A banned
-    # rider can't go online or accept offers, so they never receive new jobs; the
-    # flag lives on the user (not the rider row) so the same gate can extend to
-    # senders later and survives a rider row that hasn't been created yet.
+    # An operator can ban either side of the marketplace from the admin console.
+    # A banned rider can't go online or accept offers, so they never receive new
+    # jobs; a banned sender can't book. Neither can sign in again. The flag lives
+    # on the user rather than the rider row so one gate covers both roles and it
+    # survives a rider row that hasn't been created yet.
     is_banned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     ban_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     banned_at: Mapped[datetime | None] = mapped_column(
@@ -62,3 +64,31 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     terms_accepted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class UserModerationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One entry in the append-only moderation log, for a user of either role.
+
+    Every ban and unban writes a row here, so the platform keeps a permanent
+    record of *who* moderated *whom*, *why*, and *when* — the ``users.is_banned``
+    / ``ban_reason`` fields only hold the latest state, which unbanning clears.
+    That history is the evidence of a followed process (the answer to "did you
+    act on what you knew about this account?"), so it is never mutated or
+    deleted; ``user_id`` is SET NULL if the account is later removed rather than
+    cascading the log away with it.
+    """
+
+    # The table predates sender moderation, when the log was rider-only. The name
+    # is left alone deliberately: renaming it would cost a migration and buy
+    # nothing, since the rows were never rider-specific in shape.
+    __tablename__ = "rider_moderation_log"
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    # 'ban' | 'unban'. A plain string, not a DB enum: a log's value set can grow
+    # (warnings, notes) without a schema migration.
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Fingerprint of the admin key that acted — never the key itself.
+    actor: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")

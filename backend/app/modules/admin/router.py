@@ -23,12 +23,14 @@ from app.modules.admin.schemas import (
     AdminDriverRead,
     AdminModerationEvent,
     AdminOverview,
+    AdminUserDetail,
+    AdminUserPage,
     AnnouncementCreate,
     AnnouncementRead,
     AnnouncementResult,
     AudienceSize,
+    BanRequest,
     DocumentReviewRequest,
-    DriverBanRequest,
 )
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
@@ -124,7 +126,7 @@ async def get_driver(user_id: uuid.UUID, service: AdminServiceDep) -> AdminDrive
 @router.post("/drivers/{user_id}/ban", response_model=AdminDriverRead)
 async def ban_driver(
     user_id: uuid.UUID,
-    payload: DriverBanRequest,
+    payload: BanRequest,
     service: AdminServiceDep,
     actor: AdminActorDep,
 ) -> AdminDriverRead:
@@ -153,6 +155,64 @@ async def driver_moderation_history(
     """The driver's ban/unban history, newest first — the permanent record of
     every moderation decision, which unbanning never erases."""
     return await service.moderation_history(user_id, limit=limit)
+
+
+# --- Users ----------------------------------------------------------------
+
+
+@router.get("/users", response_model=AdminUserPage)
+async def list_users(
+    service: AdminServiceDep,
+    pagination: PaginationDep,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    banned: Annotated[bool | None, Query()] = None,
+) -> AdminUserPage:
+    """The customer roster with each one's order history at a glance — how much
+    they've ordered and spent, how often they cancel, and whether they're
+    suspended. Search by name or phone; filter to suspended accounts with
+    ``banned``."""
+    return await service.list_users(
+        query=q, banned=banned, limit=pagination.limit, offset=pagination.offset
+    )
+
+
+@router.get("/users/{user_id}", response_model=AdminUserDetail)
+async def get_user(user_id: uuid.UUID, service: AdminServiceDep) -> AdminUserDetail:
+    """One customer opened up: their recent orders, saved payment methods
+    (masked) and registered devices."""
+    return await service.get_user(user_id)
+
+
+@router.post("/users/{user_id}/ban", response_model=AdminUserDetail)
+async def ban_user(
+    user_id: uuid.UUID,
+    payload: BanRequest,
+    service: AdminServiceDep,
+    actor: AdminActorDep,
+) -> AdminUserDetail:
+    """Suspend a customer — they can no longer sign in or place an order until
+    reinstated. Written to the permanent moderation log, attributed to the
+    acting admin."""
+    return await service.ban_user(user_id, reason=payload.reason, actor=actor)
+
+
+@router.post("/users/{user_id}/unban", response_model=AdminUserDetail)
+async def unban_user(
+    user_id: uuid.UUID, service: AdminServiceDep, actor: AdminActorDep
+) -> AdminUserDetail:
+    """Lift a customer's suspension."""
+    return await service.unban_user(user_id, actor=actor)
+
+
+@router.get("/users/{user_id}/moderation", response_model=list[AdminModerationEvent])
+async def user_moderation_history(
+    user_id: uuid.UUID,
+    service: AdminServiceDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[AdminModerationEvent]:
+    """The customer's suspension history, newest first — the permanent record,
+    which reinstating never erases."""
+    return await service.user_moderation_history(user_id, limit=limit)
 
 
 # --- Disputes -------------------------------------------------------------

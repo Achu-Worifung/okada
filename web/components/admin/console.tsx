@@ -9,6 +9,7 @@ import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { RegionsPanel } from "@/components/admin/regions-panel";
 import { SettingsPanel } from "@/components/admin/settings-panel";
+import { UsersPanel } from "@/components/admin/users-panel";
 import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/admin/ui";
 import { Icon, SomaMark } from "@/components/icons";
 import {
@@ -25,6 +26,7 @@ type Tab =
   | "overview"
   | "orders"
   | "drivers"
+  | "users"
   | "disputes"
   | "regions"
   | "broadcast"
@@ -179,6 +181,7 @@ export function AdminConsole() {
               badge: badges.drivers,
               badgeLabel: "drivers to review",
             },
+            { id: "users", label: "Customers", icon: "users" },
             {
               id: "disputes",
               label: "Disputes",
@@ -219,6 +222,13 @@ export function AdminConsole() {
             onAuthError={signOut}
             onReviewed={() => refreshOverview(adminKey)}
             settings={settings}
+          />
+        )}
+        {tab === "users" && (
+          <UsersPanel
+            adminKey={adminKey}
+            onAuthError={signOut}
+            onModerated={() => refreshOverview(adminKey)}
           />
         )}
         {tab === "disputes" && (

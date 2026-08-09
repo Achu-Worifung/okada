@@ -6,7 +6,7 @@ concrete provider, keeping it testable and provider-agnostic.
 from __future__ import annotations
 
 from app.core.config import Settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import create_access_token
 from app.modules.auth.schemas import AuthResponse
 from app.modules.users.schemas import UserRead
@@ -33,5 +33,14 @@ class AuthService:
         if not await self._sms.check_code(phone, code):
             raise UnauthorizedError("Invalid verification code.")
         user = await self._users.get_or_create_by_phone(phone)
+        # A suspended account gets no new token. This is the front door for both
+        # roles; the rider-specific gates (go online, accept an offer) and the
+        # booking gate still matter because they catch a token minted *before*
+        # the ban, which stays valid until it expires on its own.
+        if user.is_banned:
+            raise ForbiddenError(
+                "This account is suspended. Contact support.",
+                details={"reason": "banned"},
+            )
         token = create_access_token(subject=str(user.id), settings=self._settings)
         return AuthResponse(access_token=token, user=UserRead.model_validate(user))
