@@ -379,7 +379,7 @@ class _ErrorState extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: context.soma.bgSoft,
+                  color: context.soma.surfaceRaised,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(

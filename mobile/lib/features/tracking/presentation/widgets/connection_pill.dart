@@ -28,7 +28,7 @@ class ConnectionPill extends StatelessWidget {
       TrackingConnection.connecting || TrackingConnection.reconnecting => (
         'Reconnecting…',
         context.soma.textSecondary,
-        context.soma.bgSoft,
+        context.soma.surfaceRaised,
         SizedBox(
           width: 10,
           height: 10,

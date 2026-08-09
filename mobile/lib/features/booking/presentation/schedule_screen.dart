@@ -152,7 +152,7 @@ class _ScheduleOption extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: selected ? context.soma.primary : context.soma.bgSoft,
+                color: selected ? context.soma.primary : context.soma.surfaceRaised,
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(

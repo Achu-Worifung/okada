@@ -31,7 +31,14 @@ class PlaceTile extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: context.soma.bgSoft,
+                // `surfaceRaised`, not `bgSoft`. The two are interchangeable in
+                // light (both one hair off white), and they are not in dark:
+                // `bgSoft` resolves to the scheme's own backdrop, which is the
+                // scaffold colour, so the chip disappeared and left the glyph
+                // floating. `surfaceRaised` is the token that means "one tonal
+                // step above the canvas" in both schemes, which is what a chip
+                // is. See the same swap across the other seven fills.
+                color: context.soma.surfaceRaised,
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 18, color: context.soma.textSlate),

@@ -87,7 +87,7 @@ class Skeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = context.soma.bgSoft;
+    final base = context.soma.surfaceRaised;
     final lift = context.soma.divider;
     return Container(
       width: width,

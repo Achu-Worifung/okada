@@ -115,6 +115,41 @@ void main() {
     expect(_contrast(p.primaryTextOnTint, p.primaryTint), greaterThan(4.5));
   });
 
+  test('the chip fill is a step off the canvas, not the canvas', () {
+    // The icon chips, empty-state circles, unselected chips, the reconnecting
+    // pill and the skeleton base all draw a fill that has to read as sitting
+    // *on* the background. They used to take `bgSoft`, which is the scheme's
+    // own backdrop — the same colour as the scaffold in dark — so in dark they
+    // rendered as nothing and left their glyphs floating. `surfaceRaised` is
+    // the token that means one tonal step up, and it has to actually be one.
+    for (final (name, p, canvas) in [
+      ('light', SomaPalette.light, SomaColors.surface),
+      ('dark', SomaPalette.dark, SomaDarkColors.bg),
+    ]) {
+      expect(
+        p.surfaceRaised,
+        isNot(canvas),
+        reason: 'the $name chip fill collapses onto its own background',
+      );
+      // Text still has to survive the fill it landed on. The greys were tuned
+      // against the soft fills, and this is now one of them.
+      expect(_contrast(p.ink, p.surfaceRaised), greaterThan(4.5),
+          reason: '$name ink on the chip fill');
+      expect(_contrast(p.textSecondary, p.surfaceRaised), greaterThan(4.5),
+          reason: '$name secondary on the chip fill');
+      expect(_contrast(p.textMuted, p.surfaceRaised), greaterThan(4.5),
+          reason: '$name muted on the chip fill');
+      expect(_contrast(p.textSlate, p.surfaceRaised), greaterThan(4.5),
+          reason: '$name slate glyph on the chip fill');
+    }
+
+    // The map's rider collar is the one caller that genuinely wants the
+    // backdrop, and it keeps `bgSoft`. Pinned so a future tidy-up doesn't
+    // "consistently" sweep it into the chip token and turn the collar into a
+    // headlight on the dark map.
+    expect(SomaPalette.dark.bgSoft, SomaDarkColors.bg);
+  });
+
   test('the bundled type ramp is what renders', () {
     // The ramp used to be built through google_fonts, which fetched five files
     // from fonts.gstatic.com on first launch and fell back to Roboto when that

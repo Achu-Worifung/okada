@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/providers.dart';
 import '../../../core/theme/palette.dart';
+import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/error_snack.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -21,11 +22,10 @@ import '../../support/domain/legal_content.dart';
 /// comfortable band of 65–75, which is the large-screen version of the same
 /// mistake the framed box used to make on a phone. 560dp is roughly 70
 /// characters of Hanken Grotesk at 16dp.
-double _gutter(BuildContext context) {
-  const maxColumn = 560.0;
-  final side = (MediaQuery.sizeOf(context).width - maxColumn) / 2;
-  return side > 26 ? side : 26;
-}
+/// Now [somaGutter], shared with the permission primers next door in the flow —
+/// two consecutive onboarding screens disagreeing about their measure was
+/// visible on any tablet.
+double _gutter(BuildContext context) => somaGutter(context);
 
 /// The status line under the document — the one that says where you are, or
 /// that you have reached the end. Keyed so tests can read it without matching

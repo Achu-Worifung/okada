@@ -18,12 +18,34 @@ class PushService {
   bool _wired = false;
   bool _handlersWired = false;
 
-  /// Called once the user is authenticated. Requests permission (idempotent),
-  /// registers the current token, and keeps it fresh on rotation.
+  /// Called once the user is authenticated, and again the moment the
+  /// notification permission is granted. Registers the current token and keeps
+  /// it fresh on rotation.
+  ///
+  /// **This never prompts.** It used to open with `requestPermission()`, which
+  /// fired the instant the user signed in — two screens before the primer that
+  /// explains why we want notifications, landing an unexplained system dialog
+  /// on top of the terms document. On Android that also spent one of the two
+  /// asks the OS grants before the permission is blocked for good, so the
+  /// primer's button was frequently a no-op by the time the user reached it.
+  ///
+  /// The ask now belongs to the screens that earn it — the permission primer
+  /// and the Account row — and both call back here once it lands.
   Future<void> syncToken() async {
     try {
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission();
+
+      // Android mints a token regardless of POST_NOTIFICATIONS, so registering
+      // early is free and means a user who enables notifications later in
+      // system settings is already reachable. iOS won't produce one before
+      // authorization, and asking for it while the status is undetermined is
+      // itself a prompt — so on iOS, wait to be called back.
+      if (!kIsWeb && Platform.isIOS) {
+        final settings = await messaging.getNotificationSettings();
+        if (settings.authorizationStatus == AuthorizationStatus.notDetermined) {
+          return;
+        }
+      }
 
       final token = await messaging.getToken();
       if (token != null) {

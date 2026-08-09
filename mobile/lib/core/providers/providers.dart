@@ -7,8 +7,11 @@ import '../network/dio_client.dart';
 import '../network/ws_client.dart';
 import '../notifications/notifications_api.dart';
 import '../notifications/push_service.dart';
+import '../permissions/app_permissions.dart';
+import '../storage/nudge_storage.dart';
 import '../storage/onboarding_storage.dart';
 import '../storage/recent_recipients_storage.dart';
+import '../storage/rider_intent_storage.dart';
 import '../storage/terms_progress_storage.dart';
 import '../storage/token_storage.dart';
 
@@ -18,11 +21,21 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 final onboardingStorageProvider =
     Provider<OnboardingStorage>((ref) => OnboardingStorage());
 
+final nudgeStorageProvider = Provider<NudgeStorage>((ref) => NudgeStorage());
+
+/// Location and notification permissions. Overridden in tests that need to
+/// drive a branch the plugin can't reach under `flutter test`.
+final appPermissionsProvider =
+    Provider<AppPermissions>((ref) => const AppPermissions());
+
 final recentRecipientsStorageProvider =
     Provider<RecentRecipientsStorage>((ref) => RecentRecipientsStorage());
 
 final termsProgressStorageProvider =
     Provider<TermsProgressStorage>((ref) => TermsProgressStorage());
+
+final riderIntentStorageProvider =
+    Provider<RiderIntentStorage>((ref) => RiderIntentStorage());
 
 final dioProvider = Provider<Dio>(
   (ref) => DioClient.create(ref.read(tokenStorageProvider)),

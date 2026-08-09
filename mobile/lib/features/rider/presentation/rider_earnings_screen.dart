@@ -177,7 +177,7 @@ class _PayoutTile extends StatelessWidget {
     final (color, tint, label) = switch (payout.status) {
       'success' => (context.soma.primary, context.soma.primaryTint, 'Paid'),
       'failed' => (context.soma.danger, context.soma.dangerTint, 'Failed'),
-      _ => (context.soma.textSlate, context.soma.bgSoft, 'Pending'),
+      _ => (context.soma.textSlate, context.soma.surfaceRaised, 'Pending'),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),

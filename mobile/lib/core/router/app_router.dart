@@ -27,8 +27,10 @@ import '../../features/payment_methods/presentation/add_payment_method_screen.da
 import '../../features/payment_methods/presentation/payment_methods_screen.dart';
 import '../../features/rider/presentation/rider_earnings_screen.dart';
 import '../../features/rider/presentation/rider_home_screen.dart';
+import '../../features/rider/presentation/rider_intent_controller.dart';
 import '../../features/rider/presentation/rider_job_loader.dart';
 import '../../features/rider/presentation/rider_job_screen.dart';
+import '../../features/rider/presentation/rider_start_screen.dart';
 import '../../features/support/domain/legal_content.dart';
 import '../../features/support/presentation/help_support_screen.dart';
 import '../../features/support/presentation/legal_screen.dart';
@@ -41,6 +43,85 @@ const _authRoutes = {'/welcome', '/phone', '/otp'};
 /// Reachable both logged in (Account → Support) and logged out (the links on
 /// the phone screen) — the redirect leaves these alone in either state.
 const _publicRoutes = {'/legal/terms', '/legal/privacy'};
+
+/// Where a session belongs, given everything the router knows about it.
+///
+/// Pulled out of the [GoRouter] closure so it can be exercised directly. The
+/// alternative is asserting on destinations by pumping the real router, which
+/// builds whichever screen it lands on — and the interesting destinations here
+/// are the map, the socket and the uploader. That made the one piece of logic
+/// most likely to strand a user the one piece hardest to test.
+///
+/// Returns null to stay put. [riderIntent] is null while the flag is still
+/// being read off disk.
+String? somaRedirect({
+  required AuthState auth,
+  required bool? riderIntent,
+  required String loc,
+}) {
+  // Null means the intent flag hasn't been read off disk yet. Holding at the
+  // splash for it costs a frame or two and buys a resuming rider a single,
+  // correct destination instead of /home followed by a yank.
+  if (auth.initializing || riderIntent == null) {
+    return loc == '/' ? null : '/';
+  }
+
+  final loggedIn = auth.isAuthenticated;
+  // Freshly signed-up users are detoured through the one-time onboarding —
+  // first accepting the terms, then their name, then the permission primers —
+  // before they can reach any authenticated screen. Consent comes first so it
+  // gates the whole account, and existing users are re-detoured here whenever
+  // the terms version is bumped.
+  // Role is the app's mode, so it has to survive a restart: a rider who
+  // relaunches belongs on the rider home, not the sender's booking screen.
+  // Without this they land on /home with no way to go online except toggling
+  // the role twice from Account.
+  // Rider intent sits *after* the sign-up gates and *before* the role check,
+  // and both positions are deliberate. After, because a new rider still owes us
+  // consent, a name and the permission primers first. Before, because the intro
+  // is what commits `role = rider` — at this point the account is still a
+  // sender's, so reading the role here would route them to the sender home and
+  // strand the intent one screen short of the door.
+  final home = auth.needsTerms
+      ? '/onboarding/terms'
+      : auth.needsProfile
+          ? '/onboarding/name'
+          : auth.needsOnboarding
+              ? '/onboarding'
+              : riderIntent
+                  ? '/rider/start'
+                  : auth.user?.role == UserRole.rider
+                      ? '/rider'
+                      : '/home';
+  if (loc == '/') return loggedIn ? home : '/welcome';
+  if (_publicRoutes.contains(loc)) return null;
+
+  final goingToAuth = _authRoutes.contains(loc);
+  if (!loggedIn && !goingToAuth) return '/welcome';
+  if (loggedIn && goingToAuth) return home;
+  if (loc == '/onboarding/terms' ||
+      loc == '/onboarding/name' ||
+      loc == '/onboarding') {
+    return loc == home ? null : home;
+  }
+  if (loggedIn &&
+      (auth.needsTerms || auth.needsProfile || auth.needsOnboarding)) {
+    return home;
+  }
+  // The intro is valid only while the flag is pending, and this is the half of
+  // that rule that lets go of the user. Spending the flag — "Start
+  // verification" or "Not now" — recomputes `home` and moves them off it. Both
+  // controller calls set `state` before awaiting storage, so this has already
+  // run by the time the screen pushes the uploader: it lands on `/rider`, and
+  // Back from a half-filled form reaches the rider home rather than the intro.
+  if (loggedIn && loc == '/rider/start' && !riderIntent) return home;
+  // The other half: the flag is the gate wherever the user was standing when it
+  // was set, which is what lets Account → Switch role be a single call with no
+  // navigation of its own. It also means Back cannot escape the intro, so that
+  // screen owes the user an explicit way out; see "Not now".
+  if (loggedIn && riderIntent && loc != '/rider/start') return home;
+  return null;
+}
 
 /// The app router. Redirects react to auth state changes via [refreshListenable].
 final routerProvider = Provider<GoRouter>((ref) {
@@ -57,53 +138,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       refresh.value++;
     }
   });
+  // Declaring rider intent has to move the router on its own, because that is
+  // the whole mechanism: the two doors into the flow set a flag and nothing
+  // else, and this is what turns the flag into a destination.
+  ref.listen(riderIntentProvider, (prev, next) {
+    if (prev != next) refresh.value++;
+  });
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) {
-      final auth = ref.read(authControllerProvider);
-      final loc = state.matchedLocation;
-
-      if (auth.initializing) return loc == '/' ? null : '/';
-
-      final loggedIn = auth.isAuthenticated;
-      // Freshly signed-up users are detoured through the one-time onboarding —
-      // first accepting the terms, then their name, then the permission
-      // primers — before they can reach any authenticated screen. Consent
-      // comes first so it gates the whole account, and existing users are
-      // re-detoured here whenever the terms version is bumped.
-      // Role is the app's mode, so it has to survive a restart: a rider who
-      // relaunches belongs on the rider home, not the sender's booking screen.
-      // Without this they land on /home with no way to go online except
-      // toggling the role twice from Account.
-      final home = auth.needsTerms
-          ? '/onboarding/terms'
-          : auth.needsProfile
-              ? '/onboarding/name'
-              : auth.needsOnboarding
-                  ? '/onboarding'
-                  : auth.user?.role == UserRole.rider
-                      ? '/rider'
-                      : '/home';
-      if (loc == '/') return loggedIn ? home : '/welcome';
-      if (_publicRoutes.contains(loc)) return null;
-
-      final goingToAuth = _authRoutes.contains(loc);
-      if (!loggedIn && !goingToAuth) return '/welcome';
-      if (loggedIn && goingToAuth) return home;
-      if (loc == '/onboarding/terms' ||
-          loc == '/onboarding/name' ||
-          loc == '/onboarding') {
-        return loc == home ? null : home;
-      }
-      if (loggedIn &&
-          (auth.needsTerms || auth.needsProfile || auth.needsOnboarding)) {
-        return home;
-      }
-      return null;
-    },
+    redirect: (context, state) => somaRedirect(
+      auth: ref.read(authControllerProvider),
+      riderIntent: ref.read(riderIntentProvider),
+      loc: state.matchedLocation,
+    ),
     routes: [
       GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
       GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
@@ -165,6 +215,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ReportProblemScreen(deliveryId: state.pathParameters['id']!),
       ),
       GoRoute(path: '/rider', builder: (_, __) => const RiderHomeScreen()),
+      GoRoute(
+        path: '/rider/start',
+        builder: (_, __) => const RiderStartScreen(),
+      ),
       GoRoute(
         path: '/rider/earnings',
         builder: (_, __) => const RiderEarningsScreen(),

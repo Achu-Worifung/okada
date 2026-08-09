@@ -101,7 +101,7 @@ class HomeScreen extends ConsumerWidget {
                           height: SomaSpacing.fieldHeight,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           decoration: BoxDecoration(
-                            color: context.soma.bgSoft,
+                            color: context.soma.surfaceRaised,
                             borderRadius: BorderRadius.circular(
                               SomaSpacing.radiusButton,
                             ),

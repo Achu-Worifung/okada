@@ -6,9 +6,11 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/place_tile.dart';
 import 'widgets/appearance_selector.dart';
+import 'widgets/permission_rows.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/domain/auth_entities.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../rider/presentation/rider_intent_controller.dart';
 import '../../../core/theme/palette.dart';
 
 /// Account tab — profile summary plus profile, support and account actions.
@@ -62,27 +64,36 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   Future<void> _switchRole(AppUser user) async {
     if (_busy) return;
-    final newRole = user.role == UserRole.sender ? UserRole.rider : UserRole.sender;
-    final label = newRole == UserRole.rider ? 'Rider' : 'Sender';
+
+    // Becoming a rider goes through the same door as the welcome link: declare
+    // the intent and let the router carry them to `/rider/start`.
+    //
+    // This replaces a confirmation dialog that promised "you'll need to pass
+    // verification" without ever saying what that involved — which is exactly
+    // what the intro screen shows. A dialog that describes a screen is worse
+    // than the screen, and keeping both would leave two rider onboardings to
+    // maintain and only one of them tested.
+    if (user.role == UserRole.sender) {
+      await ref.read(riderIntentProvider.notifier).declare();
+      return;
+    }
+
+    // Rider → Sender keeps its dialog. It's a mode switch with nothing to
+    // explain and nothing to upload, and `RiderHomeScreen` already blocks it
+    // outright while a delivery is live.
     final ok = await _confirm(
-      title: 'Switch to $label mode?',
-      message: newRole == UserRole.rider
-          ? 'Switch to rider mode to start earning. You’ll need to pass '
-              'verification before you can go online and accept deliveries.'
-          : 'You will go back to sending packages.',
+      title: 'Switch to Sender mode?',
+      message: 'You will go back to sending packages.',
       confirmLabel: 'Switch',
     );
     if (!ok || !mounted) return;
 
     setState(() => _busy = true);
     try {
-      await ref.read(authControllerProvider.notifier).updateProfile(role: newRole);
-      if (!mounted) return;
-      if (newRole == UserRole.rider) {
-        context.go('/rider');
-      } else {
-        _showSnack('You are now in Sender mode.');
-      }
+      await ref
+          .read(authControllerProvider.notifier)
+          .updateProfile(role: UserRole.sender);
+      if (mounted) _showSnack('You are now in Sender mode.');
     } catch (error) {
       if (mounted) _showSnack(asApiException(error).message);
     } finally {
@@ -202,6 +213,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   icon: Icons.swap_horiz,
                   onTap: () => _switchRole(user),
                 ),
+                const SizedBox(height: 18),
+                // Above Appearance, because these two decide whether the app
+                // can do its job and Appearance decides how it looks.
+                const _SectionLabel('Permissions'),
+                const PermissionRows(),
                 const SizedBox(height: 18),
                 const _SectionLabel('Appearance'),
                 const AppearanceSelector(),
