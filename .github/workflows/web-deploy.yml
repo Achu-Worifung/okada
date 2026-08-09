@@ -106,4 +106,4 @@ jobs:
       - name: Report where it landed
         run: |
           doctl apps get "${{ secrets.DO_APP_ID }}" \
-            --format ID,Spec.Name,DefaultIngress,CreatedAt
+            --format ID,Spec.Name,DefaultIngress,Created
