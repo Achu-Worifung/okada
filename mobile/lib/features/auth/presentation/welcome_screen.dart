@@ -113,8 +113,14 @@ class WelcomeScreen extends ConsumerWidget {
                       // The screen sold speed three times and safety not at
                       // all, on a product whose own brief names handing a
                       // stranger your parcel as the core anxiety. These
-                      // three lines are the answer, and they live in the
-                      // band that used to be empty.
+                      // lines are the answer, and they live in the band
+                      // that used to be empty.
+                      //
+                      // Both are answers to *can I trust this*. A third line
+                      // about payment methods used to sit here and was the
+                      // odd one out — a convenience fact standing in a trust
+                      // group, and a detail the sender meets again at
+                      // Confirm & pay, where it's actually a decision.
                       const _Proof(
                         icon: Icons.verified_user_outlined,
                         text:
@@ -124,10 +130,6 @@ class WelcomeScreen extends ConsumerWidget {
                       const _Proof(
                         icon: Icons.location_searching,
                         text: 'Watch your package move, the whole way.',
-                      ),
-                      const _Proof(
-                        icon: Icons.payments_outlined,
-                        text: 'Pay cash or Mobile Money on delivery.',
                         last: true,
                       ),
                       // A floor under the slack, then the slack. `Spacer`
