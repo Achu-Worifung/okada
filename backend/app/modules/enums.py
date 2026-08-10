@@ -60,6 +60,47 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
 }
 
 
+class OrderStatus(StrEnum):
+    """Lifecycle of a marketplace order, from checkout to hand-off.
+
+    An order is placed (and paid) by a customer, worked through preparation by
+    the seller, and — once marked ready — spawns a delivery that carries it to
+    the customer. The tail states (``OUT_FOR_DELIVERY``, ``DELIVERED``) are
+    driven by the linked delivery's own lifecycle, so rider tracking is never
+    duplicated here.
+    """
+
+    PLACED = "placed"                    # paid, waiting for the seller to accept
+    ACCEPTED = "accepted"                # seller confirmed the order
+    PREPARING = "preparing"              # seller is putting it together
+    READY = "ready"                      # ready for pickup — a delivery is dispatched
+    OUT_FOR_DELIVERY = "out_for_delivery"  # a rider has the order (from the delivery)
+    DELIVERED = "delivered"              # completed (from the delivery)
+    CANCELLED = "cancelled"
+
+
+# Allowed forward transitions — the single source of truth for order lifecycle
+# rules, mirroring DELIVERY_TRANSITIONS.
+ORDER_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
+    OrderStatus.PLACED: {OrderStatus.ACCEPTED, OrderStatus.CANCELLED},
+    OrderStatus.ACCEPTED: {OrderStatus.PREPARING, OrderStatus.CANCELLED},
+    OrderStatus.PREPARING: {OrderStatus.READY, OrderStatus.CANCELLED},
+    OrderStatus.READY: {OrderStatus.OUT_FOR_DELIVERY, OrderStatus.CANCELLED},
+    OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED, OrderStatus.CANCELLED},
+    OrderStatus.DELIVERED: set(),
+    OrderStatus.CANCELLED: set(),
+}
+
+# Orders in these states can still be cancelled by the customer (before a rider
+# is carrying the goods).
+ORDER_CANCELLABLE_STATUSES: set[OrderStatus] = {
+    OrderStatus.PLACED,
+    OrderStatus.ACCEPTED,
+    OrderStatus.PREPARING,
+    OrderStatus.READY,
+}
+
+
 class StopStatus(StrEnum):
     """State of a single drop-off within a multi-stop delivery.
 

@@ -21,6 +21,10 @@ _bearer = HTTPBearer(auto_error=False)
 # account, and a phone login must never reach the portal's key management.
 SCOPE_USER = "user"
 SCOPE_DEVELOPER = "developer"
+# A seller's web-dashboard session. Kept apart from SCOPE_USER/SCOPE_DEVELOPER by
+# the same claim mechanism: a seller portal token can manage a store and its
+# orders, but can never book deliveries as a person or manage API keys.
+SCOPE_SELLER = "seller"
 
 
 def create_access_token(

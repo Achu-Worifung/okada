@@ -13,6 +13,7 @@ from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.developers.models import DeveloperAccount
 from app.modules.disputes.models import RiderDispute
 from app.modules.notifications.models import Announcement, DeviceToken, Notification
+from app.modules.orders.models import Order, OrderEvent, OrderItem
 from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
 from app.modules.payouts.models import Payout
@@ -20,6 +21,8 @@ from app.modules.places.models import SavedPlace
 from app.modules.platform.models import PlatformSettings
 from app.modules.regions.models import Region
 from app.modules.riders.models import Rider, RiderShift
+from app.modules.sellers.models import SellerAccount
+from app.modules.stores.models import Store, StoreItem
 from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
 
@@ -41,6 +44,12 @@ __all__ = [
     "Payment",
     "SavedPaymentMethod",
     "Payout",
+    "SellerAccount",
+    "Store",
+    "StoreItem",
+    "Order",
+    "OrderItem",
+    "OrderEvent",
     "Announcement",
     "DeviceToken",
     "Notification",

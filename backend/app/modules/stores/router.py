@@ -1,0 +1,120 @@
+"""HTTP routes for stores and their catalog.
+
+Two routers:
+
+* ``seller_router`` (``/seller`` prefix, seller session) — a seller manages their
+  own store profile and catalog.
+* ``router`` (``/stores`` prefix, mobile user session) — customers browse open
+  stores and their items.
+"""
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, status
+
+from app.core.deps import PaginationDep
+from app.core.security import CurrentUserId
+from app.modules.sellers.deps import CurrentSeller, StoreServiceDep
+from app.modules.stores.schemas import (
+    StoreItemCreate,
+    StoreItemRead,
+    StoreItemUpdate,
+    StoreRead,
+    StoreUpdate,
+    StoreWithItemsRead,
+)
+
+# --- Seller-facing store + catalog management -----------------------------
+
+seller_router = APIRouter(prefix="/seller", tags=["seller"])
+
+
+@seller_router.get("/store", response_model=StoreRead)
+async def get_store(account: CurrentSeller, service: StoreServiceDep) -> StoreRead:
+    store = await service.get_for_seller(account.id)
+    return StoreRead.model_validate(store)
+
+
+@seller_router.put("/store", response_model=StoreRead)
+async def update_store(
+    payload: StoreUpdate, account: CurrentSeller, service: StoreServiceDep
+) -> StoreRead:
+    store = await service.update_for_seller(account.id, payload)
+    return StoreRead.model_validate(store)
+
+
+@seller_router.get("/items", response_model=list[StoreItemRead])
+async def list_items(
+    account: CurrentSeller, service: StoreServiceDep
+) -> list[StoreItemRead]:
+    items = await service.list_items_for_seller(account.id)
+    return [StoreItemRead.model_validate(i) for i in items]
+
+
+@seller_router.post(
+    "/items", response_model=StoreItemRead, status_code=status.HTTP_201_CREATED
+)
+async def create_item(
+    payload: StoreItemCreate, account: CurrentSeller, service: StoreServiceDep
+) -> StoreItemRead:
+    item = await service.create_item(account.id, payload)
+    return StoreItemRead.model_validate(item)
+
+
+@seller_router.put("/items/{item_id}", response_model=StoreItemRead)
+async def update_item(
+    item_id: uuid.UUID,
+    payload: StoreItemUpdate,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+) -> StoreItemRead:
+    item = await service.update_item(account.id, item_id, payload)
+    return StoreItemRead.model_validate(item)
+
+
+@seller_router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_item(
+    item_id: uuid.UUID, account: CurrentSeller, service: StoreServiceDep
+) -> None:
+    await service.delete_item(account.id, item_id)
+
+
+# --- Customer-facing browse -----------------------------------------------
+
+router = APIRouter(prefix="/stores", tags=["stores"])
+
+
+@router.get("", response_model=list[StoreRead])
+async def list_stores(
+    _user_id: CurrentUserId,
+    service: StoreServiceDep,
+    pagination: PaginationDep,
+    region_id: uuid.UUID | None = None,
+) -> list[StoreRead]:
+    """Open, deliverable stores for the shop screen."""
+    stores = await service.list_open_stores(
+        region_id=region_id, limit=pagination.limit, offset=pagination.offset
+    )
+    return [StoreRead.model_validate(s) for s in stores]
+
+
+@router.get("/{store_id}", response_model=StoreWithItemsRead)
+async def get_store_detail(
+    store_id: uuid.UUID, _user_id: CurrentUserId, service: StoreServiceDep
+) -> StoreWithItemsRead:
+    store = await service.get_open_store(store_id)
+    # Only surface available items to customers.
+    available = [i for i in store.items if i.is_available]
+    payload = StoreWithItemsRead.model_validate(store)
+    payload.items = [StoreItemRead.model_validate(i) for i in available]
+    return payload
+
+
+@router.get("/{store_id}/items", response_model=list[StoreItemRead])
+async def list_store_items(
+    store_id: uuid.UUID, _user_id: CurrentUserId, service: StoreServiceDep
+) -> list[StoreItemRead]:
+    await service.get_open_store(store_id)  # 404s a closed/unknown store
+    items = await service.list_available_items(store_id)
+    return [StoreItemRead.model_validate(i) for i in items]

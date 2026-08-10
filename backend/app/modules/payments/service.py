@@ -31,7 +31,8 @@ class PaymentService:
     async def charge(
         self,
         *,
-        delivery_id: uuid.UUID,
+        delivery_id: uuid.UUID | None = None,
+        order_id: uuid.UUID | None = None,
         method: PaymentMethod,
         amount: float,
         payer_email: str,
@@ -39,10 +40,15 @@ class PaymentService:
     ) -> Payment:
         """Create a payment record, initiating a Paystack transaction when applicable.
 
-        With a saved MoMo account the wallet is debited directly; otherwise the
-        hosted-checkout transaction is initialized. Either way the reference is
-        the delivery id, so the webhook reconciles both the same way.
+        Charges a delivery (courier flow) or an order (shop flow) — pass exactly
+        one id. With a saved MoMo account the wallet is debited directly;
+        otherwise the hosted-checkout transaction is initialized. Either way the
+        reference is that id, so the webhook reconciles them the same way.
         """
+        reference = delivery_id or order_id
+        if reference is None:
+            raise ValueError("charge() needs a delivery_id or an order_id.")
+
         status = PaymentStatus.PENDING
         provider_ref: str | None = None
 
@@ -51,19 +57,20 @@ class PaymentService:
                 charge = await self._paystack.charge_momo(
                     email=payer_email,
                     amount=amount,
-                    reference=str(delivery_id),
+                    reference=str(reference),
                     phone=momo.phone,
                     provider=momo.provider.value,
                 )
             else:
                 charge = await self._paystack.initialize_payment(
-                    email=payer_email, amount=amount, reference=str(delivery_id)
+                    email=payer_email, amount=amount, reference=str(reference)
                 )
             provider_ref = charge.reference
             status = _PAYSTACK_TO_PAYMENT.get(charge.status, PaymentStatus.PENDING)
 
         payment = Payment(
             delivery_id=delivery_id,
+            order_id=order_id,
             method=method,
             amount=amount,
             status=status,

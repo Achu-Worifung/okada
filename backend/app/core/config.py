@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Developer-portal signup/login, per client IP — brute-force protection.
     developer_auth_limit: int = 10
     developer_auth_window_s: int = 300  # 10 attempts / 5 min
+    # Seller-dashboard signup/login, per client IP — same brute-force protection.
+    seller_auth_limit: int = 10
+    seller_auth_window_s: int = 300  # 10 attempts / 5 min
 
     # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
     # Raising it is safe: each stored hash records the count it was made with,
