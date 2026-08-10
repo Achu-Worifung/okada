@@ -141,6 +141,22 @@ class _SummaryCard extends StatelessWidget {
                     '${value.completedDeliveries == 1 ? 'delivery' : 'deliveries'}',
             style: context.text.caption.copyWith(color: faded),
           ),
+          // Account for every cedi the rider earned but can't withdraw yet.
+          // Without these the balance is simply lower than the arithmetic above
+          // implies, and a rider who has just been paid for a delivery reads
+          // that as the app losing their money.
+          if (value != null && value.held > 0)
+            _BalanceNote(
+              icon: Icons.gpp_maybe_outlined,
+              text: '${money(value.held)} on hold while a delivery is reviewed',
+              color: onFill,
+            ),
+          if (value != null && value.pendingClearance > 0)
+            _BalanceNote(
+              icon: Icons.schedule_outlined,
+              text: '${money(value.pendingClearance)} still clearing',
+              color: onFill,
+            ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
@@ -159,6 +175,47 @@ class _SummaryCard extends StatelessWidget {
                 'Withdraw',
                 style: context.text.labelBold.copyWith(color: context.soma.primary),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line inside the summary card explaining why the available balance is
+/// short of what was earned.
+///
+/// Sits above the Withdraw button rather than below it, so the rider reads the
+/// reason before they reach for the money — the withdraw sheet refusing an
+/// amount is a worse place to learn that some of it is frozen.
+class _BalanceNote extends StatelessWidget {
+  const _BalanceNote({
+    required this.icon,
+    required this.text,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            // Optical alignment with the caption's cap height.
+            padding: const EdgeInsets.only(top: 1, right: 6),
+            child: Icon(icon, size: 15, color: color.withValues(alpha: 0.85)),
+          ),
+          Expanded(
+            child: Text(
+              text,
+              style: context.text.caption.copyWith(color: color),
             ),
           ),
         ],

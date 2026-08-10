@@ -173,6 +173,8 @@ class RiderEarnings {
     required this.totalEarned,
     required this.totalWithdrawn,
     required this.availableBalance,
+    this.held = 0,
+    this.pendingClearance = 0,
   });
 
   final int completedDeliveries;
@@ -180,11 +182,21 @@ class RiderEarnings {
   final double totalWithdrawn;
   final double availableBalance;
 
+  /// Fare frozen while a delivery is under review, and fare that has been
+  /// earned but hasn't finished clearing yet. Both are already excluded from
+  /// [availableBalance] — they exist so the screen can account for the gap
+  /// between what a rider earned and what they can take out today, rather than
+  /// leaving them to notice the shortfall at the withdraw sheet.
+  final double held;
+  final double pendingClearance;
+
   factory RiderEarnings.fromJson(Map<String, dynamic> json) => RiderEarnings(
         completedDeliveries: (json['completed_deliveries'] as num).toInt(),
         totalEarned: (json['total_earned'] as num).toDouble(),
         totalWithdrawn: (json['total_withdrawn'] as num?)?.toDouble() ?? 0,
         availableBalance: (json['available_balance'] as num?)?.toDouble() ?? 0,
+        held: (json['held'] as num?)?.toDouble() ?? 0,
+        pendingClearance: (json['pending_clearance'] as num?)?.toDouble() ?? 0,
       );
 }
 

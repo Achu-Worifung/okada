@@ -17,6 +17,7 @@ from app.core.logging import get_logger
 from app.providers.payments_paystack.base import (
     PaystackCharge,
     PaystackProvider,
+    PaystackRefund,
     PaystackStatus,
     PaystackTransfer,
     PaystackTransfersProvider,
@@ -177,6 +178,24 @@ class PaystackTransactionsProvider(_PaystackHttp, PaystackProvider):
             # the name against, so treat it as verified with what we were given.
             return ResolvedMomoAccount(account_name="")
         return ResolvedMomoAccount(account_name=name)
+
+    async def refund(self, *, reference: str, amount: float) -> PaystackRefund:
+        # `transaction` takes the original transaction's reference; amount is in
+        # the minor unit like every other figure here. Paystack queues the refund
+        # and settles it back to the payer's method over the following days, so a
+        # non-terminal status is the normal, successful answer.
+        body = {
+            "transaction": reference,
+            "amount": int(round(amount * 100)),
+            "currency": self._currency,
+        }
+        data = await self._post(f"{self._base_url}/refund", json=body)
+        return PaystackRefund(
+            reference=data.get("transaction", {}).get("reference", reference)
+            if isinstance(data.get("transaction"), dict)
+            else reference,
+            status=_STATUS_MAP.get(data.get("status", "pending"), PaystackStatus.PENDING),
+        )
 
 
 class PaystackTransfersApiProvider(_PaystackHttp, PaystackTransfersProvider):

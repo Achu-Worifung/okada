@@ -5,7 +5,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.config import Settings, get_settings
 from app.core.deps import PaginationDep
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.repository import DeliveryRepository
@@ -13,6 +12,7 @@ from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payouts.repository import PayoutRepository
 from app.modules.payouts.schemas import PayoutCreate, PayoutRead
 from app.modules.payouts.service import PayoutService
+from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.providers.payments_paystack.factory import build_paystack_transfers_provider
 
@@ -20,8 +20,11 @@ router = APIRouter(prefix="/riders", tags=["payouts"])
 
 
 def get_payout_service(
-    session: DbSession, settings: Annotated[Settings, Depends(get_settings)]
+    session: DbSession, settings: RuntimeSettingsDep
 ) -> PayoutService:
+    # Runtime rather than environment settings: the clearing period is a knob an
+    # operator turns in the admin console, and a payout service reading the
+    # env-time default would keep holding money against the old value.
     return PayoutService(
         repository=PayoutRepository(session),
         methods=SavedPaymentMethodRepository(session),
@@ -29,6 +32,7 @@ def get_payout_service(
         riders=RiderRepository(session),
         transfers=build_paystack_transfers_provider(settings),
         shifts=RiderShiftRepository(session),
+        settings=settings,
     )
 
 

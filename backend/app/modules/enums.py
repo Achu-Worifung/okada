@@ -93,6 +93,10 @@ class PaymentStatus(StrEnum):
     PENDING = "pending"
     PAID = "paid"
     FAILED = "failed"
+    # Money returned to the sender after a dispute was upheld. Distinct from
+    # FAILED, which means it never settled in the first place — the two look
+    # identical on a balance sheet and are opposites in a support conversation.
+    REFUNDED = "refunded"
 
 
 class MomoProvider(StrEnum):
@@ -146,6 +150,19 @@ DISPUTE_CLOSED_STATUSES: set[DisputeStatus] = {
     DisputeStatus.RESOLVED,
     DisputeStatus.DISMISSED,
 }
+
+
+class DisputeOutcome(StrEnum):
+    """Where the disputed fare goes once an operator closes the case.
+
+    Deliberately a separate axis from :class:`DisputeStatus`. RESOLVED means
+    "closed with action taken", and that action might be a ban, a warning, or a
+    refund — none of which can be told apart from the status alone. Money needs
+    an answer that is stated, not inferred, so the operator picks one.
+    """
+
+    RELEASE_TO_RIDER = "release_to_rider"  # no fault found — the fare is theirs
+    REFUND_SENDER = "refund_sender"        # upheld — the fare goes back
 
 
 class DocumentType(StrEnum):

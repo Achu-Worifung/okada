@@ -38,7 +38,13 @@ _STATUS_TO_PAYMENT: dict[str, PaymentStatus] = {
     "success": PaymentStatus.PAID,
     "failed": PaymentStatus.FAILED,
     "abandoned": PaymentStatus.FAILED,
-    "reversed": PaymentStatus.FAILED,
+    # A reversal is money that settled and then went back — an upheld dispute,
+    # or an operator refunding by hand in the Paystack dashboard. It used to be
+    # recorded as FAILED, which says the charge never worked: indistinguishable
+    # on a balance sheet from a card that was declined, and the opposite of the
+    # truth in a support conversation.
+    "reversed": PaymentStatus.REFUNDED,
+    "refunded": PaymentStatus.REFUNDED,
 }
 
 # Paystack ``data.status`` for transfer.* events → our settled PayoutStatus.

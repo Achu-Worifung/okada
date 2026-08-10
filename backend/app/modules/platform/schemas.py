@@ -50,6 +50,10 @@ class PlatformSettingsRead(BaseModel):
     default_region_rider_cap: int
     inactive_rider_max_days: int
 
+    # Dispute escrow
+    payout_clearing_hours: int
+    dispute_window_hours: int
+
     # Dispatch
     dispatch_offer_timeout_s: int
     dispatch_offer_grace_s: int
@@ -103,6 +107,11 @@ class PlatformSettingsUpdate(BaseModel):
     default_region_rider_cap: int | None = Field(default=None, ge=0, le=1_000_000)
     # 0 disables the dormant-rider sweep. Capped at ten years.
     inactive_rider_max_days: int | None = Field(default=None, ge=0, le=3_650)
+
+    # Escrow. 0 on either disables that half; capped at 30 days, past which a
+    # rider waiting on their own money is a supply problem, not a risk control.
+    payout_clearing_hours: int | None = Field(default=None, ge=0, le=720)
+    dispute_window_hours: int | None = Field(default=None, ge=0, le=720)
 
     dispatch_offer_timeout_s: int | None = Field(default=None, ge=5, le=300)
     dispatch_offer_grace_s: int | None = Field(default=None, ge=0, le=300)

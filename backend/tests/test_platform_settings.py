@@ -225,6 +225,60 @@ async def test_search_bias_is_set_or_cleared_as_a_pair(client: AsyncClient) -> N
     assert cleared.json()["maps_bias_lat"] is None
 
 
+@pytest.mark.usefixtures("_admin_key")
+async def test_reporting_window_cannot_outrun_the_clearing_period(
+    client: AsyncClient,
+) -> None:
+    """The escrow invariant. A window longer than the clearing period means a
+    delivery can be disputed after its fare has already been withdrawn, which
+    leaves nothing to hold and turns every upheld case into a clawback."""
+    # Both default to 24h; stretching only the window trips the merged check.
+    stretched = await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"dispute_window_hours": 72}
+    )
+    assert stretched.status_code == 422, stretched.text
+    assert "clearing" in stretched.json()["error"]["message"].lower()
+
+    # Raising the clearing period first is the documented way round.
+    both = await client.patch(
+        "/api/v1/admin/settings",
+        headers=_ADMIN,
+        json={"payout_clearing_hours": 72, "dispute_window_hours": 72},
+    )
+    assert both.status_code == 200, both.text
+    assert both.json()["dispute_window_hours"] == 72
+
+    # And shrinking the clearing period back under the window is the same
+    # broken state approached from the other side.
+    shrunk = await client.patch(
+        "/api/v1/admin/settings", headers=_ADMIN, json={"payout_clearing_hours": 12}
+    )
+    assert shrunk.status_code == 422, shrunk.text
+
+
+@pytest.mark.usefixtures("_admin_key")
+async def test_holding_can_be_switched_off_deliberately(client: AsyncClient) -> None:
+    """A clearing period of 0 is an explicit "we accept the risk", not the
+    silent version, so it is allowed to sit under any window."""
+    response = await client.patch(
+        "/api/v1/admin/settings",
+        headers=_ADMIN,
+        json={"payout_clearing_hours": 0, "dispute_window_hours": 48},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["payout_clearing_hours"] == 0
+
+
+def test_a_misordered_environment_refuses_to_boot() -> None:
+    """Same rule, one layer earlier: these values seed the row, so a deployment
+    that starts out wrong should fail loudly rather than seed a broken row."""
+    with pytest.raises(ValueError, match="PAYOUT_CLEARING_HOURS"):
+        Settings(payout_clearing_hours=24, dispute_window_hours=48)
+
+    # The equal case is the intended configuration, not a near-miss.
+    assert Settings(payout_clearing_hours=24, dispute_window_hours=24)
+
+
 # --- The audit log --------------------------------------------------------
 
 

@@ -84,6 +84,18 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Integer, default=30, nullable=False
     )
 
+    # --- Dispute escrow (hours) -------------------------------------------
+    # How long a completed fare sits before the rider can withdraw it, and how
+    # long the sender has to dispute. Keep the window at or below the clearing
+    # period so every disputable fare is still on the platform when it's
+    # disputed. 0 on either disables that half.
+    payout_clearing_hours: Mapped[int] = mapped_column(
+        Integer, default=24, nullable=False
+    )
+    dispute_window_hours: Mapped[int] = mapped_column(
+        Integer, default=24, nullable=False
+    )
+
     # --- Dispatch tuning (seconds / kilometres) ---------------------------
     dispatch_offer_timeout_s: Mapped[int] = mapped_column(
         Integer, default=20, nullable=False
@@ -174,6 +186,8 @@ SETTINGS_FIELD_BY_COLUMN: dict[str, str] = {
     "max_shift_hours": "max_shift_hours",
     "default_region_rider_cap": "default_region_rider_cap",
     "inactive_rider_max_days": "inactive_rider_max_days",
+    "payout_clearing_hours": "payout_clearing_hours",
+    "dispute_window_hours": "dispute_window_hours",
     "dispatch_offer_timeout_s": "dispatch_offer_timeout_s",
     "dispatch_offer_grace_s": "dispatch_offer_grace_s",
     "dispatch_radius_km": "dispatch_radius_km",

@@ -105,5 +105,14 @@ jobs:
 
       - name: Report where it landed
         run: |
+          # --format takes doctl's own column names, and it rejects anything
+          # else with `unknown column "X"` — only *after* the API call, so a
+          # wrong name here cannot fail locally against a nonexistent app id.
+          # It has to be one of exactly these:
+          #   ID, Spec.Name, DefaultIngress, ActiveDeployment.ID,
+          #   InProgressDeployment.ID, Created, Updated
+          # `doctl apps get --help` prints the list. It is "Updated", not
+          # "UpdatedAt", and "Created", not "CreatedAt" — both of those have
+          # been tried here and both broke the deploy.
           doctl apps get "${{ secrets.DO_APP_ID }}" \
-            --format ID,Spec.Name,DefaultIngress,CreatedAt
+            --format ID,Spec.Name,DefaultIngress,ActiveDeployment.ID,Updated

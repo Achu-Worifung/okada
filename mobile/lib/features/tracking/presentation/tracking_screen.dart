@@ -419,7 +419,10 @@ class _StatusSheet extends StatelessWidget {
                 ],
                 _RiderRating(deliveryId: delivery.id, initialRating: delivery.rating),
                 const SizedBox(height: 12),
-                _ReportProblem(deliveryId: delivery.id),
+                _ReportProblem(
+                  deliveryId: delivery.id,
+                  disputableUntil: delivery.disputableUntil,
+                ),
                 const SizedBox(height: 16),
               ],
               if (terminal)
@@ -990,9 +993,12 @@ class _RiderRatingState extends ConsumerState<_RiderRating> {
 /// report flow; once a report exists for this delivery it flips to a settled
 /// "we're on it" state so the sender can't (and needn't) file twice.
 class _ReportProblem extends ConsumerWidget {
-  const _ReportProblem({required this.deliveryId});
+  const _ReportProblem({required this.deliveryId, this.disputableUntil});
 
   final String deliveryId;
+
+  /// When reporting closes. Null means no deadline applies.
+  final DateTime? disputableUntil;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1039,6 +1045,36 @@ class _ReportProblem extends ConsumerWidget {
       );
     }
 
+    // Past the deadline the server refuses the report, so don't offer a form
+    // the sender would fill in and lose. Point them somewhere that still works
+    // instead of leaving a dead control on the screen.
+    final deadline = disputableUntil;
+    if (deadline != null && DateTime.now().isAfter(deadline)) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: context.soma.bgSofter,
+          borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.flag_outlined, size: 19, color: context.soma.textMuted),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(
+                'The window for reporting a problem with this delivery has '
+                'closed. Contact support if you still need help.',
+                style: context.text.small.copyWith(
+                  color: context.soma.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return InkWell(
       borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
       onTap: () => context.push('/report/$deliveryId'),
@@ -1053,9 +1089,23 @@ class _ReportProblem extends ConsumerWidget {
             Icon(Icons.flag_outlined, size: 19, color: context.soma.textSecondary),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(
-                'Report a problem with this delivery',
-                style: context.text.labelBold,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Report a problem with this delivery',
+                    style: context.text.labelBold,
+                  ),
+                  if (deadline != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Open until ${_deadlineLabel(deadline)}',
+                      style: context.text.small.copyWith(
+                        color: context.soma.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Icon(Icons.chevron_right, size: 20, color: context.soma.textMuted),
@@ -1064,6 +1114,20 @@ class _ReportProblem extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The reporting deadline in words a sender can act on. Hours while it's close
+/// enough to matter today, a date once it isn't — "until 11 August" is no use
+/// when the answer is "you have three hours".
+String _deadlineLabel(DateTime deadline) {
+  final left = deadline.difference(DateTime.now());
+  if (left.inHours < 1) return '${left.inMinutes.clamp(1, 59)} more minutes';
+  if (left.inHours < 24) {
+    final h = left.inHours;
+    return '$h more ${h == 1 ? 'hour' : 'hours'}';
+  }
+  final d = left.inDays;
+  return '$d more ${d == 1 ? 'day' : 'days'}';
 }
 
 class _Star extends StatelessWidget {

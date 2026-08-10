@@ -607,6 +607,12 @@ class DeliveryService:
         delivery.status = payload.status
         if payload.status is DeliveryStatus.DELIVERED:
             delivery.payment_status = PaymentStatus.PAID
+            # Starts the rider's clearing clock and the sender's dispute window.
+            # Set once: a transition into DELIVERED is guarded as terminal
+            # upstream, but pinning it defensively keeps a replay from moving
+            # money that has already cleared back out of reach.
+            if delivery.delivered_at is None:
+                delivery.delivered_at = datetime.now(UTC)
         # Once the packages are aboard, the first outstanding drop is actively
         # being ridden to, so it stops reading as merely "waiting" to its sender.
         if payload.status in (DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT):

@@ -56,6 +56,12 @@ class RiderEarningsRead(BaseModel):
     pay_mode: RiderPayMode = RiderPayMode.PER_DELIVERY
     delivery_earned: float = 0.0
     hourly_earned: float = 0.0
+    # Why ``available_balance`` is short of ``total_earned``, so the app can say
+    # so instead of leaving the rider to work it out. ``held`` is frozen while a
+    # delivery is under review; ``pending_clearance`` is earned but still
+    # settling. Both are already excluded from ``available_balance``.
+    held: float = 0.0
+    pending_clearance: float = 0.0
 
 
 class RiderRegionUpdate(BaseModel):

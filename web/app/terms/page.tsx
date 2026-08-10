@@ -13,7 +13,7 @@ export default function TermsPage() {
     <DocPage
       title="Terms of Service"
       intro={`The agreement between you and ${site.name} when you send or carry a package.`}
-      updated="30 July 2026"
+      updated="9 August 2026"
     >
       <p>
         By using {site.name} you agree to these terms. They apply to senders and to
@@ -71,9 +71,17 @@ export default function TermsPage() {
 
       <h2>Payment</h2>
       <p>
-        Fares are paid by Mobile Money or in cash to the rider. Rider earnings are
-        paid out on the schedule shown in the app, less the platform fee disclosed
-        at the time the job is accepted.
+        Deliveries are prepaid in the app by Mobile Money or card, through our
+        payment partner Paystack. Riders do not handle cash, so there is nothing
+        to settle at the door. Rider earnings are paid out on the schedule shown
+        in the app, less the platform fee disclosed at the time the job is
+        accepted.
+      </p>
+      <p>
+        A fare is earned on completion but does not become withdrawable straight
+        away. It clears after a short holding period, shown in the app, during
+        which the sender can report a problem with the delivery. Riders see what
+        is clearing and what is on hold on their earnings screen.
       </p>
 
       <h2>Loss and damage</h2>
@@ -83,6 +91,14 @@ export default function TermsPage() {
         Compensation is limited to the declared value of the package up to GHS
         1,000 per delivery, unless the law provides otherwise. Pack things
         properly — items sent unpacked or badly packed are not covered.
+      </p>
+      <p>
+        Filing a report freezes that delivery&rsquo;s fare while we review it. We
+        then decide one of two things and tell both parties: the fare is released
+        to the rider, or it is refunded to the sender through the method they paid
+        with. A fare already withdrawn before a report is upheld is set against the
+        rider&rsquo;s future earnings. Cash deliveries cannot be refunded through
+        the app.
       </p>
 
       <h2>Availability</h2>

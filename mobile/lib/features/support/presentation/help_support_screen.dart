@@ -60,14 +60,28 @@ class HelpSupportScreen extends StatelessWidget {
       answer:
           'Your earnings build up per delivery and are shown on the Earnings '
           'screen, where you can withdraw the balance straight to your '
-          'Mobile Money account.',
+          'Mobile Money account. A fare clears a short while after drop-off '
+          'before it can be withdrawn, and the Earnings screen shows anything '
+          'still clearing or on hold.',
+    ),
+    (
+      question: 'Why is some of my balance on hold?',
+      answer:
+          'A sender has reported a problem with one of your deliveries, so '
+          'that fare is frozen while we review it. We look at both sides and '
+          'then either release it to you or refund the sender — either way '
+          'you\'ll get a notification, and the Earnings screen shows the '
+          'amount in the meantime.',
     ),
     (
       question: 'How do refunds work?',
       answer:
-          'If a delivery fails for reasons on our side or the rider\'s, '
-          'you\'re entitled to a refund of the fare. Message us with the '
-          'delivery and we\'ll sort it out.',
+          'If something went wrong with a completed delivery, report it from '
+          'the delivery in Activity. That freezes the fare while we look into '
+          'it. If we find in your favour it goes back to the method you paid '
+          'with — through Paystack, so allow a few working days for it to '
+          'show up. Report it within the window shown on the delivery; after '
+          'that, message us instead.',
     ),
   ];
 
@@ -117,17 +131,6 @@ class HelpSupportScreen extends StatelessWidget {
                           onTap: () => _open(
                             context,
                             Uri.parse('https://wa.me/$whatsappDigits'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _ContactButton(
-                          icon: Icons.call_outlined,
-                          label: 'Call',
-                          onTap: () => _open(
-                            context,
-                            Uri(scheme: 'tel', path: SupportConfig.phone),
                           ),
                         ),
                       ),

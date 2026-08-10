@@ -114,8 +114,18 @@ void main() {
     test('the shipped version stamps the shipped document', () {
       // The gate re-prompts on the version string and the user reads the date;
       // they must not drift apart, so bump both together.
-      expect(termsVersion, '2026-08-05');
-      expect(termsOfService.updated, contains('2026'));
+      expect(termsVersion, '2026-08-09');
+      // And they must be the *same* date. Checking only for '2026' let the
+      // displayed date fall a version behind while this still passed, which is
+      // the one drift the comment above is warning about.
+      const months = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+      ];
+      final parts = termsVersion.split('-');
+      final expected =
+          '${int.parse(parts[2])} ${months[int.parse(parts[1]) - 1]} ${parts[0]}';
+      expect(termsOfService.updated, contains(expected));
     });
 
     test('the terms carry the risk-shifting spine', () {

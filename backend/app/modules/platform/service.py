@@ -107,6 +107,22 @@ def _check_consistent(row: PlatformSettings, changes: dict[str, object]) -> None
             "The dispatch deadline has to be at least as long as one offer "
             "timeout, or a delivery expires before the first rider can answer."
         )
+    # Escrow only works if every disputable fare is still on the platform when
+    # it gets disputed. Let the filing window outrun the clearing period and a
+    # sender can open a case against money the rider has already withdrawn:
+    # the hold finds nothing to hold, and an upheld dispute has to claw back
+    # from future earnings instead of simply not paying out. A clearing period
+    # of 0 switches holding off entirely and is allowed — that is an explicit
+    # "we accept the risk", not the silent version.
+    clearing = after("payout_clearing_hours")
+    window = after("dispute_window_hours")
+    if clearing > 0 and window > clearing:
+        raise ValidationError(
+            "The reporting window can't be longer than the payout clearing "
+            "period, or a delivery could be disputed after its fare has already "
+            "been paid out. Raise the clearing period first."
+        )
+
     # Half a coordinate is not a location, so the pair is set or cleared together.
     bias_lat = changes.get("maps_bias_lat", row.maps_bias_lat)
     bias_lng = changes.get("maps_bias_lng", row.maps_bias_lng)

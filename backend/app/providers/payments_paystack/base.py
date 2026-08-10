@@ -33,6 +33,19 @@ class ResolvedMomoAccount:
 
 
 @dataclass(frozen=True, slots=True)
+class PaystackRefund:
+    """A refund Paystack has accepted against an earlier transaction.
+
+    ``status`` is Paystack's own — a refund is usually queued rather than
+    settled on the spot, so PENDING here means accepted and in flight, not
+    failed. The ``transaction.refunded`` webhook is what settles it.
+    """
+
+    reference: str
+    status: PaystackStatus
+
+
+@dataclass(frozen=True, slots=True)
 class PaystackTransfer:
     reference: str
     status: PaystackStatus
@@ -72,6 +85,15 @@ class PaystackProvider(Protocol):
         Raises :class:`ProviderError` when we could not get an answer at all.
         The distinction matters to callers: "this account is bad" is grounds for
         refusing to save it, while "we couldn't reach Paystack" is not.
+        """
+        ...
+
+    async def refund(self, *, reference: str, amount: float) -> PaystackRefund:
+        """Return ``amount`` of the transaction at ``reference`` to the payer.
+
+        Raises :class:`ProviderError` if Paystack refuses or can't be reached —
+        a dispute resolution that meant to refund must not report success when
+        no money moved.
         """
         ...
 

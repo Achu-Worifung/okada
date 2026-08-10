@@ -14,7 +14,7 @@
 /// Every user is then re-prompted to read and accept the new version at their
 /// next sign-in, which is what keeps the acceptance record honest. Keep it in
 /// step with [termsOfService.updated].
-const termsVersion = '2026-08-05';
+const termsVersion = '2026-08-09';
 
 class LegalSection {
   const LegalSection(this.heading, this.body);
@@ -39,7 +39,7 @@ class LegalDoc {
 
 const termsOfService = LegalDoc(
   title: 'Terms of Service',
-  updated: 'Last updated: 5 August 2026',
+  updated: 'Last updated: 9 August 2026',
   intro:
       'Welcome to OkadaDrop. These terms are a binding agreement between you and '
       'OkadaDrop, the operator of the OkadaDrop app and platform in Ghana. They '
@@ -118,7 +118,12 @@ const termsOfService = LegalDoc(
       'details. If a delivery cannot be completed, you may request a refund of '
       'the fare through support; refunds are made at OkadaDrop\'s reasonable '
       'discretion or where the law requires, and a refund of the fare is not an '
-      'admission of liability for the value of the package.',
+      'admission of liability for the value of the package.\n\n'
+      'If you report a problem with a completed delivery (see "Reporting a '
+      'problem" below) and we decide in your favour, the fare is returned to '
+      'the payment method you paid with. Refunds are issued through Paystack '
+      'and can take several working days to appear, depending on your bank or '
+      'network. A delivery paid in cash cannot be refunded through the app.',
     ),
     LegalSection(
       'Riders and payouts',
@@ -127,7 +132,16 @@ const termsOfService = LegalDoc(
       'Rider earnings accrue per completed delivery and can be withdrawn to '
       'Mobile Money from the app. OkadaDrop may deduct a service fee from each '
       'fare, shown before a job is accepted. As independent providers, riders '
-      'are responsible for their own taxes and statutory contributions.',
+      'are responsible for their own taxes and statutory contributions.\n\n'
+      'A fare is earned when the delivery is completed, but it does not become '
+      'withdrawable straight away: it clears after a short holding period, '
+      'shown in the app, during which the sender can report a problem. If a '
+      'sender reports one, that fare is frozen until we have reviewed it — you '
+      'will be told when this happens and when it is settled. If we find in '
+      'your favour the fare is released to you; if we find in the sender\'s '
+      'favour it is refunded to them and is not paid to you. Where a fare has '
+      'already been withdrawn before a report is upheld, the amount is set '
+      'against your future earnings.',
     ),
     LegalSection(
       'Cancellations',
@@ -172,13 +186,29 @@ const termsOfService = LegalDoc(
       'account.',
     ),
     LegalSection(
+      'Reporting a problem with a delivery',
+      'A sender can report a problem with a completed delivery — damage, loss, '
+      'non-delivery, conduct, or being overcharged — from the delivery in the '
+      'app, within the reporting window shown there. Reports made after that '
+      'window can still be raised with support, but the fare may already have '
+      'been paid out.\n\n'
+      'Filing a report freezes that delivery\'s fare while we review it. We '
+      'look at what both parties tell us and decide one of two things: the fare '
+      'is released to the rider, or it is refunded to the sender. We aim to '
+      'decide promptly, and we tell both of you the result. Our decision '
+      'concerns the fare only — it is not a judgment on the value of the '
+      'package, and it does not stop either of you pursuing the other.',
+    ),
+    LegalSection(
       'Disputes between senders and riders',
       'Because the delivery is between the sender and the rider, any dispute '
       'about a package — its condition, delay, loss, or the conduct of either '
       'party — is primarily between them. OkadaDrop may, at its discretion, help '
       'the two of you resolve it and may act on our safety rules, but we are '
-      'not obliged to intervene and are not responsible for the outcome. You '
-      'release OkadaDrop from claims arising out of disputes with other users.',
+      'not obliged to intervene and are not responsible for the outcome. '
+      'Reviewing a report under "Reporting a problem" decides who the fare '
+      'belongs to and nothing more. You release OkadaDrop from claims arising '
+      'out of disputes with other users.',
     ),
     LegalSection(
       'Events outside our control',

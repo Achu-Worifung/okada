@@ -18,6 +18,7 @@ import {
   type AdminDispute,
   type AdminDisputePage,
   type DisputeReason,
+  type DisputeOutcome,
   type DisputeStatus,
 } from "@/lib/admin-api";
 
@@ -336,6 +337,15 @@ function DisputeDetail({
               {dispute.status}
               {dispute.resolved_at ? ` · ${relativeTime(dispute.resolved_at)}` : ""}
             </p>
+            {/* Where the money actually went. The status alone doesn't say, and
+                this is the first question anyone asks reopening a closed case. */}
+            {dispute.outcome && (
+              <p className="mt-1 text-small text-secondary">
+                {dispute.outcome === "refund_sender"
+                  ? `${money(dispute.total_fare)} refunded to the sender`
+                  : `${money(dispute.total_fare)} released to the rider`}
+              </p>
+            )}
             {dispute.resolution_note && (
               <p className="mt-2 rounded-field bg-surface p-3 text-small text-secondary">
                 {dispute.resolution_note}
@@ -366,6 +376,10 @@ function ResolveForm({
 }) {
   const [note, setNote] = useState("");
   const [banRider, setBanRider] = useState(false);
+  // Deliberately starts unset. The rider's fare has been frozen since this case
+  // was filed, and resolving decides where it goes — a default would let that
+  // decision be made by not reading the screen.
+  const [outcome, setOutcome] = useState<DisputeOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -375,6 +389,9 @@ function ResolveForm({
     try {
       await adminApi.resolveDispute(adminKey, dispute.id, {
         status,
+        // Dismissing is "no fault found", which the API already reads as
+        // releasing the fare — only an explicit resolution carries a choice.
+        outcome: status === "resolved" ? outcome : null,
         note: note.trim() || null,
         // Only offer a ban when actually resolving (upholding) the complaint.
         ban_rider: status === "resolved" ? banRider : false,
@@ -408,6 +425,50 @@ function ResolveForm({
         className="mt-2 w-full rounded-field border border-border bg-surface px-4 py-3 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
 
+      <fieldset className="mt-4">
+        <legend className="text-small font-bold text-ink">
+          Where does the fare go?{" "}
+          <span className="font-normal text-muted">(required to resolve)</span>
+        </legend>
+        <p className="mt-1 text-micro text-muted">
+          {money(dispute.total_fare)} has been on hold since this was filed.
+          Resolving releases it one way or the other.
+        </p>
+        <div className="mt-2 space-y-2">
+          {(
+            [
+              {
+                id: "release_to_rider",
+                label: "Release to the rider",
+                hint: "The complaint doesn’t change who earned the fare. Their balance frees up immediately.",
+              },
+              {
+                id: "refund_sender",
+                label: "Refund the sender",
+                hint: "Returns the fare through Paystack and keeps it off the rider’s balance. Cash orders can’t be refunded this way.",
+              },
+            ] as const
+          ).map((option) => (
+            <label
+              key={option.id}
+              className="flex items-start gap-2.5 text-small text-ink"
+            >
+              <input
+                type="radio"
+                name={`outcome-${dispute.id}`}
+                checked={outcome === option.id}
+                onChange={() => setOutcome(option.id)}
+                className="mt-0.5 h-4 w-4 flex-none accent-signal"
+              />
+              <span>
+                {option.label}
+                <span className="block text-micro text-muted">{option.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       {!dispute.rider_banned && (
         <label className="mt-3 flex items-start gap-2.5 text-small text-ink">
           <input
@@ -436,6 +497,7 @@ function ResolveForm({
           type="button"
           variant={banRider ? "danger" : "primary"}
           busy={busy}
+          disabled={outcome === null}
           onClick={() => resolve("resolved")}
         >
           {banRider ? "Resolve & ban rider" : "Resolve"}
@@ -448,6 +510,13 @@ function ResolveForm({
         >
           Dismiss
         </Button>
+        {outcome === null && (
+          // Says why the button is inert. A disabled control with no
+          // explanation reads as a broken console, not as a missing answer.
+          <span className="text-micro text-muted">
+            Choose where the fare goes, or dismiss the case.
+          </span>
+        )}
       </div>
     </div>
   );

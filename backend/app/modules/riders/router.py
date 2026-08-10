@@ -22,7 +22,7 @@ from app.modules.deliveries.schemas import (
     StopComplete,
 )
 from app.modules.enums import RiderPayMode
-from app.modules.payouts.repository import PayoutRepository
+from app.modules.payouts.router import PayoutServiceDep
 from app.modules.platform.deps import PlatformSettingsServiceDep
 from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.regions.deps import RegionServiceDep
@@ -403,24 +403,32 @@ async def rider_earnings(
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
     platform: PlatformSettingsServiceDep,
+    payouts: PayoutServiceDep,
     session: DbSession,
 ) -> RiderEarningsRead:
     """Completed-delivery count and earnings — fare from deliveries plus wages
-    from hourly shifts — with the withdrawable balance."""
-    completed, delivery_earned = await service.earnings_for_rider(user_id)
+    from hourly shifts — with the withdrawable balance.
+
+    The balance comes from :meth:`PayoutService.balance`, the same call the
+    withdrawal guard uses. This screen used to derive it inline, which was fine
+    while the sum was ``earned - withdrawn`` and became a bug the moment holds
+    existed: the rider would have been shown money that the withdraw endpoint
+    then refused to pay out."""
+    balance = await payouts.balance(user_id)
+    _, delivery_earned = await service.earnings_for_rider(user_id)
     hourly_earned = await RiderShiftRepository(session).total_earnings(user_id)
-    withdrawn = await PayoutRepository(session).withdrawn_total(user_id)
     # Pay mode is a platform-wide launch state, the same for every rider.
     settings = await platform.get()
     pay_mode = (
         RiderPayMode.HOURLY if settings.hourly_pay_enabled else RiderPayMode.PER_DELIVERY
     )
-    total = round(delivery_earned + hourly_earned, 2)
     return RiderEarningsRead(
-        completed_deliveries=completed,
-        total_earned=total,
-        total_withdrawn=withdrawn,
-        available_balance=round(total - withdrawn, 2),
+        completed_deliveries=balance.completed,
+        total_earned=balance.earned,
+        total_withdrawn=balance.withdrawn,
+        available_balance=balance.available,
+        held=balance.held,
+        pending_clearance=balance.pending_clearance,
         pay_mode=pay_mode,
         delivery_earned=round(delivery_earned, 2),
         hourly_earned=round(hourly_earned, 2),

@@ -425,6 +425,13 @@ export type DisputeReason =
 
 export type DisputeStatus = "open" | "under_review" | "resolved" | "dismissed";
 
+/**
+ * Where the disputed fare goes once the case closes. Separate from the status
+ * because "resolved" covers banning a rider and refunding a sender alike, and
+ * the rider's held fare cannot be released on a guess.
+ */
+export type DisputeOutcome = "release_to_rider" | "refund_sender";
+
 /** One rider dispute with both parties and its order context, for the console. */
 export type AdminDispute = {
   id: string;
@@ -433,6 +440,7 @@ export type AdminDispute = {
   reason: DisputeReason;
   description: string;
   status: DisputeStatus;
+  outcome: DisputeOutcome | null;
   resolution_note: string | null;
   created_at: string;
   resolved_at: string | null;
@@ -560,6 +568,8 @@ export const adminApi = {
     id: string,
     body: {
       status: DisputeStatus;
+      /** Required when closing as `resolved`; the API rejects it otherwise. */
+      outcome?: DisputeOutcome | null;
       note?: string | null;
       ban_rider?: boolean;
       ban_reason?: string | null;

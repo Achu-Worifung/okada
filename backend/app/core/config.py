@@ -8,7 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -234,6 +234,19 @@ class Settings(BaseSettings):
     # (or sign-up, if never online). Set to 0 to disable the sweep.
     inactive_rider_max_days: int = 30
 
+    # Dispute escrow. A completed fare is the rider's provisionally: it becomes
+    # withdrawable only once this many hours have passed since delivery, and a
+    # dispute filed in the meantime freezes it until an operator closes the case.
+    # The window is what makes the hold mean anything — payouts are instant
+    # Paystack transfers, so without a clearing period a rider can cash out
+    # before the sender has opened the box.
+    payout_clearing_hours: int = 24
+    # How long a sender has to dispute a completed delivery. Keep at or below
+    # payout_clearing_hours: a dispute filed after the fare has cleared can still
+    # be upheld, but the money to refund from may already be gone. Set to 0 to
+    # allow disputes indefinitely.
+    dispute_window_hours: int = 24
+
     @field_validator("maps_country_code", mode="before")
     @classmethod
     def _normalise_country_code(cls, value: object) -> object:
@@ -249,6 +262,23 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _escrow_window_fits_clearing(self) -> Settings:
+        """Refuse to boot on a filing window that outruns the clearing period.
+
+        These seed the platform-settings row, and a row seeded with the two out
+        of order accepts disputes against fares that have already been paid out.
+        The console enforces the same rule on every later edit; this catches the
+        deployment that starts out wrong. A clearing period of 0 turns holding
+        off deliberately and is left alone.
+        """
+        if 0 < self.payout_clearing_hours < self.dispute_window_hours:
+            raise ValueError(
+                "DISPUTE_WINDOW_HOURS cannot exceed PAYOUT_CLEARING_HOURS — a "
+                "delivery would be disputable after its fare had been paid out."
+            )
+        return self
 
     @property
     def sync_database_url(self) -> str:

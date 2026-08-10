@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
-from app.modules.enums import DisputeReason, DisputeStatus
+from app.modules.enums import DisputeOutcome, DisputeReason, DisputeStatus
 
 
 class RiderDispute(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -44,6 +44,14 @@ class RiderDispute(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         default=DisputeStatus.OPEN,
         index=True,
         nullable=False,
+    )
+
+    # Where the disputed fare goes. Null while the case is open; set when an
+    # operator closes it. This is what the payout hold reads — ``status`` alone
+    # can't say whose money it is, since RESOLVED covers banning a rider just as
+    # much as refunding a sender.
+    outcome: Mapped[DisputeOutcome | None] = mapped_column(
+        str_enum(DisputeOutcome, "dispute_outcome"), index=True, nullable=True
     )
 
     # Set when an operator closes the dispute (resolved/dismissed).

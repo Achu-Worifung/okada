@@ -27,8 +27,6 @@ from app.modules.admin.schemas import (
     AdminUserRead,
 )
 from app.modules.deliveries.models import Delivery
-from app.modules.notifications.models import DeviceToken
-from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.enums import (
     DeliveryStatus,
     DocumentStatus,
@@ -36,6 +34,8 @@ from app.modules.enums import (
     UserRole,
     VerificationStatus,
 )
+from app.modules.notifications.models import DeviceToken
+from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.riders.models import Rider
 from app.modules.users.models import User
 from app.modules.verification.models import RiderDocument

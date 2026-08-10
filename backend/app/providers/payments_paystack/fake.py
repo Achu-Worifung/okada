@@ -6,6 +6,7 @@ import uuid
 from app.providers.payments_paystack.base import (
     PaystackCharge,
     PaystackProvider,
+    PaystackRefund,
     PaystackStatus,
     PaystackTransfer,
     PaystackTransfersProvider,
@@ -40,6 +41,10 @@ class FakePaystackProvider(PaystackProvider):
         which is what a development environment should hand you.
         """
         return ResolvedMomoAccount(account_name="")
+
+    async def refund(self, *, reference: str, amount: float) -> PaystackRefund:
+        """Every refund is accepted. Tests that need a refusal patch this."""
+        return PaystackRefund(reference=reference, status=PaystackStatus.SUCCESSFUL)
 
 
 class FakePaystackTransfersProvider(PaystackTransfersProvider):

@@ -89,6 +89,15 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     verification_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
     proof_photo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # When the rider completed the delivery. This is what the payout clearing
+    # period and the dispute filing window both measure from, so it needs to be
+    # a fact that never moves: ``updated_at`` can't serve, because a rating or a
+    # payment write later would silently restart the rider's clearing clock.
+    # Null for anything that hasn't reached DELIVERED.
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=True
+    )
+
     # Sender's post-delivery rating of the rider (1-5), set at most once.
     rating: Mapped[int | None] = mapped_column(nullable=True)
     rating_note: Mapped[str | None] = mapped_column(String(255), nullable=True)

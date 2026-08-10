@@ -92,6 +92,47 @@ class _ReportProblemScreenState extends ConsumerState<ReportProblemScreen> {
                     'every report and follows up with the rider.',
                     style: context.text.body,
                   ),
+                  const SizedBox(height: 14),
+                  // What reporting actually does. This screen used to describe
+                  // only the review, which left the two outcomes people care
+                  // about — their money, and the rider's — to be discovered
+                  // afterwards.
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.soma.bgSofter,
+                      borderRadius: BorderRadius.circular(
+                        SomaSpacing.radiusField,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1, right: 10),
+                          child: Icon(
+                            Icons.lock_clock_outlined,
+                            size: 18,
+                            color: context.soma.textSecondary,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            "Reporting puts this delivery's fare on hold while "
+                            'we look into it. If we find in your favour it goes '
+                            'back to the way you paid; if not, it is released to '
+                            'the rider. Either way we let you know.',
+                            style: context.text.small.copyWith(
+                              color: context.soma.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 26),
                   Text('What happened?', style: context.text.labelBold),
                   const SizedBox(height: 12),

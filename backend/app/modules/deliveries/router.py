@@ -15,6 +15,7 @@ from app.core.security import CurrentUserId, DbSession
 from app.core.storage import build_file_storage
 from app.modules.api_keys.emitter import CeleryWebhookEmitter, NullWebhookEmitter
 from app.modules.calls.factory import build_call_teardown
+from app.modules.deliveries.models import Delivery
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import (
     DeliveryCreate,
@@ -25,6 +26,7 @@ from app.modules.deliveries.schemas import (
 )
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
+from app.modules.disputes.window import dispute_deadline
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
@@ -103,24 +105,40 @@ async def create_order(
     )
 
 
+def _for_sender(delivery: Delivery, settings: Settings) -> DeliveryRead:
+    """A delivery as its sender sees it, carrying the reporting deadline.
+
+    Only the sender's own reads get ``disputable_until``: it exists so the app
+    can stop offering a report flow that the API would refuse, and nobody else
+    has a use for it."""
+    read = DeliveryRead.model_validate(delivery)
+    return read.model_copy(
+        update={"disputable_until": dispute_deadline(delivery, settings)}
+    )
+
+
 @router.get("", response_model=list[DeliveryRead])
 async def list_deliveries(
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
+    settings: RuntimeSettingsDep,
     pagination: PaginationDep,
 ) -> list[DeliveryRead]:
     deliveries = await service.list_for_sender(
         user_id, limit=pagination.limit, offset=pagination.offset
     )
-    return [DeliveryRead.model_validate(d) for d in deliveries]
+    return [_for_sender(d, settings) for d in deliveries]
 
 
 @router.get("/{delivery_id}", response_model=DeliveryRead)
 async def get_delivery(
-    delivery_id: uuid.UUID, user_id: CurrentUserId, service: DeliveryServiceDep
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: DeliveryServiceDep,
+    settings: RuntimeSettingsDep,
 ) -> DeliveryRead:
     delivery = await service.get_for_sender(delivery_id, user_id)
-    return DeliveryRead.model_validate(delivery)
+    return _for_sender(delivery, settings)
 
 
 @router.get("/{delivery_id}/proof")

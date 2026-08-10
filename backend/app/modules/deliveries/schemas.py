@@ -164,6 +164,15 @@ class DeliveryRead(BaseModel):
     rating_note: str | None
 
     created_at: datetime
+    # When the rider completed it, and the deadline for the sender to report a
+    # problem with it. ``disputable_until`` is populated only on the sender's
+    # own delivery reads — it is derived from the operator-tunable filing
+    # window, not stored, and null means there is no deadline (either the
+    # delivery hasn't completed, or the window is switched off). The app uses it
+    # so a sender isn't offered a report flow that will refuse their submission
+    # after they've typed it out.
+    delivered_at: datetime | None = None
+    disputable_until: datetime | None = None
     events: list[DeliveryEventRead] = []
     # Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
     # destination is the dropoff_*/recipient_* fields above.

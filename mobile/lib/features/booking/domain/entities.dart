@@ -292,6 +292,7 @@ class Delivery {
     this.ratingNote,
     this.orderGroupId,
     this.createdAt,
+    this.disputableUntil,
     this.events = const [],
     this.stops = const [],
   });
@@ -328,6 +329,16 @@ class Delivery {
   /// booking (drops that diverged in direction); null for a standalone one.
   final String? orderGroupId;
   final DateTime? createdAt;
+
+  /// The deadline for reporting a problem with this delivery. Null means there
+  /// is none — it hasn't been delivered, the window is switched off, or it
+  /// predates the server recording completion times.
+  ///
+  /// Reporting freezes the rider's fare, which is why it can't stay open
+  /// forever, and why the app checks this rather than letting a sender write
+  /// out a report the server will refuse.
+  final DateTime? disputableUntil;
+
   final List<DeliveryEvent> events;
 
   /// Earlier drop-offs (waypoints); empty for a single-drop delivery. The final
@@ -370,6 +381,9 @@ class Delivery {
         orderGroupId: json['order_group_id'] as String?,
         createdAt: json['created_at'] != null
             ? DateTime.tryParse(json['created_at'] as String)
+            : null,
+        disputableUntil: json['disputable_until'] != null
+            ? DateTime.tryParse(json['disputable_until'] as String)
             : null,
         events: (json['events'] as List? ?? [])
             .map((e) => DeliveryEvent.fromJson(e as Map<String, dynamic>))
