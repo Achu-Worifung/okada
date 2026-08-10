@@ -1,0 +1,188 @@
+/**
+ * The browser's client for the seller dashboard.
+ *
+ * Mirrors `lib/api.ts` (the developer portal): a self-serve email+password
+ * account whose session token lives in this browser's localStorage and is sent
+ * straight to the OkadaDrop backend, so the Next server never sees a credential
+ * and the page can be served as static HTML like the rest of the site.
+ */
+
+import { API_BASE_URL, ApiError, apiRequest } from "@/lib/api";
+
+export { API_BASE_URL, ApiError };
+
+/** Where the seller session token lives — its own key, separate from the
+ *  developer portal's, so the two dashboards don't clobber each other. */
+const TOKEN_KEY = "soma.seller.token";
+
+export function readSellerToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeSellerToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token === null) window.localStorage.removeItem(TOKEN_KEY);
+    else window.localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    /* storage blocked — the dashboard still works, just won't survive reload */
+  }
+}
+
+/* ---------------------------------------------------------------- types ---
+   Mirrors of the backend's response models — see app/modules/sellers,
+   app/modules/stores and app/modules/orders. Only the fields the dashboard
+   renders.
+   -------------------------------------------------------------------------- */
+
+export type Seller = {
+  id: string;
+  email: string;
+  created_at: string;
+  last_login_at: string | null;
+};
+
+export type SellerAuthResponse = {
+  access_token: string;
+  token_type: string;
+  seller: Seller;
+};
+
+export type Store = {
+  id: string;
+  seller_id: string;
+  name: string;
+  description: string | null;
+  logo_path: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  region_id: string | null;
+  is_open: boolean;
+  is_deliverable: boolean;
+  created_at: string;
+};
+
+export type StoreUpdate = {
+  name?: string;
+  description?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  is_open?: boolean;
+};
+
+export type StoreItem = {
+  id: string;
+  store_id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  photo_path: string | null;
+  is_available: boolean;
+  created_at: string;
+};
+
+export type StoreItemInput = {
+  name: string;
+  description?: string | null;
+  price: number;
+  is_available?: boolean;
+};
+
+export type OrderStatus =
+  | "placed"
+  | "accepted"
+  | "preparing"
+  | "ready"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled";
+
+export type OrderItem = {
+  id: string;
+  store_item_id: string | null;
+  name: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+};
+
+export type OrderEvent = {
+  status: OrderStatus;
+  note: string | null;
+  created_at: string;
+};
+
+export type Order = {
+  id: string;
+  customer_id: string;
+  store_id: string | null;
+  store_name: string;
+  status: OrderStatus;
+  item_subtotal: number;
+  delivery_fare: number;
+  total: number;
+  payment_method: "cash" | "paystack";
+  payment_status: "pending" | "paid" | "failed" | "refunded";
+  dropoff_address: string;
+  dropoff_lat: number;
+  dropoff_lng: number;
+  recipient_name: string;
+  recipient_phone: string;
+  note: string | null;
+  delivery_id: string | null;
+  created_at: string;
+  items: OrderItem[];
+  events: OrderEvent[];
+};
+
+export const sellerApi = {
+  register: (body: { email: string; password: string; store_name: string }) =>
+    apiRequest<SellerAuthResponse>("/seller/register", { method: "POST", body }),
+
+  login: (body: { email: string; password: string }) =>
+    apiRequest<SellerAuthResponse>("/seller/login", { method: "POST", body }),
+
+  me: (token: string) => apiRequest<Seller>("/seller/me", { token }),
+
+  getStore: (token: string) => apiRequest<Store>("/seller/store", { token }),
+
+  updateStore: (token: string, body: StoreUpdate) =>
+    apiRequest<Store>("/seller/store", { method: "PUT", body, token }),
+
+  listItems: (token: string) =>
+    apiRequest<StoreItem[]>("/seller/items", { token }),
+
+  createItem: (token: string, body: StoreItemInput) =>
+    apiRequest<StoreItem>("/seller/items", { method: "POST", body, token }),
+
+  updateItem: (token: string, id: string, body: Partial<StoreItemInput>) =>
+    apiRequest<StoreItem>(`/seller/items/${id}`, { method: "PUT", body, token }),
+
+  deleteItem: (token: string, id: string) =>
+    apiRequest<void>(`/seller/items/${id}`, { method: "DELETE", token }),
+
+  listOrders: (token: string, status?: OrderStatus) =>
+    apiRequest<Order[]>(
+      `/seller/orders${status ? `?order_status=${status}` : ""}`,
+      { token },
+    ),
+
+  accept: (token: string, id: string) =>
+    apiRequest<Order>(`/seller/orders/${id}/accept`, { method: "POST", token }),
+
+  prepare: (token: string, id: string) =>
+    apiRequest<Order>(`/seller/orders/${id}/prepare`, { method: "POST", token }),
+
+  ready: (token: string, id: string) =>
+    apiRequest<Order>(`/seller/orders/${id}/ready`, { method: "POST", token }),
+
+  cancel: (token: string, id: string) =>
+    apiRequest<Order>(`/seller/orders/${id}/cancel`, { method: "POST", token }),
+};
