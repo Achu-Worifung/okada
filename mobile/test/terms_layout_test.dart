@@ -96,7 +96,7 @@ void main() {
   }
 
   double readingArea(WidgetTester tester) =>
-      tester.getSize(find.byType(ListView)).height;
+      tester.getSize(find.byType(SingleChildScrollView)).height;
 
   for (final scale in [1.0, 2.0]) {
     testWidgets('the reading area holds still from first line to last '
@@ -109,11 +109,13 @@ void main() {
       // under the reader at the one moment they are looking for the button.
       final atStart = readingArea(tester);
 
-      await tester.drag(find.byType(ListView), Offset(0, -1500 * scale));
+      await tester.drag(
+          find.byType(SingleChildScrollView), Offset(0, -1500 * scale));
       await tester.pumpAndSettle();
       final midway = readingArea(tester);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -90000));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -90000));
       await tester.pumpAndSettle();
       final atEnd = readingArea(tester);
 

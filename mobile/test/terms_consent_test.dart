@@ -189,7 +189,8 @@ void main() {
       tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed != null;
 
   Future<void> scrollToEnd(WidgetTester tester) async {
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(
+        find.byType(SingleChildScrollView), const Offset(0, -20000));
     await tester.pumpAndSettle();
   }
 
@@ -210,7 +211,7 @@ void main() {
       // no words read. The fade that replaced it is decorative and
       // pointer-transparent, so a tap where the chip used to be does nothing.
       expect(find.text('Read to the end'), findsNothing);
-      final list = find.byType(ListView);
+      final list = find.byType(SingleChildScrollView);
       await tester.tapAt(tester.getBottomLeft(list).translate(120, -24));
       await tester.pumpAndSettle();
       expect(agreeEnabled(tester), isFalse);
@@ -258,7 +259,8 @@ void main() {
           .data!;
 
       expect(status(), contains('Scroll to the end'));
-      await tester.drag(find.byType(ListView), const Offset(0, -1200));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -1200));
       await tester.pumpAndSettle();
       expect(status(), contains('of ${termsOfService.sections.length}'));
     });
@@ -294,7 +296,8 @@ void main() {
 
     testWidgets('is recorded as scrolling happens', (tester) async {
       final (_, store) = await pumpGate(tester);
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.drag(
+          find.byType(SingleChildScrollView), const Offset(0, -600));
       await tester.pumpAndSettle();
       // The write is debounced off the scroll frames.
       await tester.pump(const Duration(seconds: 1));
