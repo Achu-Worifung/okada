@@ -157,9 +157,9 @@ class _TermsConsentScreenState extends ConsumerState<TermsConsentScreen>
   /// scroll callbacks into one check per frame.
   ///
   /// This has to run post-layout. A scroll listener fires while the position is
-  /// changing, before the viewport has built the children for the new offset,
-  /// so [GlobalKey.currentContext] there still answers for where the reader
-  /// *was* — which read as "the counter never moves off section 0".
+  /// still settling, before the frame that repaints the document at the new
+  /// offset, so a heading's `localToGlobal` there still answers for where the
+  /// reader *was* — which read as "the counter never moves off section 0".
   void _scheduleSectionUpdate() {
     if (_sectionCheckPending) return;
     _sectionCheckPending = true;
@@ -202,13 +202,12 @@ class _TermsConsentScreenState extends ConsumerState<TermsConsentScreen>
 
   /// Finds the section the top of the viewport is currently inside.
   ///
-  /// A lazy list only gives render objects to the children it has laid out —
-  /// roughly what is on screen plus the cache extent — so most of the nineteen
-  /// keys resolve to null at any moment. That is enough, because headings are
-  /// in document order: the first attached heading still *below* the fold bounds
-  /// the answer, and if every attached heading is above it, the reader is in the
-  /// last of them. When a fling outruns layout and nothing resolves, the last
-  /// known section stands rather than flickering back to the top.
+  /// The document is laid out whole (see [build]), so every heading key has a
+  /// render object: the loop walks them in document order and takes the last
+  /// heading resting at or above the top of the viewport. The null guards still
+  /// earn their keep — before the first frame the keys have no render object
+  /// yet — and if nothing resolves the last known section stands rather than
+  /// flickering back to the top.
   void _updateSection() {
     if (!mounted || !_scroll.hasClients) return;
     final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
@@ -421,7 +420,17 @@ class _TermsConsentScreenState extends ConsumerState<TermsConsentScreen>
                   // signal of how much document is left, and a reader who has
                   // stopped to read is exactly the person who wants to know.
                   thumbVisibility: true,
-                  child: ListView(
+                  // The whole document is laid out at once rather than built
+                  // lazily as it scrolls into view. A lazy list only measures
+                  // the children near the viewport and *estimates* the height of
+                  // the rest from their running average — and these sections
+                  // differ in length by an order of magnitude, so that estimate
+                  // lurched every time a long one scrolled past. The scrollbar
+                  // thumb is sized and placed from that total, so it resized and
+                  // hopped a few pixels a frame: the jitter. A finite legal
+                  // document is cheap to lay out whole, and doing so gives the
+                  // thumb one exact, stable extent to ride.
+                  child: SingleChildScrollView(
                     key: _listKey,
                     controller: _scroll,
                     // Every vertical value on this screen is a step of the
@@ -432,118 +441,124 @@ class _TermsConsentScreenState extends ConsumerState<TermsConsentScreen>
                       _gutter(context),
                       32,
                     ),
-                    children: [
-                      // The title and lead-in scroll away with the document
-                      // rather than holding a fixed band of the screen. That is
-                      // a large top app bar that fully collapses, without the
-                      // 64dp a real one would keep for a screen that has no
-                      // navigation and no actions to put in it — and it is what
-                      // stopped a 360x800 phone overflowing by 728px at 200%
-                      // system font size, where every fixed part grew at once.
-                      Text('Before you start', style: context.text.h1),
-                      const SizedBox(height: 18),
-                      // The screen's own voice, before the contract's.
-                      //
-                      // PRODUCT.md asks for plain, human language and names
-                      // first-time and mixed-literacy users; this is the screen
-                      // where the app was answering both with 1,421 words of
-                      // "indemnify and hold harmless". Three facts decide
-                      // whether a sender is comfortable handing over a parcel —
-                      // who carries it, who pays if it is lost, and what not to
-                      // send — and all three were reachable only by reading a
-                      // contract to the end.
-                      //
-                      // It also removes a repetition: the paragraph that used to
-                      // sit here said the terms "set out who is responsible when
-                      // a delivery goes wrong", and `doc.intro` says the same
-                      // thing a few lines below in the document's own words.
-                      Text('The short version', style: context.text.titleM),
-                      const SizedBox(height: 12),
-                      const _SummaryPoint(
-                        'We connect you with independent riders. We don’t carry '
-                        'your package ourselves.',
-                      ),
-                      const _SummaryPoint(
-                        'If a package is lost or damaged, the rider who took the '
-                        'job is responsible. What you can claim from OkadaDrop '
-                        'for a delivery is limited to the fare you paid.',
-                      ),
-                      const _SummaryPoint(
-                        'So don’t send anything you couldn’t bear to lose.',
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'This is a summary, not the agreement. The full terms '
-                        'are below — read them and agree at the bottom.',
-                        style: context.text.caption,
-                      ),
-                      const SizedBox(height: 32),
-                      // The document's own title, one step above its section
-                      // headings so the three levels on this screen actually
-                      // cascade: 27 (screen) → 21 (document) → 18 (section) →
-                      // 16 (body) → 13 (caption). Five sizes, ratios 1.29 /
-                      // 1.17 / 1.125 / 1.23 — a real scale, where the ramp's
-                      // 18/17/16/15/14 band is 1.06 apart and carries none.
-                      Text(doc.title, style: context.text.h2),
-                      const SizedBox(height: 6),
-                      Text(doc.updated, style: context.text.caption),
-                      const SizedBox(height: 18),
-                      Text(doc.intro, style: context.text.body),
-                      // 32 above a heading against 10 below it. The old pair was
-                      // 22 and 8 — a section break narrower than the 24dp body
-                      // line box, which left every heading floating between two
-                      // paragraphs owning neither.
-                      //
-                      // The headings were `labelBold` (14/w700): two pixels
-                      // *smaller* than the 16dp body they head. In a 19-section
-                      // document the headings are the whole navigation system —
-                      // how a reader finds "Limitation of liability" again and
-                      // gauges what is left — and below body size they stopped
-                      // reading as structure and became bold sentences. h3 puts
-                      // them at 18/w800/ink: larger, heavier and darker than the
-                      // body, three dimensions rather than a losing one.
-                      // `labelBold`'s fifty other uses are all short form labels
-                      // ("Package size", "Fare"), which is what it is for.
-                      for (final (i, section) in doc.sections.indexed) ...[
-                        const SizedBox(height: 32),
+                    child: Column(
+                      // The children filled the width for free inside the old
+                      // ListView; a Column centres by default, so stretch keeps
+                      // the paragraphs and headings full-width as before.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // The title and lead-in scroll away with the document
+                        // rather than holding a fixed band of the screen. That is
+                        // a large top app bar that fully collapses, without the
+                        // 64dp a real one would keep for a screen that has no
+                        // navigation and no actions to put in it — and it is what
+                        // stopped a 360x800 phone overflowing by 728px at 200%
+                        // system font size, where every fixed part grew at once.
+                        Text('Before you start', style: context.text.h1),
+                        const SizedBox(height: 18),
+                        // The screen's own voice, before the contract's.
+                        //
+                        // PRODUCT.md asks for plain, human language and names
+                        // first-time and mixed-literacy users; this is the screen
+                        // where the app was answering both with 1,421 words of
+                        // "indemnify and hold harmless". Three facts decide
+                        // whether a sender is comfortable handing over a parcel —
+                        // who carries it, who pays if it is lost, and what not to
+                        // send — and all three were reachable only by reading a
+                        // contract to the end.
+                        //
+                        // It also removes a repetition: the paragraph that used to
+                        // sit here said the terms "set out who is responsible when
+                        // a delivery goes wrong", and `doc.intro` says the same
+                        // thing a few lines below in the document's own words.
+                        Text('The short version', style: context.text.titleM),
+                        const SizedBox(height: 12),
+                        const _SummaryPoint(
+                          'We connect you with independent riders. We don’t carry '
+                          'your package ourselves.',
+                        ),
+                        const _SummaryPoint(
+                          'If a package is lost or damaged, the rider who took the '
+                          'job is responsible. What you can claim from OkadaDrop '
+                          'for a delivery is limited to the fare you paid.',
+                        ),
+                        const _SummaryPoint(
+                          'So don’t send anything you couldn’t bear to lose.',
+                        ),
+                        const SizedBox(height: 6),
                         Text(
-                          section.heading,
-                          key: _headingKeys[i],
-                          style: context.text.h3,
+                          'This is a summary, not the agreement. The full terms '
+                          'are below — read them and agree at the bottom.',
+                          style: context.text.caption,
                         ),
-                        const SizedBox(height: 10),
-                        Text(section.body, style: context.text.body),
+                        const SizedBox(height: 32),
+                        // The document's own title, one step above its section
+                        // headings so the three levels on this screen actually
+                        // cascade: 27 (screen) → 21 (document) → 18 (section) →
+                        // 16 (body) → 13 (caption). Five sizes, ratios 1.29 /
+                        // 1.17 / 1.125 / 1.23 — a real scale, where the ramp's
+                        // 18/17/16/15/14 band is 1.06 apart and carries none.
+                        Text(doc.title, style: context.text.h2),
+                        const SizedBox(height: 6),
+                        Text(doc.updated, style: context.text.caption),
+                        const SizedBox(height: 18),
+                        Text(doc.intro, style: context.text.body),
+                        // 32 above a heading against 10 below it. The old pair was
+                        // 22 and 8 — a section break narrower than the 24dp body
+                        // line box, which left every heading floating between two
+                        // paragraphs owning neither.
+                        //
+                        // The headings were `labelBold` (14/w700): two pixels
+                        // *smaller* than the 16dp body they head. In a 19-section
+                        // document the headings are the whole navigation system —
+                        // how a reader finds "Limitation of liability" again and
+                        // gauges what is left — and below body size they stopped
+                        // reading as structure and became bold sentences. h3 puts
+                        // them at 18/w800/ink: larger, heavier and darker than the
+                        // body, three dimensions rather than a losing one.
+                        // `labelBold`'s fifty other uses are all short form labels
+                        // ("Package size", "Fare"), which is what it is for.
+                        for (final (i, section) in doc.sections.indexed) ...[
+                          const SizedBox(height: 32),
+                          Text(
+                            section.heading,
+                            key: _headingKeys[i],
+                            style: context.text.h3,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(section.body, style: context.text.body),
+                        ],
+                        const SizedBox(height: 32),
+                        // A tiny anchor line so reaching the true bottom is
+                        // unambiguous once the last section has been read.
+                        Text(
+                          '— End of terms —',
+                          style: context.text.caption,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 18),
+                        // The other document the user is agreeing to by opening an
+                        // account, and the screen never mentioned it. Here rather
+                        // than in the bar because this is where a reader arrives
+                        // immediately before deciding, and the bar has no room to
+                        // spare. `/legal/privacy` is a public route precisely so
+                        // it stays reachable from behind this gate.
+                        Center(
+                          child: TextButton(
+                            onPressed: () => context.push('/legal/privacy'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(88, 48),
+                              foregroundColor: context.soma.primary,
+                            ),
+                            child: Text(
+                              'Read our Privacy Policy',
+                              style: context.text.label
+                                  .copyWith(color: context.soma.primary),
+                            ),
+                          ),
+                        ),
                       ],
-                      const SizedBox(height: 32),
-                      // A tiny anchor line so reaching the true bottom is
-                      // unambiguous once the last section has been read.
-                      Text(
-                        '— End of terms —',
-                        style: context.text.caption,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      // The other document the user is agreeing to by opening an
-                      // account, and the screen never mentioned it. Here rather
-                      // than in the bar because this is where a reader arrives
-                      // immediately before deciding, and the bar has no room to
-                      // spare. `/legal/privacy` is a public route precisely so
-                      // it stays reachable from behind this gate.
-                      Center(
-                        child: TextButton(
-                          onPressed: () => context.push('/legal/privacy'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(88, 48),
-                            foregroundColor: context.soma.primary,
-                          ),
-                          child: Text(
-                            'Read our Privacy Policy',
-                            style: context.text.label
-                                .copyWith(color: context.soma.primary),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
