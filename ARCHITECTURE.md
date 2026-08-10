@@ -167,6 +167,9 @@ Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO
 | `notifications` | FCM sender, device tokens, `Notifier` wired into delivery + dispatch |
 | `api_keys` | partner key issue/revoke, per-key rate limit, outbound webhooks |
 | `developers` | self-serve partner accounts (email+password) that own those keys |
+| `sellers` | self-serve store accounts (email+password, `scope=seller`) — the seller-dashboard login |
+| `stores` | store profile (with a pickup location) + `StoreItem` catalog; seller CRUD + customer browse |
+| `orders` | marketplace order aggregate (`OrderStatus`/`ORDER_TRANSITIONS`); checkout prices items + delivery fare and charges via `payments`; marking an order **ready** spawns a store→customer `Delivery` through the existing dispatch pipeline, so order tracking reuses live delivery tracking |
 
 Providers live in `backend/app/providers/` (`maps`, `payments_paystack`, `sms`), each a Protocol
 with fake + live implementations chosen by config.

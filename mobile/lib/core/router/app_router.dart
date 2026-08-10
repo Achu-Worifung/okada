@@ -31,6 +31,12 @@ import '../../features/rider/presentation/rider_intent_controller.dart';
 import '../../features/rider/presentation/rider_job_loader.dart';
 import '../../features/rider/presentation/rider_job_screen.dart';
 import '../../features/rider/presentation/rider_start_screen.dart';
+import '../../features/shop/presentation/cart_screen.dart';
+import '../../features/shop/presentation/checkout_screen.dart';
+import '../../features/shop/presentation/order_status_screen.dart';
+import '../../features/shop/presentation/orders_screen.dart';
+import '../../features/shop/presentation/store_screen.dart';
+import '../../features/shop/presentation/stores_screen.dart';
 import '../../features/support/domain/legal_content.dart';
 import '../../features/support/presentation/help_support_screen.dart';
 import '../../features/support/presentation/legal_screen.dart';
@@ -205,6 +211,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/book/stops/add', builder: (_, __) => const AddDropScreen()),
       GoRoute(path: '/book/schedule', builder: (_, __) => const ScheduleScreen()),
       GoRoute(path: '/book/confirm', builder: (_, __) => const ConfirmPayScreen()),
+      // Shop / marketplace ordering.
+      GoRoute(path: '/shop', builder: (_, __) => const StoresScreen()),
+      GoRoute(path: '/shop/orders', builder: (_, __) => const OrdersScreen()),
+      GoRoute(path: '/shop/cart', builder: (_, __) => const CartScreen()),
+      GoRoute(path: '/shop/checkout', builder: (_, __) => const CheckoutScreen()),
+      GoRoute(
+        path: '/shop/store/:id',
+        builder: (_, state) =>
+            StoreScreen(storeId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/shop/order/:id',
+        builder: (_, state) =>
+            OrderStatusScreen(orderId: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: '/track/:id',
         builder: (_, state) => TrackingScreen(deliveryId: state.pathParameters['id']!),

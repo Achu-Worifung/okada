@@ -1,0 +1,56 @@
+import 'package:dio/dio.dart';
+
+import '../domain/entities.dart';
+
+/// HTTP data source for stores, catalog and marketplace orders.
+///
+/// Like the other API clients, it takes a [Dio] and returns domain entities;
+/// errors are normalized centrally by the Dio interceptor, so there is no
+/// try/catch here.
+class ShopApi {
+  ShopApi(this._dio);
+
+  final Dio _dio;
+
+  Future<List<Store>> listStores() async {
+    final response = await _dio.get<List<dynamic>>('/stores');
+    return (response.data ?? [])
+        .map((e) => Store.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<StoreDetail> getStore(String id) async {
+    final response = await _dio.get<Map<String, dynamic>>('/stores/$id');
+    return StoreDetail.fromJson(response.data!);
+  }
+
+  Future<OrderQuote> quote(Map<String, dynamic> payload) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/orders/quote', data: payload);
+    return OrderQuote.fromJson(response.data!);
+  }
+
+  Future<ShopOrder> placeOrder(Map<String, dynamic> payload) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/orders', data: payload);
+    return ShopOrder.fromJson(response.data!);
+  }
+
+  Future<List<ShopOrder>> listOrders() async {
+    final response = await _dio.get<List<dynamic>>('/orders');
+    return (response.data ?? [])
+        .map((e) => ShopOrder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ShopOrder> getOrder(String id) async {
+    final response = await _dio.get<Map<String, dynamic>>('/orders/$id');
+    return ShopOrder.fromJson(response.data!);
+  }
+
+  Future<ShopOrder> cancelOrder(String id) async {
+    final response =
+        await _dio.post<Map<String, dynamic>>('/orders/$id/cancel');
+    return ShopOrder.fromJson(response.data!);
+  }
+}

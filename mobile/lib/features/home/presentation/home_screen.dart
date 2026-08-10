@@ -128,6 +128,50 @@ class HomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      // Second entry point: shop from stores and order items,
+                      // delivered by the same rider network as a package.
+                      InkWell(
+                        onTap: () => context.push('/shop'),
+                        borderRadius: BorderRadius.circular(
+                          SomaSpacing.radiusButton,
+                        ),
+                        child: Container(
+                          height: SomaSpacing.fieldHeight,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: context.soma.surfaceRaised,
+                            borderRadius: BorderRadius.circular(
+                              SomaSpacing.radiusButton,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.storefront_outlined,
+                                color: context.soma.textSecondary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Shop from stores',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.label.copyWith(
+                                    color: context.soma.textSlate,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: context.soma.textMuted,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       recents.when(
                         // Recent places land in the same rows they load
