@@ -1,7 +1,6 @@
 """Business logic for issuing, listing, revoking and configuring API keys."""
 from __future__ import annotations
 
-import secrets
 import uuid
 from datetime import UTC, datetime
 
@@ -11,7 +10,7 @@ from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.schemas import ApiKeyIssuedResponse
 from app.modules.api_keys.security import generate_key, generate_secret, hash_key
 from app.modules.enums import UserRole
-from app.modules.users.models import User
+from app.modules.users.models import User, synthetic_phone
 from app.modules.users.repository import UserRepository
 
 
@@ -30,7 +29,7 @@ class ApiKeyService:
             User(
                 # A synthetic, unique identity for the phone-unique users table —
                 # a partner logs in with an API key, never a phone number.
-                phone=f"api_{secrets.token_hex(7)}",
+                phone=synthetic_phone("api_"),
                 name=label,
                 role=UserRole.SENDER,
                 avatar_initial=(label.strip()[:1].upper() or None),

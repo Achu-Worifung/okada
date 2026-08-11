@@ -2,8 +2,25 @@
 
 import { useCallback, useId, useState } from "react";
 import { Icon } from "@/components/icons";
+import type { IconName } from "@/content/site";
 
 /** The form and feedback primitives the dashboard is built from. */
+
+/**
+ * The one busy mark. A ring rather than a label swap — a card can hold three
+ * buttons sharing one async call, and replacing every label with "Working…"
+ * tells the user nothing about which action is running (and changes the text
+ * under a screen reader's cursor). Reduced motion keeps the ring and drops the
+ * spin: still a visible "something is happening", no rotation.
+ */
+export function Spinner({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`h-4 w-4 flex-none animate-spin rounded-full border-2 border-current border-r-transparent opacity-70 motion-reduce:animate-none ${className}`}
+    />
+  );
+}
 
 export function Field({
   label,
@@ -46,6 +63,57 @@ export function Field({
         // one. A 1px hue change is not a focus indicator you can follow across
         // a nine-field form, so `focus-visible` keeps the global ring.
         className="mt-2 h-12 w-full rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
+      />
+      {hint && (
+        <p id={hintId} className="mt-1.5 text-micro text-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Field's sibling for prose. Exists because a hand-rolled `<label>` + `<textarea>`
+ * is exactly where the id pairing gets forgotten — and a 2000-character
+ * description typed into a single-line input is the other half of the same gap.
+ * Anything multi-line uses this; anything one-line uses Field.
+ */
+export function TextArea({
+  label,
+  hint,
+  value,
+  onChange,
+  rows = 3,
+  ...rest
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (value: string) => void;
+  rows?: number;
+} & Omit<
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "value" | "onChange" | "rows"
+>) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="block text-small font-bold tracking-[-0.01em] text-ink"
+      >
+        {label}
+      </label>
+      <textarea
+        {...rest}
+        id={id}
+        rows={rows}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={hint ? hintId : undefined}
+        className="mt-2 w-full rounded-field border border-border bg-surface px-4 py-3 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
       {hint && (
         <p id={hintId} className="mt-1.5 text-micro text-muted">
@@ -125,51 +193,114 @@ export function Button({
   variant?: "primary" | "secondary" | "danger";
   busy?: boolean;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const tone = {
-    primary:
-      "bg-signal text-white shadow-[0_10px_22px_rgba(0,128,72,0.28)] hover:bg-[#00693c]",
-    secondary: "border border-border text-ink hover:border-slate",
-    danger: "border border-[#f0cfce] text-[#a3211e] hover:bg-[#fdf3f2]",
-  }[variant];
+  // Busy and disabled are different things (DESIGN.md §5, Buttons). Busy keeps
+  // the fill and the glow — the action is happening — and adds a spinner beside
+  // the label it already had. Disabled has no action behind it, so it drops to a
+  // flat fill with a muted label: unmistakably inert, still readable.
+  const inert = rest.disabled && !busy;
+  const tone = inert
+    ? {
+        primary: "bg-soft text-muted shadow-none",
+        secondary: "border border-divider text-muted",
+        danger: "border border-divider text-muted",
+      }[variant]
+    : {
+        primary:
+          "bg-signal text-white shadow-[0_10px_22px_rgba(0,128,72,0.28)] hover:bg-[#00693c]",
+        secondary: "border border-border text-ink hover:border-slate",
+        danger: "border border-[#f0cfce] text-[#a3211e] hover:bg-[#fdf3f2]",
+      }[variant];
 
   return (
     <button
       {...rest}
       disabled={busy || rest.disabled}
-      className={`inline-flex h-12 items-center justify-center gap-2 rounded-button px-5 text-small font-bold transition-[transform,background-color,border-color] duration-200 ease-[var(--ease-out-quart)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-55 ${tone} ${rest.className ?? ""}`}
+      aria-busy={busy || undefined}
+      className={`inline-flex h-12 items-center justify-center gap-2 rounded-button px-5 text-small font-bold transition-[transform,background-color,border-color,color] duration-200 ease-[var(--ease-out-quart)] active:scale-[0.97] disabled:pointer-events-none ${tone} ${rest.className ?? ""}`}
     >
-      {busy ? "Working…" : children}
+      {busy && <Spinner />}
+      {children}
+    </button>
+  );
+}
+
+/**
+ * A quiet action — the third thing in a row, where a third bordered button
+ * would make all three shout. Same height as Button so a row stays on one
+ * baseline, and the same 44px+ hit area.
+ */
+export function QuietButton({
+  children,
+  tone = "neutral",
+  busy = false,
+  ...rest
+}: {
+  children: React.ReactNode;
+  tone?: "neutral" | "danger";
+  busy?: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const color =
+    tone === "danger"
+      ? "text-[#a3211e] hover:bg-[#fdf3f2]"
+      : "text-secondary hover:text-ink hover:bg-soft";
+  return (
+    <button
+      {...rest}
+      type={rest.type ?? "button"}
+      disabled={busy || rest.disabled}
+      aria-busy={busy || undefined}
+      className={`inline-flex h-12 items-center justify-center gap-2 rounded-button px-3.5 text-small font-bold transition-colors duration-150 disabled:pointer-events-none disabled:text-muted ${color} ${rest.className ?? ""}`}
+    >
+      {busy && <Spinner />}
+      {children}
     </button>
   );
 }
 
 export function Notice({
   tone,
+  icon,
   children,
+  action,
 }: {
-  tone: "error" | "success";
+  /**
+   * `info` exists because "finish setting up" is not a failure. Styling a
+   * first-run instruction as a red alert tells a new user something has gone
+   * wrong on a screen where nothing has. It stays neutral rather than taking a
+   * new hue: Signal Green means go/active/live, and the palette has no third
+   * accent to spend on this.
+   */
+  tone: "error" | "success" | "info";
+  icon?: IconName;
   children: React.ReactNode;
+  /** An inline recovery affordance — Retry, mostly. Errors that have one. */
+  action?: React.ReactNode;
 }) {
-  const error = tone === "error";
+  const style = {
+    error: "border-[#f0cfce] bg-[#fdf3f2] text-[#a3211e]",
+    success: "border-tint-border bg-tint text-tint-ink",
+    info: "border-border bg-soft text-ink",
+  }[tone];
+  const defaultIcon = { error: "alert", success: "check", info: "alert" } as const;
   return (
-    <p
+    <div
       // assertive for errors: the reader needs to know their submit failed
-      // before they try again.
-      role={error ? "alert" : "status"}
-      className={`flex items-start gap-2 rounded-field border p-3.5 text-small font-semibold ${
-        error
-          ? "border-[#f0cfce] bg-[#fdf3f2] text-[#a3211e]"
-          : "border-tint-border bg-tint text-tint-ink"
-      }`}
+      // before they try again. `info` is not a live update at all, so it takes
+      // no role — announcing it would interrupt for a static instruction.
+      role={tone === "error" ? "alert" : tone === "success" ? "status" : undefined}
+      className={`flex flex-wrap items-start gap-x-3 gap-y-2 rounded-field border p-3.5 text-small font-semibold ${style}`}
     >
-      <Icon
-        name={error ? "alert" : "check"}
-        size={17}
-        strokeWidth={2.2}
-        className="mt-px flex-none"
-      />
-      <span>{children}</span>
-    </p>
+      <span className="flex min-w-0 flex-1 items-start gap-2">
+        <Icon
+          name={icon ?? defaultIcon[tone]}
+          size={17}
+          strokeWidth={2.2}
+          className={`mt-px flex-none ${tone === "info" ? "text-slate" : ""}`}
+        />
+        <span className="min-w-0">{children}</span>
+      </span>
+      {action}
+    </div>
   );
 }
 
@@ -242,5 +373,41 @@ export function formatDate(iso: string | null): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+  });
+}
+
+/**
+ * How long ago, for a queue that is worked in minutes.
+ *
+ * A day/month/year stamp is the right format for an API key and the wrong one
+ * for an order: every order taken today renders the same string, so the field
+ * carries no information at exactly the moment it matters most. Pair with
+ * {@link formatClock} in a `title`/`<time dateTime>` so the exact moment is
+ * still one hover away.
+ */
+export function formatRelative(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${Math.max(1, minutes)} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return "yesterday";
+  if (days < 7) return `${days} days ago`;
+  return formatDate(iso);
+}
+
+/** The exact moment, for the `title` behind a relative time. */
+export function formatClock(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }

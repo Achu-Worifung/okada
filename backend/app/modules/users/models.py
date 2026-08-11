@@ -1,6 +1,7 @@
 """User ORM models — the phone-authenticated account and its moderation log."""
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import datetime
 
@@ -11,11 +12,30 @@ from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.modules.enums import UserRole
 
+PHONE_MAX_LENGTH = 20
+
+
+def synthetic_phone(prefix: str) -> str:
+    """A unique, non-dialable value for the phone-unique ``users`` table.
+
+    Some accounts never sign in with a phone number — partner service accounts
+    (API key) and seller portal logins (email + password) — but still need a
+    ``User`` row. The random tail is sized to whatever ``prefix`` leaves of the
+    column, so a longer prefix can never overflow it in Postgres (SQLite, used
+    by the tests, does not enforce ``VARCHAR`` lengths and would let it through).
+    """
+    tail = PHONE_MAX_LENGTH - len(prefix)
+    if tail < 12:
+        raise ValueError(f"prefix {prefix!r} leaves too little room to be unique")
+    return prefix + secrets.token_hex(tail // 2)
+
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
-    phone: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)
+    phone: Mapped[str] = mapped_column(
+        String(PHONE_MAX_LENGTH), unique=True, index=True, nullable=False
+    )
     name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     role: Mapped[UserRole] = mapped_column(
         str_enum(UserRole, "user_role"), default=UserRole.SENDER, nullable=False

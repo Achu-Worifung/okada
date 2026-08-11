@@ -6,7 +6,6 @@ so there is one hashing implementation in the codebase, not two.
 """
 from __future__ import annotations
 
-import secrets
 from datetime import UTC, datetime
 
 import anyio.to_thread
@@ -28,7 +27,7 @@ from app.modules.sellers.schemas import (
     normalise_email,
 )
 from app.modules.stores.service import StoreService
-from app.modules.users.models import User
+from app.modules.users.models import User, synthetic_phone
 from app.modules.users.repository import UserRepository
 
 _BAD_CREDENTIALS = "Email or password is incorrect."
@@ -60,7 +59,7 @@ class SellerService:
         # a synthetic unique value like the partner service accounts use.
         user = await self._users.add(
             User(
-                phone=f"seller_{secrets.token_hex(7)}",
+                phone=synthetic_phone("seller_"),
                 name=store_name,
                 role=UserRole.SENDER,
                 avatar_initial=(store_name.strip()[:1].upper() or None),

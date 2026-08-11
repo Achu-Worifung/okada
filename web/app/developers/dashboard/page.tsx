@@ -16,6 +16,8 @@ export default function DashboardPage() {
     <ConsoleShell
       title="Dashboard"
       intro="Mint the keys your servers authenticate with, and see what they've booked. No approval step — you can be making live API calls in a minute."
+      eyebrow={{ icon: "key", label: "Developer account" }}
+      back={{ href: "/developers", label: "Documentation" }}
     >
       {/* The only page on this site that genuinely cannot work without JS —
           it is a live client of the API. Say so rather than leaving a

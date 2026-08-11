@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ConsoleShell } from "@/components/developers/console-shell";
 import { SellerConsole } from "@/components/seller/console";
 
 export const metadata: Metadata = {
@@ -11,21 +10,34 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+/**
+ * The page imposes no chrome of its own. Which shell this wears depends on
+ * whether there's a session, and only the browser knows that — see
+ * {@link SellerConsole}.
+ */
 export default function SellerPage() {
   return (
-    <ConsoleShell
-      title="Seller dashboard"
-      intro="Set up your store, add your items, and take orders. When you mark an order ready, we find a rider and deliver it — you just prepare it."
-    >
+    <>
       {/* A live client of the API — genuinely cannot work without JS, so say so
-          rather than leaving a permanent blank screen. */}
+          rather than leaving a permanent blank screen. Standalone chrome
+          because the shell above it is chosen client-side. */}
       <noscript>
-        <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
-          The seller dashboard needs JavaScript — it talks to the OkadaDrop API
-          from your browser.
-        </p>
+        <div className="page py-16">
+          <div className="mx-auto max-w-[34rem] text-center">
+            <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
+              The seller dashboard needs JavaScript — it talks to the OkadaDrop
+              API from your browser.
+            </p>
+            <a
+              href="/"
+              className="mt-5 inline-block text-small font-bold text-secondary underline decoration-border underline-offset-2"
+            >
+              Back to OkadaDrop
+            </a>
+          </div>
+        </div>
       </noscript>
       <SellerConsole />
-    </ConsoleShell>
+    </>
   );
 }

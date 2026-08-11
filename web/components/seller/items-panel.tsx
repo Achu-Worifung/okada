@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Notice, StatusChip } from "@/components/developers/ui";
+import {
+  Button,
+  Field,
+  Notice,
+  QuietButton,
+  StatusChip,
+  TextArea,
+} from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,
@@ -11,6 +18,18 @@ import {
 } from "@/lib/seller-api";
 
 const money = (n: number) => `GH₵ ${n.toFixed(2)}`;
+
+/** Shared by the create and edit forms so one price can't be valid in one place
+ *  and invalid in the other. Zero is a typo, not a giveaway. */
+function priceProblem(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return "Add a price.";
+  const value = Number(trimmed);
+  if (Number.isNaN(value)) return "Use numbers only, like 35 or 35.50.";
+  if (value <= 0) return "A price has to be more than GH₵ 0.";
+  if (value > 100000) return "That price looks wrong — check it.";
+  return null;
+}
 
 /** The store's catalog: list, with inline create / edit / delete. */
 export function ItemsPanel({
@@ -25,22 +44,53 @@ export function ItemsPanel({
   onAuthError: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   function handle(caught: unknown, fallback: string) {
     if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
     else setError(caught instanceof ApiError ? caught.message : fallback);
   }
 
+  const hidden = items.filter((item) => !item.is_available).length;
+
   return (
-    <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-h3 text-ink">Catalog</h2>
-        <p className="text-small text-muted">
-          {items.length} item{items.length === 1 ? "" : "s"}
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <p className="text-small font-bold text-ink">
+          {items.length === 0
+            ? "Nothing on sale yet"
+            : `${items.length} item${items.length === 1 ? "" : "s"}`}
+          {hidden > 0 && (
+            <span className="font-semibold text-muted"> · {hidden} hidden</span>
+          )}
         </p>
+        {!adding && (
+          <Button onClick={() => setAdding(true)}>
+            <Icon name="plus" size={18} strokeWidth={2.4} />
+            New item
+          </Button>
+        )}
       </div>
 
-      <NewItemForm token={token} onCreated={onChanged} onError={handle} />
+      {adding && (
+        <div className="mt-5">
+          <ItemForm
+            submitLabel="Add item"
+            onCancel={() => setAdding(false)}
+            onSubmit={async (body) => {
+              try {
+                await sellerApi.createItem(token, body);
+                setAdding(false);
+                onChanged();
+                return true;
+              } catch (caught) {
+                handle(caught, "Couldn't add the item. Try again.");
+                return false;
+              }
+            }}
+          />
+        </div>
+      )}
 
       {error && (
         <div className="mt-5">
@@ -49,16 +99,21 @@ export function ItemsPanel({
       )}
 
       {items.length === 0 ? (
-        <div className="mt-6 rounded-card border border-dashed border-border px-6 py-10 text-center">
-          <Icon name="package" size={26} strokeWidth={1.6} className="mx-auto text-muted" />
+        <div className="mt-6 rounded-card border border-dashed border-border px-6 py-12 text-center">
+          <Icon
+            name="package"
+            size={26}
+            strokeWidth={1.6}
+            className="mx-auto text-muted"
+          />
           <p className="mt-3 text-body font-extrabold text-ink">No items yet</p>
-          <p className="mx-auto mt-1.5 max-w-[36ch] text-small text-secondary">
-            Add your first item above. Customers see available items when your
-            store is open.
+          <p className="mx-auto mt-1.5 max-w-[38ch] text-small text-secondary">
+            Add what you sell — a name and a price is enough to start. Customers
+            see your available items whenever your store is open.
           </p>
         </div>
       ) : (
-        <ul className="mt-6 flex flex-col gap-4">
+        <ul className="mt-5 flex flex-col gap-3">
           {items.map((item) => (
             <ItemRow
               key={item.id}
@@ -70,89 +125,105 @@ export function ItemsPanel({
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
-function NewItemForm({
-  token,
-  onCreated,
-  onError,
-}: {
-  token: string;
-  onCreated: () => void;
-  onError: (caught: unknown, fallback: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
+/* ------------------------------------------------------------------ form --- */
 
-  const priceNum = Number(price);
-  const valid = name.trim() !== "" && price.trim() !== "" && !Number.isNaN(priceNum) && priceNum >= 0;
+function ItemForm({
+  initial,
+  submitLabel,
+  autoFocus = true,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: StoreItem;
+  submitLabel: string;
+  autoFocus?: boolean;
+  onSubmit: (body: StoreItemInput) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [price, setPrice] = useState(initial ? String(initial.price) : "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!valid) return;
+    if (name.trim() === "") {
+      setProblem("Give the item a name.");
+      return;
+    }
+    const bad = priceProblem(price);
+    if (bad) {
+      setProblem(bad);
+      return;
+    }
+    setProblem(null);
     setBusy(true);
-    try {
-      const body: StoreItemInput = {
-        name: name.trim(),
-        price: priceNum,
-        description: description.trim() === "" ? null : description.trim(),
-      };
-      await sellerApi.createItem(token, body);
+    const ok = await onSubmit({
+      name: name.trim(),
+      price: Number(price.trim()),
+      description: description.trim() === "" ? null : description.trim(),
+    });
+    setBusy(false);
+    if (ok && !initial) {
       setName("");
       setPrice("");
       setDescription("");
-      setOpen(false);
-      onCreated();
-    } catch (caught) {
-      onError(caught, "Could not add the item.");
-    } finally {
-      setBusy(false);
     }
-  }
-
-  if (!open) {
-    return (
-      <div className="mt-5">
-        <Button onClick={() => setOpen(true)}>
-          <Icon name="plus" size={18} strokeWidth={2.4} />
-          New item
-        </Button>
-      </div>
-    );
   }
 
   return (
     <form
       onSubmit={submit}
-      className="mt-5 flex flex-col gap-5 rounded-card border border-border p-5"
+      className="flex flex-col gap-5 rounded-card border border-border p-5"
     >
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Name" value={name} onChange={setName} required maxLength={120} autoFocus placeholder="Jollof rice" />
-        <Field label="Price (GH₵)" value={price} onChange={setPrice} required placeholder="35.00" />
+      <div className="grid gap-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Field
+          label="Name"
+          value={name}
+          onChange={setName}
+          required
+          maxLength={120}
+          autoFocus={autoFocus}
+          placeholder="Jollof rice"
+        />
+        <Field
+          label="Price (GH₵)"
+          value={price}
+          onChange={setPrice}
+          required
+          // The keypad matters more here than anywhere else on the page: this
+          // is a number typed on a phone, over and over.
+          inputMode="decimal"
+          placeholder="35.00"
+        />
       </div>
-      <Field
+      <TextArea
         label="Description"
         value={description}
         onChange={setDescription}
+        rows={2}
         maxLength={2000}
-        placeholder="Optional — portion size, notes…"
+        placeholder="Optional — portion size, what comes with it…"
       />
+
+      {problem && <Notice tone="error">{problem}</Notice>}
+
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" busy={busy} disabled={!valid}>
-          Add item
+        <Button type="submit" busy={busy}>
+          {submitLabel}
         </Button>
-        <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
+        <QuietButton onClick={onCancel}>Cancel</QuietButton>
       </div>
     </form>
   );
 }
+
+/* ------------------------------------------------------------------- row --- */
 
 function ItemRow({
   token,
@@ -167,111 +238,133 @@ function ItemRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [name, setName] = useState(item.name);
-  const [price, setPrice] = useState(item.price.toString());
-  const [description, setDescription] = useState(item.description ?? "");
-  const [busy, setBusy] = useState(false);
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    const priceNum = Number(price);
-    if (name.trim() === "" || Number.isNaN(priceNum) || priceNum < 0) return;
-    setBusy(true);
-    try {
-      await sellerApi.updateItem(token, item.id, {
-        name: name.trim(),
-        price: priceNum,
-        description: description.trim() === "" ? null : description.trim(),
-      });
-      setEditing(false);
-      onChanged();
-    } catch (caught) {
-      onError(caught, "Could not save the item.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [running, setRunning] = useState<"visibility" | "delete" | null>(null);
 
   async function toggleAvailable() {
-    setBusy(true);
+    setRunning("visibility");
     try {
-      await sellerApi.updateItem(token, item.id, { is_available: !item.is_available });
+      await sellerApi.updateItem(token, item.id, {
+        is_available: !item.is_available,
+      });
       onChanged();
     } catch (caught) {
-      onError(caught, "Could not update availability.");
+      onError(caught, "Couldn't change whether that item is showing.");
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   }
 
   async function remove() {
-    setBusy(true);
+    setRunning("delete");
     try {
       await sellerApi.deleteItem(token, item.id);
       onChanged();
     } catch (caught) {
-      onError(caught, "Could not delete the item.");
-    } finally {
-      setBusy(false);
+      onError(caught, "Couldn't delete the item.");
+      setRunning(null);
     }
   }
 
   if (editing) {
     return (
-      <li className="rounded-card border border-border p-5">
-        <form onSubmit={save} className="flex flex-col gap-5">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Name" value={name} onChange={setName} required maxLength={120} />
-            <Field label="Price (GH₵)" value={price} onChange={setPrice} required />
-          </div>
-          <Field label="Description" value={description} onChange={setDescription} maxLength={2000} />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={busy}>
-              Save
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+      <li>
+        <ItemForm
+          initial={item}
+          submitLabel="Save"
+          onCancel={() => setEditing(false)}
+          onSubmit={async (body) => {
+            try {
+              await sellerApi.updateItem(token, item.id, body);
+              setEditing(false);
+              onChanged();
+              return true;
+            } catch (caught) {
+              onError(caught, "Couldn't save the item.");
+              return false;
+            }
+          }}
+        />
       </li>
     );
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-card border border-border p-5">
+    <li
+      // Two columns, not a wrapping flex row: with `flex-wrap` a long
+      // description reflowed the row and dragged Delete from the right edge to
+      // the left, so the destructive control sat somewhere different on every
+      // row. The action column is now fixed to the right at every length.
+      className={`grid grid-cols-1 gap-x-5 gap-y-3 rounded-card border p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${
+        item.is_available ? "border-border bg-surface" : "border-divider bg-softer"
+      }`}
+    >
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="truncate text-body font-semibold text-ink">{item.name}</p>
-          <StatusChip tone={item.is_available ? "live" : "neutral"}>
-            {item.is_available ? "Available" : "Hidden"}
-          </StatusChip>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate text-body font-semibold text-ink">
+              {item.name}
+            </span>
+            {!item.is_available && (
+              <StatusChip tone="neutral">Hidden</StatusChip>
+            )}
+          </span>
+          {/* Right-aligned so every price in the catalog lands on one column —
+              this is the number a seller scans the list for, and it was set at
+              caption size in the muted grey, mid-sentence before the
+              description. */}
+          <span className="flex-none text-body font-bold text-ink tabular-nums">
+            {money(item.price)}
+          </span>
         </div>
-        <p className="mt-1 text-small text-secondary">
-          {money(item.price)}
-          {item.description ? ` · ${item.description}` : ""}
-        </p>
+        {item.description && (
+          <p className="mt-1 line-clamp-2 text-small text-secondary">
+            {item.description}
+          </p>
+        )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" busy={busy} onClick={toggleAvailable}>
-          {item.is_available ? "Hide" : "Show"}
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
-          Edit
-        </Button>
+
+      <div className="flex flex-wrap items-center gap-1 sm:flex-nowrap sm:justify-self-end">
         {confirmDelete ? (
           <>
-            <Button type="button" variant="danger" busy={busy} onClick={remove}>
+            <p className="mr-1 text-small font-semibold text-ink">Delete it?</p>
+            <Button
+              type="button"
+              variant="danger"
+              busy={running === "delete"}
+              onClick={remove}
+            >
               Yes, delete
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setConfirmDelete(false)}>
-              Keep
-            </Button>
+            <QuietButton onClick={() => setConfirmDelete(false)}>Keep</QuietButton>
           </>
         ) : (
-          <Button type="button" variant="danger" onClick={() => setConfirmDelete(true)}>
-            Delete
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              busy={running === "visibility"}
+              disabled={running !== null}
+              onClick={toggleAvailable}
+            >
+              {item.is_available ? "Hide" : "Show"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={running !== null}
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </Button>
+            <QuietButton
+              tone="danger"
+              disabled={running !== null}
+              aria-label={`Delete ${item.name}`}
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete
+            </QuietButton>
+          </>
         )}
       </div>
     </li>

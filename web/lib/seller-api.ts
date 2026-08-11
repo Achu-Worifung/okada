@@ -113,6 +113,20 @@ export type OrderItem = {
   line_total: number;
 };
 
+/** A place-search result, before it has been resolved to coordinates. */
+export type PlaceSuggestion = {
+  place_id: string;
+  title: string;
+  subtitle: string;
+};
+
+/** A suggestion resolved to a pin: formatted address + coordinates. */
+export type ResolvedPlace = {
+  address: string;
+  lat: number;
+  lng: number;
+};
+
 export type OrderEvent = {
   status: OrderStatus;
   note: string | null;
@@ -168,10 +182,33 @@ export const sellerApi = {
   deleteItem: (token: string, id: string) =>
     apiRequest<void>(`/seller/items/${id}`, { method: "DELETE", token }),
 
-  listOrders: (token: string, status?: OrderStatus) =>
-    apiRequest<Order[]>(
-      `/seller/orders${status ? `?order_status=${status}` : ""}`,
-      { token },
+  listOrders: (
+    token: string,
+    { status, limit = 40 }: { status?: OrderStatus; limit?: number } = {},
+  ) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (status) query.set("order_status", status);
+    return apiRequest<Order[]>(`/seller/orders?${query}`, { token });
+  },
+
+  /**
+   * Place search — the same provider the app's senders search with, so a store
+   * pin and a delivery destination are resolved by one geocoder. Public: these
+   * two endpoints take no session, which is what lets the store's pickup point
+   * be set by searching rather than by typing two decimals.
+   */
+  searchPlaces: (query: string, near?: { lat: number; lng: number }) => {
+    const params = new URLSearchParams({ q: query });
+    if (near) {
+      params.set("lat", String(near.lat));
+      params.set("lng", String(near.lng));
+    }
+    return apiRequest<PlaceSuggestion[]>(`/places/autocomplete?${params}`);
+  },
+
+  resolvePlace: (placeId: string) =>
+    apiRequest<ResolvedPlace>(
+      `/places/resolve?place_id=${encodeURIComponent(placeId)}`,
     ),
 
   accept: (token: string, id: string) =>

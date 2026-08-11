@@ -35,6 +35,7 @@ export const nav = [
   { label: "The app", href: "/#screens" },
   { label: "FAQ", href: "/#faq" },
   { label: "Track", href: "/track" },
+  { label: "Sell", href: "/seller" },
   { label: "Developers", href: "/developers" },
 ] as const;
 
@@ -290,6 +291,7 @@ export const footer = {
         { label: "How it works", href: "/#how-it-works" },
         { label: "The app", href: "/#screens" },
         { label: "Track a package", href: "/track" },
+        { label: "Sell on OkadaDrop", href: "/seller" },
         { label: "FAQ", href: "/#faq" },
       ],
     },

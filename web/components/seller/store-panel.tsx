@@ -1,13 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { Button, Field, Notice, StatusChip } from "@/components/developers/ui";
+import { useMemo, useState } from "react";
+import {
+  Button,
+  Field,
+  Notice,
+  QuietButton,
+  TextArea,
+} from "@/components/developers/ui";
+import { Icon } from "@/components/icons";
+import { LocationField, type StoreLocation } from "@/components/seller/location-field";
 import { ApiError, sellerApi, type Store } from "@/lib/seller-api";
 
 /**
- * Edit the store profile: its name, description and — critically — the pickup
- * location every order's delivery is dispatched from. A store can only open for
- * orders once that location is set (`is_deliverable`).
+ * The store profile: its name, description and — the part that decides whether
+ * the store can trade at all — the pickup location every order is collected
+ * from. A store can only open for orders once that location is set
+ * (`is_deliverable`).
+ *
+ * The page's goal is "open for orders", not "save changes", and the buttons say
+ * so: whichever action actually moves the seller forward is the green one.
  */
 export function StorePanel({
   token,
@@ -22,136 +34,178 @@ export function StorePanel({
 }) {
   const [name, setName] = useState(store.name);
   const [description, setDescription] = useState(store.description ?? "");
-  const [address, setAddress] = useState(store.address ?? "");
-  const [lat, setLat] = useState(store.lat?.toString() ?? "");
-  const [lng, setLng] = useState(store.lng?.toString() ?? "");
+  const [location, setLocation] = useState<StoreLocation | null>(
+    store.address !== null && store.lat !== null && store.lng !== null
+      ? { address: store.address, lat: store.lat, lng: store.lng }
+      : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
+
+  const dirty = useMemo(
+    () =>
+      name.trim() !== store.name ||
+      description.trim() !== (store.description ?? "") ||
+      location?.address !== (store.address ?? undefined) ||
+      location?.lat !== (store.lat ?? undefined) ||
+      location?.lng !== (store.lng ?? undefined),
+    [name, description, location, store],
+  );
+
+  // Saving the location is what makes a store deliverable, so the button that
+  // opens it can only be the hero once there is nothing left to save.
+  const readyToOpen = store.is_deliverable && !dirty;
+
+  function handle(caught: unknown, fallback: string) {
+    if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
+    else setError(caught instanceof ApiError ? caught.message : fallback);
+  }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     setNotice(null);
 
-    const latNum = lat.trim() === "" ? null : Number(lat);
-    const lngNum = lng.trim() === "" ? null : Number(lng);
-    if (
-      (latNum !== null && Number.isNaN(latNum)) ||
-      (lngNum !== null && Number.isNaN(lngNum))
-    ) {
-      setError("Latitude and longitude must be numbers.");
+    if (name.trim() === "") {
+      setError("Your store needs a name — it's what customers see in the shop.");
       return;
     }
 
-    setBusy(true);
+    setSaving(true);
     try {
       const updated = await sellerApi.updateStore(token, {
         name: name.trim(),
         description: description.trim() === "" ? null : description.trim(),
-        address: address.trim() === "" ? null : address.trim(),
-        lat: latNum,
-        lng: lngNum,
+        address: location?.address ?? null,
+        lat: location?.lat ?? null,
+        lng: location?.lng ?? null,
       });
       onChanged(updated);
-      setNotice("Store details saved.");
+      setNotice(
+        updated.is_deliverable && !store.is_deliverable
+          ? "Saved. You can open for orders now."
+          : "Saved.",
+      );
     } catch (caught) {
-      if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
-      else
-        setError(
-          caught instanceof ApiError ? caught.message : "Could not save changes.",
-        );
+      handle(caught, "Couldn't save your changes. Try again.");
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
   async function toggleOpen() {
     setError(null);
     setNotice(null);
-    setBusy(true);
+    setToggling(true);
     try {
       const updated = await sellerApi.updateStore(token, {
         is_open: !store.is_open,
       });
       onChanged(updated);
+      setNotice(
+        updated.is_open
+          ? "You're open. Customers can order from you now."
+          : "You're closed. Orders already placed still need finishing.",
+      );
     } catch (caught) {
-      if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
-      else
-        setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "Could not change the store status.",
-        );
+      handle(caught, "Couldn't change whether you're open. Try again.");
     } finally {
-      setBusy(false);
+      setToggling(false);
     }
   }
 
   return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-h3 text-ink">Store</h2>
-        <StatusChip tone={store.is_open ? "live" : "neutral"}>
-          {store.is_open ? "Open for orders" : "Closed"}
-        </StatusChip>
-      </div>
-
+    <div>
       {!store.is_deliverable && (
-        <div className="mt-5">
-          <Notice tone="error">
-            Add your pickup location (address + coordinates) below and save before
-            you can open for orders — it&rsquo;s where a rider collects every order.
+        <div className="mb-6">
+          <Notice tone="info" icon="pin">
+            One thing left: set the pickup location below and save it. That&rsquo;s
+            where a rider collects every order, and you can open for business as
+            soon as it&rsquo;s in.
           </Notice>
         </div>
       )}
 
-      <form onSubmit={save} className="mt-6 flex flex-col gap-5">
-        <Field label="Store name" value={name} onChange={setName} required maxLength={120} />
-        <div>
-          <label className="block text-small font-bold tracking-[-0.01em] text-ink">
-            Description
-          </label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            maxLength={2000}
-            placeholder="What you sell, hours, anything customers should know."
-            className="mt-2 w-full rounded-field border border-border bg-surface px-4 py-3 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
-          />
-        </div>
+      <form onSubmit={save} className="flex flex-col gap-6">
         <Field
-          label="Pickup address"
-          value={address}
-          onChange={setAddress}
-          placeholder="Osu — Oxford Street, Accra"
-          maxLength={255}
-          hint="Where riders collect orders."
+          label="Store name"
+          value={name}
+          onChange={setName}
+          required
+          maxLength={120}
+          hint="Shown to customers browsing the shop."
         />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Latitude" value={lat} onChange={setLat} placeholder="5.5560" />
-          <Field label="Longitude" value={lng} onChange={setLng} placeholder="-0.1820" />
-        </div>
+
+        <TextArea
+          label="Description"
+          value={description}
+          onChange={setDescription}
+          rows={3}
+          maxLength={2000}
+          placeholder="What you sell, your hours, anything customers should know."
+        />
+
+        <LocationField
+          value={location}
+          onChange={(picked) => {
+            setLocation(picked);
+            setNotice(null);
+          }}
+          disabled={saving || toggling}
+        />
 
         {error && <Notice tone="error">{error}</Notice>}
         {notice && <Notice tone="success">{notice}</Notice>}
 
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={busy}>
-            Save changes
-          </Button>
+        <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-6">
           <Button
-            type="button"
-            variant={store.is_open ? "danger" : "secondary"}
-            busy={busy}
-            disabled={!store.is_deliverable && !store.is_open}
-            onClick={toggleOpen}
+            type="submit"
+            variant={readyToOpen ? "secondary" : "primary"}
+            busy={saving}
+            disabled={!dirty}
           >
-            {store.is_open ? "Close store" : "Open for orders"}
+            {dirty ? "Save changes" : "Saved"}
           </Button>
+
+          {store.is_open ? (
+            <QuietButton busy={toggling} onClick={toggleOpen}>
+              Close store
+            </QuietButton>
+          ) : (
+            <Button
+              type="button"
+              variant={readyToOpen ? "primary" : "secondary"}
+              busy={toggling}
+              disabled={!store.is_deliverable || dirty}
+              onClick={toggleOpen}
+            >
+              Open for orders
+            </Button>
+          )}
+
+          <p className="w-full text-micro text-muted sm:w-auto sm:flex-1 sm:text-right">
+            {store.is_open ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Icon
+                  name="check"
+                  size={14}
+                  strokeWidth={2.4}
+                  className="text-signal"
+                />
+                Customers can order from you now.
+              </span>
+            ) : dirty ? (
+              "Save your changes first."
+            ) : store.is_deliverable ? (
+              "You're set up — open when you're ready to cook."
+            ) : (
+              "Add a pickup location to open."
+            )}
+          </p>
         </div>
       </form>
-    </section>
+    </div>
   );
 }

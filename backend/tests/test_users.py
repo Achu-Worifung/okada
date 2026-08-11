@@ -1,9 +1,25 @@
 """Integration tests for the users module."""
 from __future__ import annotations
 
+import pytest
 from httpx import AsyncClient
 
+from app.modules.users.models import PHONE_MAX_LENGTH, synthetic_phone
 from tests.conftest import DEV_CODE, TEST_PHONE
+
+
+@pytest.mark.parametrize("prefix", ["api_", "seller_"])
+def test_synthetic_phones_fit_the_column(prefix: str) -> None:
+    # SQLite ignores VARCHAR lengths, so an overlong value only fails in
+    # Postgres at runtime — assert the size here instead.
+    phone = synthetic_phone(prefix)
+    assert phone.startswith(prefix)
+    assert len(prefix) < len(phone) <= PHONE_MAX_LENGTH
+
+
+def test_synthetic_phone_rejects_a_prefix_that_crowds_out_the_random_tail() -> None:
+    with pytest.raises(ValueError):
+        synthetic_phone("a" * (PHONE_MAX_LENGTH - 4))
 
 
 async def test_delete_me_requires_auth(client: AsyncClient) -> None:
