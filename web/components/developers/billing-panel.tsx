@@ -5,6 +5,7 @@ import {
   Button,
   Field,
   Notice,
+  QuietButton,
   Select,
   StatusChip,
 } from "@/components/developers/ui";
@@ -50,7 +51,7 @@ export function BillingPanel({
 
   if (methods === null) {
     return (
-      <section className="mt-14">
+      <section>
         <h2 className="text-h3 text-ink">Billing</h2>
         <div className="mt-5">
           <Notice tone="error">
@@ -65,7 +66,7 @@ export function BillingPanel({
   }
 
   return (
-    <section className="mt-14">
+    <section>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-h3 text-ink">Billing</h2>
         {methods.length > 0 && (
@@ -185,13 +186,7 @@ function MethodRow({
           </Button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="py-2 text-small font-bold text-secondary transition-colors duration-150 hover:text-[#a3211e]"
-        >
-          Remove
-        </button>
+        <QuietButton onClick={() => setConfirming(true)}>Remove</QuietButton>
       )}
     </li>
   );

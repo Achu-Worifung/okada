@@ -5,11 +5,16 @@ import { SellerAuthPanel } from "@/components/seller/auth-panel";
 import { ItemsPanel } from "@/components/seller/items-panel";
 import { OrdersPanel } from "@/components/seller/orders-panel";
 import { StorePanel } from "@/components/seller/store-panel";
-import { StoreShell, type ShellTab } from "@/components/seller/store-shell";
 import { useOrders } from "@/components/seller/use-orders";
+import {
+  AppShell,
+  BootScreen,
+  OfflineScreen,
+  type ShellLink,
+  type ShellTab,
+} from "@/components/app-shell";
 import { ConsoleShell } from "@/components/developers/console-shell";
-import { Button, Notice, QuietButton } from "@/components/developers/ui";
-import { Icon, SomaMark } from "@/components/icons";
+import { Notice, QuietButton } from "@/components/developers/ui";
 import {
   ApiError,
   readSellerToken,
@@ -27,6 +32,12 @@ const TABS = [
   { id: "store", label: "Store", icon: "pin" },
 ] as const satisfies readonly ShellTab<string>[];
 
+/** Where a seller wants to go from the account menu. */
+const LINKS: readonly ShellLink[] = [
+  { href: "/contact#support", label: "Get help", icon: "phone" },
+  { href: "/", label: "OkadaDrop home", icon: "chevronLeft" },
+];
+
 type Tab = (typeof TABS)[number]["id"];
 
 const isTab = (value: string): value is Tab =>
@@ -43,7 +54,7 @@ const isTab = (value: string): value is Tab =>
  * out, it is a page of the website — someone deciding whether to sell, who
  * wants the marketing nav. Signed in, it is a tool, and the marketing chrome is
  * four bands of scrolling between a seller and their order queue. See
- * {@link StoreShell}.
+ * {@link AppShell}.
  */
 export function SellerConsole() {
   const [token, setToken] = useState<string | null>(null);
@@ -124,9 +135,19 @@ export function SellerConsole() {
 
   // Deep-linkable and refresh-safe. A hash rather than a query string because
   // this site is a static export with no router on the other end.
+  //
+  // The listener matters as much as the initial read: changing only the hash is
+  // a *same-document* navigation, so nothing remounts. Without it, following a
+  // `#store` link from elsewhere on the page — or typing one into the address
+  // bar — changes the URL and leaves the tab where it was.
   useEffect(() => {
-    const fromHash = window.location.hash.replace("#", "");
-    if (isTab(fromHash)) setTab(fromHash);
+    const apply = () => {
+      const fromHash = window.location.hash.replace("#", "");
+      if (isTab(fromHash)) setTab(fromHash);
+    };
+    apply();
+    window.addEventListener("hashchange", apply);
+    return () => window.removeEventListener("hashchange", apply);
   }, []);
 
   const selectTab = useCallback((next: Tab) => {
@@ -162,33 +183,18 @@ export function SellerConsole() {
     load(auth.access_token).catch(() => {});
   }
 
-  if (restoring) return <BootScreen />;
+  if (restoring) return <BootScreen label="Opening your store…" />;
 
   if (offline) {
     return (
-      <BareShell onSignOut={signOut}>
-        <div className="mx-auto max-w-[30rem] py-16 text-center">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-soft text-slate">
-            <Icon name="signal" size={22} strokeWidth={2} />
-          </span>
-          <h1 className="mt-4 text-h3 text-ink">Can&rsquo;t reach OkadaDrop</h1>
-          <p className="mt-2 text-body text-secondary">
-            You&rsquo;re still signed in — we just couldn&rsquo;t load your store.
-            Check your connection and try again.
-          </p>
-          <div className="mt-6 flex justify-center">
-            <Button
-              onClick={() => {
-                const stored = readSellerToken();
-                if (stored) restore(stored);
-                else setOffline(false);
-              }}
-            >
-              Try again
-            </Button>
-          </div>
-        </div>
-      </BareShell>
+      <OfflineScreen
+        onRetry={() => {
+          const stored = readSellerToken();
+          if (stored) restore(stored);
+          else setOffline(false);
+        }}
+        onSignOut={signOut}
+      />
     );
   }
 
@@ -275,10 +281,14 @@ function SignedIn({
   );
 
   return (
-    <StoreShell
-      storeName={store.name}
-      isOpen={store.is_open}
+    <AppShell
+      title={store.name}
+      status={{
+        tone: store.is_open ? "live" : "neutral",
+        label: store.is_open ? "Open" : "Closed",
+      }}
       email={seller.email}
+      links={LINKS}
       tabs={withBadge}
       current={tab}
       onSelect={onSelectTab}
@@ -328,70 +338,6 @@ function SignedIn({
           onAuthError={onSignOut}
         />
       )}
-    </StoreShell>
-  );
-}
-
-/* -------------------------------------------------------------- chrome --- */
-
-/** The bar alone, for the states that have no store to name yet. */
-function BareShell({
-  onSignOut,
-  children,
-}: {
-  onSignOut?: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      <div className="border-b border-border bg-surface">
-        <div className="page flex h-16 items-center justify-between gap-4">
-          <a
-            href="/"
-            aria-label="OkadaDrop home"
-            className="flex items-center gap-2.5 text-signal transition-opacity duration-150 hover:opacity-80"
-          >
-            <SomaMark />
-            <span className="text-body font-extrabold tracking-[-0.02em] text-ink">
-              OkadaDrop
-            </span>
-          </a>
-          {onSignOut && (
-            <QuietButton onClick={onSignOut}>
-              <Icon name="logout" size={17} strokeWidth={2} />
-              Sign out
-            </QuietButton>
-          )}
-        </div>
-      </div>
-      <main id="main" className="page">
-        {children}
-      </main>
-    </>
-  );
-}
-
-/**
- * The gap between "static HTML arrived" and "we know who you are".
- *
- * Deliberately shell-less: the alternative is to guess which of the two shells
- * to draw and swap it a moment later, and a header that changes shape under the
- * reader is worse than one that arrives a beat late.
- */
-function BootScreen() {
-  return (
-    <div className="page py-16">
-      <div className="mx-auto max-w-[64rem]" aria-hidden="true">
-        <div className="flex items-center gap-3">
-          <SomaMark className="text-signal" />
-          <div className="h-5 w-32 rounded-full bg-soft" />
-        </div>
-        <div className="mt-10 h-4 w-44 rounded-full bg-soft" />
-        <div className="mt-6 h-44 w-full rounded-card border border-border" />
-      </div>
-      <p className="sr-only" role="status">
-        Opening your store…
-      </p>
-    </div>
+    </AppShell>
   );
 }

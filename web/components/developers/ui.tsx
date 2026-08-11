@@ -290,7 +290,12 @@ export function Notice({
       role={tone === "error" ? "alert" : tone === "success" ? "status" : undefined}
       className={`flex flex-wrap items-start gap-x-3 gap-y-2 rounded-field border p-3.5 text-small font-semibold ${style}`}
     >
-      <span className="flex min-w-0 flex-1 items-start gap-2">
+      {/* `basis` rather than `flex-1`: with only a min-w-0 floor the message
+          shrinks to sit beside the action forever, and on a 390px phone a
+          two-sentence error was rendering as nine lines of three words next to
+          a button. A base width the row can't honour makes the action wrap
+          underneath instead, which is what flex-wrap is here for. */}
+      <span className="flex min-w-0 grow basis-[17rem] items-start gap-2">
         <Icon
           name={icon ?? defaultIcon[tone]}
           size={17}

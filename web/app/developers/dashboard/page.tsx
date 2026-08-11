@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ConsoleShell } from "@/components/developers/console-shell";
 import { Dashboard } from "@/components/developers/dashboard";
 
 export const metadata: Metadata = {
@@ -11,25 +10,36 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+/**
+ * The page imposes no chrome of its own. Which shell this wears depends on
+ * whether there's a session, and only the browser knows that — see
+ * {@link Dashboard}.
+ */
 export default function DashboardPage() {
   return (
-    <ConsoleShell
-      title="Dashboard"
-      intro="Mint the keys your servers authenticate with, and see what they've booked. No approval step — you can be making live API calls in a minute."
-      eyebrow={{ icon: "key", label: "Developer account" }}
-      back={{ href: "/developers", label: "Documentation" }}
-    >
+    <>
       {/* The only page on this site that genuinely cannot work without JS —
           it is a live client of the API. Say so rather than leaving a
-          permanent "Loading…" that never resolves. */}
+          permanent "Loading…" that never resolves. Standalone chrome because
+          the shell above it is chosen client-side. */}
       <noscript>
-        <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
-          The dashboard needs JavaScript — it talks to the OkadaDrop API from your
-          browser. The documentation pages work without it. You can also
-          manage keys entirely from the API itself.
-        </p>
+        <div className="page py-16">
+          <div className="mx-auto max-w-[34rem] text-center">
+            <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
+              The dashboard needs JavaScript — it talks to the OkadaDrop API from
+              your browser. The documentation pages work without it, and you can
+              manage keys entirely from the API itself.
+            </p>
+            <a
+              href="/developers"
+              className="mt-5 inline-block text-small font-bold text-secondary underline decoration-border underline-offset-2"
+            >
+              Back to the documentation
+            </a>
+          </div>
+        </div>
       </noscript>
       <Dashboard />
-    </ConsoleShell>
+    </>
   );
 }

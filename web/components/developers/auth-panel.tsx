@@ -1,29 +1,80 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button, Field, Notice } from "@/components/developers/ui";
+import { Icon } from "@/components/icons";
 import { ApiError, developerApi, type AuthResponse } from "@/lib/api";
 
 const MIN_PASSWORD = 10; // matches MIN_PASSWORD_LENGTH in the backend schemas
+
+/** What a partner gets for signing up, in the order they ask about it. */
+const PROMISES = [
+  {
+    icon: "bolt" as const,
+    title: "Live in a minute",
+    body: "No approval step and no sales call. Create an account, mint a key, and your next request is a real booking.",
+  },
+  {
+    icon: "code" as const,
+    title: "One POST books a delivery",
+    body: "Pickup, dropoff, recipient. We price the fare server-side by distance and find the rider.",
+  },
+  {
+    icon: "signal" as const,
+    title: "Webhooks on every change",
+    body: "Accepted, picked up, in transit, delivered — each one POSTed to your server and signed, so you never poll.",
+  },
+];
 
 /**
  * Sign in, or create an account. One panel with two modes rather than two
  * routes: the overwhelming majority of visitors here are signing up, and
  * anyone who already has an account is one click from the right form.
+ *
+ * `initialMode` matters more than it looks: a returning partner whose session
+ * expired was being shown the *sign-up* form, which reads as "your account is
+ * gone". The console knows whether there was a token, and says so.
  */
 export function AuthPanel({
+  initialMode = "signup",
   onAuthenticated,
 }: {
+  initialMode?: "signup" | "signin";
   onAuthenticated: (auth: AuthResponse) => void;
 }) {
-  const [mode, setMode] = useState<"signup" | "signin">("signup");
+  const [mode, setMode] = useState<"signup" | "signin">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [reveal, setReveal] = useState(false);
   const [company, setCompany] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const panelId = useId();
   const signup = mode === "signup";
+  const tabs = [
+    { value: "signup" as const, label: "Create account" },
+    { value: "signin" as const, label: "Sign in" },
+  ];
+
+  function onTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const index = tabs.findIndex((t) => t.value === mode);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) %
+            tabs.length;
+    setMode(tabs[next].value);
+    setError(null);
+    (
+      event.currentTarget.parentElement?.children[next] as HTMLElement | undefined
+    )?.focus();
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -52,82 +103,156 @@ export function AuthPanel({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[26rem]">
-      <div
-        role="tablist"
-        aria-label="Sign up or sign in"
-        className="grid grid-cols-2 gap-1 rounded-field bg-soft p-1"
-      >
-        {(["signup", "signin"] as const).map((value) => (
-          <button
-            key={value}
-            role="tab"
-            type="button"
-            aria-selected={mode === value}
-            onClick={() => {
-              setMode(value);
-              setError(null);
-            }}
-            className={`h-10 rounded-[10px] text-small font-bold transition-colors duration-150 ${
-              mode === value
-                ? "bg-surface text-ink"
-                : "text-secondary hover:text-ink"
-            }`}
-          >
-            {value === "signup" ? "Create account" : "Sign in"}
-          </button>
-        ))}
+    <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
+      <div className="w-full">
+        <div
+          role="tablist"
+          aria-label="Sign up or sign in"
+          className="grid grid-cols-2 gap-1 rounded-field bg-soft p-1"
+        >
+          {tabs.map((tab) => {
+            const selected = mode === tab.value;
+            return (
+              <button
+                key={tab.value}
+                id={`${panelId}-tab-${tab.value}`}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                aria-controls={`${panelId}-panel`}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={onTabKeyDown}
+                onClick={() => {
+                  setMode(tab.value);
+                  setError(null);
+                }}
+                className={`h-11 rounded-[10px] text-small font-bold transition-colors duration-150 ${
+                  selected
+                    ? "bg-surface text-ink"
+                    : "text-secondary hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <form
+          id={`${panelId}-panel`}
+          role="tabpanel"
+          aria-labelledby={`${panelId}-tab-${mode}`}
+          onSubmit={submit}
+          className="mt-6 flex flex-col gap-5"
+        >
+          {signup && (
+            <Field
+              label="Business name"
+              value={company}
+              onChange={setCompany}
+              placeholder="Acme Shop"
+              autoComplete="organization"
+              required
+              maxLength={120}
+              hint="Shown to riders on the deliveries you book."
+            />
+          )}
+
+          <Field
+            label="Email"
+            type="email"
+            value={email}
+            onChange={setEmail}
+            placeholder="you@yourcompany.gh"
+            autoComplete="email"
+            required
+            maxLength={255}
+          />
+
+          <div>
+            <div className="flex items-baseline justify-between gap-3">
+              {/* The real, programmatic label is Field's own, kept off-screen
+                  below. This is its visible twin, sitting on the toggle's row —
+                  hidden from assistive tech so the field isn't announced twice. */}
+              <span
+                aria-hidden="true"
+                className="text-small font-bold tracking-[-0.01em] text-ink"
+              >
+                Password
+              </span>
+              <button
+                type="button"
+                onClick={() => setReveal((r) => !r)}
+                aria-pressed={reveal}
+                className="text-micro font-bold text-secondary transition-colors duration-150 hover:text-ink"
+              >
+                {reveal ? "Hide" : "Show"}
+              </button>
+            </div>
+            <div className="[&_label]:sr-only">
+              <Field
+                label="Password"
+                type={reveal ? "text" : "password"}
+                value={password}
+                onChange={setPassword}
+                placeholder={
+                  signup ? `At least ${MIN_PASSWORD} characters` : "Your password"
+                }
+                autoComplete={signup ? "new-password" : "current-password"}
+                required
+                maxLength={200}
+              />
+            </div>
+            {!signup && (
+              <p className="mt-1.5 text-micro text-muted">
+                Forgotten it?{" "}
+                <a
+                  href="/contact#support"
+                  className="font-semibold text-secondary underline decoration-border underline-offset-2 transition-colors duration-150 hover:text-ink hover:decoration-slate"
+                >
+                  Message support
+                </a>{" "}
+                and we&rsquo;ll get you back in — there&rsquo;s no automatic
+                reset yet.
+              </p>
+            )}
+          </div>
+
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <Button type="submit" busy={busy} className="w-full">
+            {signup ? "Create account" : "Sign in"}
+          </Button>
+        </form>
+
+        <p className="mt-5 text-micro leading-[1.6] text-muted">
+          {signup
+            ? "Creating an account is free. You are only charged for deliveries you actually book."
+            : "Signed-in sessions last 30 days on this device."}
+        </p>
       </div>
 
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-5">
-        {signup && (
-          <Field
-            label="Business name"
-            value={company}
-            onChange={setCompany}
-            placeholder="Acme Shop"
-            autoComplete="organization"
-            required
-            maxLength={120}
-            hint="Shown to riders on the deliveries you book."
-          />
-        )}
-
-        <Field
-          label="Email"
-          type="email"
-          value={email}
-          onChange={setEmail}
-          placeholder="you@yourcompany.gh"
-          autoComplete="email"
-          required
-          maxLength={255}
-        />
-
-        <Field
-          label="Password"
-          type="password"
-          value={password}
-          onChange={setPassword}
-          placeholder={signup ? "Create a strong password" : "Your password"}
-          autoComplete={signup ? "new-password" : "current-password"}
-          required
-          maxLength={200}
-          hint={signup ? `At least ${MIN_PASSWORD} characters.` : undefined}
-        />
-
-        {error && <Notice tone="error">{error}</Notice>}
-
-        <Button type="submit" busy={busy} className="w-full">
-          {signup ? "Create account" : "Sign in"}
-        </Button>
-      </form>
-
-      <p className="mt-5 text-micro leading-[1.6] text-muted">
-        {signup
-          ? "Creating an account is free. You are only charged for deliveries you actually book."
-          : "Signed in sessions last 30 days on this device."}
-      </p>
+      {/* Answers the question the form doesn't: why build on this rather than
+          arranging couriers yourself? Three lines, not a landing page — the
+          docs next door do that job. */}
+      <div className="lg:pt-2">
+        <h2 className="text-h3 text-ink">Deliveries, as an API call.</h2>
+        <ul className="mt-6 flex flex-col gap-6">
+          {PROMISES.map((promise) => (
+            <li key={promise.title} className="flex gap-4">
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-soft text-slate">
+                <Icon name={promise.icon} size={19} strokeWidth={2} />
+              </span>
+              <div className="min-w-0">
+                <p className="text-small font-bold text-ink">{promise.title}</p>
+                <p className="measure mt-1 text-small text-secondary">
+                  {promise.body}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
