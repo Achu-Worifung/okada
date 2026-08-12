@@ -22,6 +22,7 @@ from app.modules.api_keys.service import ApiKeyService
 from app.modules.developers.models import DeveloperAccount
 from app.modules.developers.repository import DeveloperAccountRepository
 from app.modules.developers.service import DeveloperService
+from app.modules.email.deps import EmailVerificationServiceDep
 
 # A distinct scheme so the OpenAPI docs list the portal session separately from
 # both the mobile JWT and the partner API key.
@@ -31,12 +32,14 @@ _bearer = HTTPBearer(auto_error=False, scheme_name="DeveloperSession")
 def get_developer_service(
     session: DbSession,
     api_keys: Annotated[ApiKeyService, Depends(get_api_key_service)],
+    verifications: EmailVerificationServiceDep,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DeveloperService:
     return DeveloperService(
         accounts=DeveloperAccountRepository(session),
         keys=ApiKeyRepository(session),
         api_keys=api_keys,
+        verifications=verifications,
         settings=settings,
     )
 

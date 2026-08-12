@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # Seller-dashboard signup/login, per client IP — same brute-force protection.
     seller_auth_limit: int = 10
     seller_auth_window_s: int = 300  # 10 attempts / 5 min
+    # "Send me the link again", per client IP. Tighter than the auth limiters
+    # because each attempt costs a real email — this is the endpoint someone
+    # would point at a stranger's address to mailbomb it.
+    email_verify_send_limit: int = 5
+    email_verify_send_window_s: int = 900  # 5 sends / 15 min
 
     # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
     # Raising it is safe: each stored hash records the count it was made with,
@@ -141,6 +146,19 @@ class Settings(BaseSettings):
     # unset, those endpoints are unavailable — no accidental open admin in dev.
     admin_api_key: str | None = None
 
+    # Portal email verification (developer accounts + seller stores). Set to
+    # false for dev/testing to treat every portal account as verified: no link
+    # to click, and no gate on minting a key or opening a store. Ignored in
+    # production — see ``email_verification_enforced``.
+    require_email_verification: bool = True
+    # How long a verification link stays good. Long enough to survive a signup
+    # on a phone that gets read on a laptop that evening; short enough that a
+    # forwarded mail from last month is dead.
+    email_verification_ttl_hours: int = 24
+    # Minimum gap between two "send it again" requests for one account, so a
+    # jammed button doesn't put six identical mails in someone's inbox.
+    email_verification_resend_cooldown_s: int = 60
+
     # Rider verification. Set to false for dev/testing to treat every rider as
     # approved: no documents to upload, no admin review, and no 403 on going
     # online. Independent of PROVIDERS_LIVE so you can test against real maps
@@ -164,6 +182,24 @@ class Settings(BaseSettings):
     # backstop only — the trip tears sessions down explicitly on completion — so
     # it is generous enough to cover a long delivery.
     call_session_ttl_s: int = 4 * 60 * 60  # 4 hours
+
+    # Resend — transactional email (portal verification, and everything else we
+    # send to an address rather than a phone). Unset → the recording fake, which
+    # logs the message instead of delivering it (app/providers/email/fake.py).
+    resend_api_key: str | None = None
+    # The From header. Must be an address on a domain verified in Resend, or
+    # every send is rejected. The display name is what a recipient actually
+    # reads, so it is part of the value rather than a separate setting.
+    email_from: str = "OkadaDrop <no-reply@okadadrop.com>"
+    # Where a reply goes. A no-reply From with no Reply-To is a dead end for
+    # someone who answers the mail, which people do.
+    email_reply_to: str | None = "support@okadadrop.com"
+
+    # Email can go live independently of PROVIDERS_LIVE, the way maps can: real
+    # sending needs only a Resend key and a verified domain, so a deployment can
+    # send genuine verification links while still on fake SMS and payments.
+    # None → follow PROVIDERS_LIVE; true/false override it either way.
+    emails_live: bool | None = None
 
     google_maps_api_key: str | None = None
 
@@ -303,6 +339,23 @@ class Settings(BaseSettings):
         if self.maps_bias_lat is None or self.maps_bias_lng is None:
             return None
         return (self.maps_bias_lat, self.maps_bias_lng)
+
+    @property
+    def email_provider_live(self) -> bool:
+        """Whether to hand mail to Resend, or to the recording fake."""
+        return self.providers_live if self.emails_live is None else self.emails_live
+
+    @property
+    def email_verification_enforced(self) -> bool:
+        """Whether a portal account must confirm its address before it can mint
+        an API key or open a store.
+
+        Production always enforces it, whatever ``REQUIRE_EMAIL_VERIFICATION``
+        says — a testing convenience must not be able to ship live API
+        credentials, or a public storefront, to an address nobody has proved
+        they can read.
+        """
+        return self.require_email_verification or self.is_production
 
     @property
     def verification_enforced(self) -> bool:

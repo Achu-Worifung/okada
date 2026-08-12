@@ -346,6 +346,7 @@ export type IconName =
   | "code"
   | "bolt"
   | "alert"
+  | "mail"
   | "logout"
   | "chevronDown"
   | "chevronLeft"

@@ -7,8 +7,9 @@ whole suite runs with no PostgreSQL, network or external API keys.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 # Force the dev fakes regardless of the local .env (real env vars take
 # precedence over the dotenv file) so the suite always runs offline and the
@@ -28,6 +29,7 @@ os.environ["DEVELOPER_PASSWORD_ITERATIONS"] = "1000"
 # the suite never writes into the working tree.
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")
 
+import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
@@ -41,9 +43,47 @@ import app.models  # noqa: F401, E402  (register models on Base.metadata)
 from app.core.database import Base, get_session, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.riders.deps import get_redis_client  # noqa: E402
+from app.providers.email.base import EmailMessage  # noqa: E402
 
 TEST_PHONE = "+233241234567"
 DEV_CODE = "000000"
+
+# The confirmation link the fake email sender records, e.g.
+# https://okadadrop.com/verify-email/?token=…&audience=seller
+_VERIFY_TOKEN = re.compile(r"[?&]token=([A-Za-z0-9_-]+)")
+
+
+@pytest.fixture(autouse=True)
+def _empty_outbox() -> Iterator[None]:
+    """Keep the fake sender's outbox per-test.
+
+    It is a module-level list, so without this a test reading "the last email"
+    can pick up one the previous test sent.
+    """
+    from app.providers.email.fake import clear_outbox
+
+    clear_outbox()
+    yield
+    clear_outbox()
+
+
+def last_email() -> EmailMessage:
+    """The most recent message the fake sender took. Fails loudly on an empty
+    outbox — "no email was sent" is a different bug from "the wrong one was"."""
+    from app.providers.email.fake import OUTBOX
+
+    assert OUTBOX, "expected an email to have been sent, but the outbox is empty"
+    return OUTBOX[-1]
+
+
+def verification_token() -> str:
+    """Pull the confirmation token out of the last email, the way a recipient
+    pulls it out of their inbox — this is the only way in, for tests as for
+    anyone else."""
+    message = last_email()
+    match = _VERIFY_TOKEN.search(message.text)
+    assert match, f"no verification link in the last email:\n{message.text}"
+    return match.group(1)
 
 
 @pytest_asyncio.fixture

@@ -10,7 +10,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/utils/money.dart';
 import 'activity_controller.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/skeleton.dart';

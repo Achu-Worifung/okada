@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/utils/money.dart';
+import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../../payment_methods/domain/payment_method.dart';
@@ -13,8 +15,6 @@ import '../domain/booking_draft.dart';
 import '../domain/entities.dart';
 import 'booking_controller.dart';
 import '../../../core/theme/palette.dart';
-
-String money(double amount) => 'GH₵ ${amount.toStringAsFixed(2)}';
 
 /// Screen 08 — review the route, fare breakdown and pay.
 class ConfirmPayScreen extends ConsumerStatefulWidget {
@@ -199,7 +199,11 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_error != null) ...[
-                    _PayError(message: _error!),
+                    ErrorBanner(
+                      message: _error!,
+                      fallback: "We couldn't take the payment. Check your "
+                          'connection and try again.',
+                    ),
                     const SizedBox(height: 12),
                   ],
                   PrimaryButton(
@@ -212,43 +216,6 @@ class _ConfirmPayScreenState extends ConsumerState<ConfirmPayScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// A persistent, empathetic failure banner for the pay step — names the problem
-/// and leaves the primary button as a labelled retry.
-class _PayError extends StatelessWidget {
-  const _PayError({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final danger = context.soma.danger;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.soma.dangerTint,
-        borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline_rounded, color: danger, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message.isEmpty
-                  ? "We couldn't take the payment. Check your connection and "
-                      'try again.'
-                  : message,
-              style: context.text.caption.copyWith(color: danger),
-            ),
-          ),
-        ],
       ),
     );
   }

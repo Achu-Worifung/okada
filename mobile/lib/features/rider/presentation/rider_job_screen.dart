@@ -13,7 +13,7 @@ import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_map.dart';
 import '../../booking/domain/entities.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/utils/money.dart';
 import '../../calls/presentation/masked_call.dart';
 import 'navigation_controller.dart';
 import 'rider_controller.dart';

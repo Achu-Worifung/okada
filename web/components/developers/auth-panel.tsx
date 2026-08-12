@@ -12,7 +12,7 @@ const PROMISES = [
   {
     icon: "bolt" as const,
     title: "Live in a minute",
-    body: "No approval step and no sales call. Create an account, mint a key, and your next request is a real booking.",
+    body: "No approval step and no sales call. Sign up, confirm your email, mint a key — your next request is a real booking.",
   },
   {
     icon: "code" as const,

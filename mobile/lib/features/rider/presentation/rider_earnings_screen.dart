@@ -7,7 +7,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../booking/domain/entities.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/utils/money.dart';
 import '../data/rider_api.dart';
 import 'rider_controller.dart';
 import 'withdraw_sheet.dart';

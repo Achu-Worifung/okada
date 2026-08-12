@@ -15,6 +15,7 @@ import {
 } from "@/components/app-shell";
 import { ConsoleShell } from "@/components/developers/console-shell";
 import { Notice, QuietButton } from "@/components/developers/ui";
+import { VerifyEmailBanner } from "@/components/verify-banner";
 import {
   ApiError,
   readSellerToken,
@@ -158,6 +159,23 @@ export function SellerConsole() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // The confirmation link opens in the mail client's tab, not this one. Re-ask
+  // on the way back, and only while the answer can still change — otherwise a
+  // seller who has just confirmed returns to a dashboard still asking them to.
+  useEffect(() => {
+    if (!token || seller === null || seller.email_verified) return;
+    const recheck = () => {
+      if (document.visibilityState !== "visible") return;
+      sellerApi.me(token).then(setSeller).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    return () => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("focus", recheck);
+    };
+  }, [token, seller]);
+
   const refreshItems = useCallback(async () => {
     if (!token) return;
     try {
@@ -294,6 +312,14 @@ function SignedIn({
       onSelect={onSelectTab}
       onSignOut={onSignOut}
     >
+      {!seller.email_verified && (
+        <VerifyEmailBanner
+          email={seller.email}
+          gated="before you can open the store to customers"
+          onResend={() => sellerApi.resendVerification(token)}
+        />
+      )}
+
       {error && (
         <div className="mb-6">
           <Notice
@@ -334,6 +360,7 @@ function SignedIn({
         <StorePanel
           token={token}
           store={store}
+          emailVerified={seller.email_verified}
           onChanged={onStoreChanged}
           onAuthError={onSignOut}
         />

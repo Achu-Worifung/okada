@@ -12,6 +12,7 @@ from app.modules.calls.models import CallEvent, CallSession
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.developers.models import DeveloperAccount
 from app.modules.disputes.models import RiderDispute
+from app.modules.email.models import EmailVerification
 from app.modules.notifications.models import Announcement, DeviceToken, Notification
 from app.modules.orders.models import Order, OrderEvent, OrderItem
 from app.modules.payment_methods.models import SavedPaymentMethod
@@ -30,6 +31,7 @@ __all__ = [
     "Base",
     "ApiKey",
     "DeveloperAccount",
+    "EmailVerification",
     "RiderDispute",
     "User",
     "UserModerationEvent",

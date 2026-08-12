@@ -15,7 +15,7 @@ from fastapi import APIRouter, status
 
 from app.core.deps import PaginationDep
 from app.core.security import CurrentUserId
-from app.modules.sellers.deps import CurrentSeller, StoreServiceDep
+from app.modules.sellers.deps import CurrentSeller, MayOpenStore, StoreServiceDep
 from app.modules.stores.schemas import (
     StoreItemCreate,
     StoreItemRead,
@@ -38,9 +38,12 @@ async def get_store(account: CurrentSeller, service: StoreServiceDep) -> StoreRe
 
 @seller_router.put("/store", response_model=StoreRead)
 async def update_store(
-    payload: StoreUpdate, account: CurrentSeller, service: StoreServiceDep
+    payload: StoreUpdate,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+    may_open: MayOpenStore,
 ) -> StoreRead:
-    store = await service.update_for_seller(account.id, payload)
+    store = await service.update_for_seller(account.id, payload, may_open=may_open)
     return StoreRead.model_validate(store)
 
 

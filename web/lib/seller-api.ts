@@ -7,9 +7,15 @@
  * and the page can be served as static HTML like the rest of the site.
  */
 
-import { API_BASE_URL, ApiError, apiRequest } from "@/lib/api";
+import {
+  API_BASE_URL,
+  ApiError,
+  apiRequest,
+  type VerificationSent,
+} from "@/lib/api";
 
 export { API_BASE_URL, ApiError };
+export type { VerificationSent };
 
 /** Where the seller session token lives — its own key, separate from the
  *  developer portal's, so the two dashboards don't clobber each other. */
@@ -45,6 +51,9 @@ export type Seller = {
   email: string;
   created_at: string;
   last_login_at: string | null;
+  /** Whether the address has been confirmed. Opening the store is gated on it. */
+  email_verified: boolean;
+  email_verified_at: string | null;
 };
 
 export type SellerAuthResponse = {
@@ -164,6 +173,20 @@ export const sellerApi = {
     apiRequest<SellerAuthResponse>("/seller/login", { method: "POST", body }),
 
   me: (token: string) => apiRequest<Seller>("/seller/me", { token }),
+
+  /** Spend a confirmation link. No session — a seller signs up on a laptop and
+   *  reads the mail on their phone as often as not. */
+  confirmEmail: (token: string) =>
+    apiRequest<Seller>("/seller/verify-email", {
+      method: "POST",
+      body: { token },
+    }),
+
+  resendVerification: (token: string) =>
+    apiRequest<VerificationSent>("/seller/verify-email/send", {
+      method: "POST",
+      token,
+    }),
 
   getStore: (token: string) => apiRequest<Store>("/seller/store", { token }),
 

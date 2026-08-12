@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, computed_field, field_validator
 
 # Deliberately permissive: this is a shape check, not an address validator. The
 # only address that matters is one the developer can actually read, and nothing
@@ -59,6 +59,18 @@ class DeveloperRead(BaseModel):
     company: str
     created_at: datetime
     last_login_at: datetime | None
+    email_verified_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def email_verified(self) -> bool:
+        """The flag the dashboard actually branches on.
+
+        Derived rather than stored so there is one source of truth, and exposed
+        as a boolean because "when" is an audit detail the console has no use
+        for — it only ever asks *whether*.
+        """
+        return self.email_verified_at is not None
 
 
 class DeveloperAuthResponse(BaseModel):

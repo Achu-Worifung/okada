@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../domain/payment_method.dart';
 import 'payment_methods_controller.dart';
@@ -22,31 +23,15 @@ class PaymentMethodsScreen extends ConsumerWidget {
   Future<void> _delete(
     BuildContext context, WidgetRef ref, SavedPaymentMethod method,
   ) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: context.soma.surface,
-        title: Text('Remove this account?', style: context.text.h3),
-        content: Text(
-          '${method.provider.label} — ${method.phone}. You can add it back '
-          'any time.',
-          style: context.text.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Cancel',
-                style: context.text.labelBold.copyWith(color: context.soma.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Remove',
-                style: context.text.labelBold.copyWith(color: context.soma.danger)),
-          ),
-        ],
-      ),
+    final ok = await confirmAction(
+      context,
+      title: 'Remove this account?',
+      message: '${method.provider.label} — ${method.phone}. You can add it '
+          'back any time.',
+      confirmLabel: 'Remove',
+      keepLabel: 'Cancel',
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await ref.read(paymentMethodsApiProvider).delete(method.id);
       ref.invalidate(paymentMethodsProvider);

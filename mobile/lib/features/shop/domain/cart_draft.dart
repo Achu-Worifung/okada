@@ -11,6 +11,16 @@ class CartLine {
 
   CartLine copyWith({int? quantity}) =>
       CartLine(item: item, quantity: quantity ?? this.quantity);
+
+  factory CartLine.fromJson(Map<String, dynamic> json) => CartLine(
+        item: StoreItem.fromJson(json['item'] as Map<String, dynamic>),
+        quantity: json['quantity'] as int,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item': item.toJson(),
+        'quantity': quantity,
+      };
 }
 
 /// The customer's in-progress cart. A cart holds items from a single store —
@@ -53,4 +63,19 @@ class CartDraft {
   /// The `items` array for POST /orders and /orders/quote.
   List<Map<String, dynamic>> toItemsPayload() =>
       [for (final l in lines) {'item_id': l.item.id, 'quantity': l.quantity}];
+
+  factory CartDraft.fromJson(Map<String, dynamic> json) => CartDraft(
+        storeId: json['store_id'] as String?,
+        storeName: json['store_name'] as String?,
+        lines: [
+          for (final l in (json['lines'] as List? ?? const []))
+            CartLine.fromJson(l as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+        'store_id': storeId,
+        'store_name': storeName,
+        'lines': [for (final l in lines) l.toJson()],
+      };
 }

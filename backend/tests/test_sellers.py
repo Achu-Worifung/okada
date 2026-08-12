@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from httpx import AsyncClient
 
+from tests.conftest import verification_token
+
 _SELLER = {
     "email": "ama@shop.gh",
     "password": "sup3r-secret-pw",
@@ -10,12 +12,24 @@ _SELLER = {
 }
 
 
-async def register_seller(client: AsyncClient, **overrides) -> dict[str, str]:
-    """Register a seller and return an auth header for the portal session."""
+async def register_seller(
+    client: AsyncClient, *, verify: bool = True, **overrides
+) -> dict[str, str]:
+    """Register a seller and return an auth header for the portal session.
+
+    Signup mails a confirmation link, and opening the store is gated on it —
+    so the default walks that step the way a real seller does, out of the
+    (fake) inbox. Pass ``verify=False`` to hold an account at the gate.
+    """
     payload = {**_SELLER, **overrides}
     response = await client.post("/api/v1/seller/register", json=payload)
     assert response.status_code == 201, response.text
     token = response.json()["access_token"]
+    if verify:
+        confirmed = await client.post(
+            "/api/v1/seller/verify-email", json={"token": verification_token()}
+        )
+        assert confirmed.status_code == 200, confirmed.text
     return {"Authorization": f"Bearer {token}"}
 
 

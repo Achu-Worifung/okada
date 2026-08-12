@@ -2,6 +2,7 @@
 ///
 /// Mirrors the backend's stores + orders response models. Wire values (enum
 /// names / string fields) match `app/modules/stores` and `app/modules/orders`.
+library;
 
 /// A store a customer can browse and order from.
 class Store {
@@ -69,6 +70,19 @@ class StoreItem {
         photoPath: json['photo_path'] as String?,
         isAvailable: json['is_available'] as bool? ?? true,
       );
+
+  /// Round-trips through [StoreItem.fromJson], so a cart written to disk can
+  /// be read back by the same parser the API responses use. Wire-shaped keys
+  /// rather than Dart-shaped ones for exactly that reason.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'store_id': storeId,
+        'name': name,
+        'description': description,
+        'price': price,
+        'photo_path': photoPath,
+        'is_available': isAvailable,
+      };
 }
 
 /// A store with its available catalog — the store-detail payload.
@@ -118,9 +132,41 @@ enum OrderStatus {
         OrderStatus.cancelled => 'Cancelled',
       };
 
+  /// What the customer should expect next. The label says where the order is;
+  /// this says what that means for them, which is the question the label
+  /// leaves open.
+  String get detail => switch (this) {
+        OrderStatus.placed => 'Waiting for the store to accept it.',
+        OrderStatus.accepted => 'The store is getting your order ready.',
+        OrderStatus.preparing => 'Your order is being put together now.',
+        OrderStatus.ready => "It's packed. We're finding a rider to bring it.",
+        OrderStatus.outForDelivery => 'A rider is bringing it to you.',
+        OrderStatus.delivered => 'Delivered. Enjoy.',
+        OrderStatus.cancelled => 'This order was cancelled.',
+      };
+
   bool get isTerminal =>
       this == OrderStatus.delivered || this == OrderStatus.cancelled;
+
+  /// Position in [orderTimelineSteps], or null for a status that isn't on the
+  /// line at all (cancelled).
+  int? get timelineIndex {
+    final i = orderTimelineSteps.indexOf(this);
+    return i == -1 ? null : i;
+  }
 }
+
+/// The happy path through a marketplace order, in order. Cancelled is an exit
+/// from the sequence rather than a point on it, so it isn't here — the status
+/// screen shows a cancelled order its own way.
+const orderTimelineSteps = [
+  OrderStatus.placed,
+  OrderStatus.accepted,
+  OrderStatus.preparing,
+  OrderStatus.ready,
+  OrderStatus.outForDelivery,
+  OrderStatus.delivered,
+];
 
 /// One line of a placed order (a snapshot from order time).
 class OrderLine {

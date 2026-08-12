@@ -8,6 +8,8 @@ from fastapi import Depends, Query
 
 from app.core.config import Settings, get_settings
 from app.modules.platform.runtime import RuntimeSettingsDep
+from app.providers.email.base import EmailSender
+from app.providers.email.factory import build_email_sender
 from app.providers.maps.base import GeoProvider
 from app.providers.maps.factory import build_geo_provider
 from app.providers.payments_paystack.base import PaystackProvider
@@ -33,6 +35,12 @@ def get_sms_verifier(settings: Annotated[Settings, Depends(get_settings)]) -> Sm
     return build_sms_verifier(settings)
 
 
+def get_email_sender(
+    settings: Annotated[Settings, Depends(get_settings)]
+) -> EmailSender:
+    return build_email_sender(settings)
+
+
 def get_geo_provider(settings: RuntimeSettingsDep) -> GeoProvider:
     # Runtime settings, not raw config: place-search scope is operator-owned.
     return build_geo_provider(settings)
@@ -46,5 +54,6 @@ def get_paystack_provider(
 
 PaginationDep = Annotated[Pagination, Depends(get_pagination)]
 SmsVerifierDep = Annotated[SmsVerifier, Depends(get_sms_verifier)]
+EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 GeoProviderDep = Annotated[GeoProvider, Depends(get_geo_provider)]
 PaystackProviderDep = Annotated[PaystackProvider, Depends(get_paystack_provider)]

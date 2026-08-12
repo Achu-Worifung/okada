@@ -11,14 +11,21 @@ from datetime import UTC, datetime
 import anyio.to_thread
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, UnauthorizedError
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationError,
+)
 from app.core.security import SCOPE_SELLER, create_access_token
 from app.modules.developers.security import (
     dummy_verify,
     hash_password,
     verify_password,
 )
-from app.modules.enums import UserRole
+from app.modules.email.schemas import VerificationSentResponse
+from app.modules.email.service import EmailVerificationService
+from app.modules.enums import EmailAudience, UserRole
 from app.modules.sellers.models import SellerAccount
 from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.sellers.schemas import (
@@ -40,11 +47,13 @@ class SellerService:
         accounts: SellerAccountRepository,
         users: UserRepository,
         stores: StoreService,
+        verifications: EmailVerificationService,
         settings: Settings,
     ) -> None:
         self._accounts = accounts
         self._users = users
         self._stores = stores
+        self._verifications = verifications
         self._settings = settings
 
     async def register(
@@ -74,7 +83,73 @@ class SellerService:
         )
         # Land the seller on a dashboard with a store already created.
         await self._stores.create_for_seller(account.id, name=store_name)
+        # Best-effort, no cooldown: see DeveloperService.register — a mail
+        # provider outage must not cost someone the store they just created.
+        await self._verifications.send_verification(
+            audience=EmailAudience.SELLER,
+            account_id=account.id,
+            email=account.email,
+            display_name=store_name,
+            enforce_cooldown=False,
+            best_effort=True,
+        )
         return self._authenticated(account)
+
+    # -- email verification ------------------------------------------------
+
+    async def resend_verification(
+        self, account: SellerAccount
+    ) -> VerificationSentResponse:
+        """Mail a fresh link, retiring any still outstanding."""
+        if account.email_verified_at is not None:
+            raise ValidationError("This email is already confirmed.")
+        store = await self._stores.get_for_seller(account.id)
+        await self._verifications.send_verification(
+            audience=EmailAudience.SELLER,
+            account_id=account.id,
+            email=account.email,
+            display_name=store.name,
+        )
+        return VerificationSentResponse(
+            email=account.email,
+            expires_in_hours=self._settings.email_verification_ttl_hours,
+        )
+
+    async def confirm_email(self, token: str) -> SellerAccount:
+        """Spend a confirmation link and mark the seller verified.
+
+        Public, for the same reason the developer portal's is: the link is
+        opened wherever the mail was read.
+        """
+        consumed = await self._verifications.consume(EmailAudience.SELLER, token)
+        account = await self._accounts.get(consumed.account_id)
+        if account is None:
+            raise NotFoundError("That account no longer exists.")
+
+        if account.email_verified_at is not None:
+            # A second click, or a mail client that pre-fetched the link — the
+            # account is verified either way.
+            return account
+        if consumed.already_used:
+            raise ValidationError(
+                "That link has already been used. A newer one was sent to your "
+                "inbox — open that instead."
+            )
+        if account.email != consumed.email:
+            raise ValidationError(
+                "This link was sent to a different address than the one on the "
+                "account. Ask for a new one from your dashboard."
+            )
+
+        account.email_verified_at = datetime.now(UTC)
+        await self._accounts.session.flush()
+        store = await self._stores.get_for_seller(account.id)
+        await self._verifications.send_verified_notice(
+            audience=EmailAudience.SELLER,
+            email=account.email,
+            display_name=store.name,
+        )
+        return account
 
     async def login(self, *, email: str, password: str) -> SellerAuthResponse:
         account = await self._accounts.get_by_email(normalise_email(email))

@@ -15,14 +15,14 @@ import '../../../shared/widgets/soma_map.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../booking/domain/entities.dart';
 import '../../booking/presentation/booking_controller.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/utils/money.dart';
 import '../../calls/presentation/masked_call.dart';
 import '../../disputes/presentation/disputes_providers.dart';
 import 'tracking_controller.dart';
 import 'widgets/connection_pill.dart';
 import 'widgets/pulse_rings.dart';
 import 'widgets/push_nudge.dart';
-import 'widgets/status_timeline.dart';
+import '../../../shared/widgets/status_timeline.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/error_snack.dart';
 
@@ -356,7 +356,10 @@ class _StatusSheet extends StatelessWidget {
               ),
               if (!terminal) ...[
                 const SizedBox(height: 18),
-                StatusTimeline(status: status),
+                StatusTimeline(
+                  step: deliveryTimelineSteps.indexOf(status),
+                  stepCount: deliveryTimelineSteps.length,
+                ),
                 // Right under the timeline, because that is the thing the
                 // notification would follow you out of the app with. Shows
                 // itself only when notifications are off and still askable.

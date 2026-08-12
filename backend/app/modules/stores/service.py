@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.modules.stores.models import Store, StoreItem
 from app.modules.stores.repository import StoreItemRepository, StoreRepository
 from app.modules.stores.schemas import (
@@ -38,8 +38,16 @@ class StoreService:
         return store
 
     async def update_for_seller(
-        self, seller_id: uuid.UUID, payload: StoreUpdate
+        self, seller_id: uuid.UUID, payload: StoreUpdate, *, may_open: bool = True
     ) -> Store:
+        """Apply a profile edit.
+
+        ``may_open`` is a permission the caller computes — today, whether the
+        seller has confirmed their email. It is passed in rather than looked up
+        so this service stays about stores: everything else on the store
+        (pickup point, name, catalog) is editable while that is outstanding, and
+        only becoming visible to customers waits on it.
+        """
         store = await self.get_for_seller(seller_id)
         data = payload.model_dump(exclude_unset=True)
         # Apply location/profile fields first so the deliverable check below sees
@@ -48,6 +56,11 @@ class StoreService:
             if field in data:
                 setattr(store, field, data[field])
         if data.get("is_open"):
+            if not may_open:
+                raise ForbiddenError(
+                    "Confirm your email before opening the store to customers. "
+                    "Check your inbox for the link, or send yourself a new one."
+                )
             if not store.is_deliverable:
                 raise ValidationError(
                     "Add your store's pickup location before opening for orders."

@@ -33,6 +33,7 @@ import '../../features/rider/presentation/rider_job_screen.dart';
 import '../../features/rider/presentation/rider_start_screen.dart';
 import '../../features/shop/presentation/cart_screen.dart';
 import '../../features/shop/presentation/checkout_screen.dart';
+import '../../features/shop/presentation/delivery_address_screen.dart';
 import '../../features/shop/presentation/order_status_screen.dart';
 import '../../features/shop/presentation/orders_screen.dart';
 import '../../features/shop/presentation/store_screen.dart';
@@ -217,14 +218,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/shop/cart', builder: (_, __) => const CartScreen()),
       GoRoute(path: '/shop/checkout', builder: (_, __) => const CheckoutScreen()),
       GoRoute(
+        path: '/shop/checkout/address',
+        builder: (_, __) => const DeliveryAddressScreen(),
+      ),
+      GoRoute(
         path: '/shop/store/:id',
         builder: (_, state) =>
             StoreScreen(storeId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/shop/order/:id',
-        builder: (_, state) =>
-            OrderStatusScreen(orderId: state.pathParameters['id']!),
+        builder: (_, state) => OrderStatusScreen(
+          orderId: state.pathParameters['id']!,
+          // Checkout appends `?placed=1` on the push that follows a successful
+          // submit, so the screen can mark the arrival once rather than
+          // celebrating on every visit.
+          justPlaced: state.uri.queryParameters['placed'] == '1',
+        ),
       ),
       GoRoute(
         path: '/track/:id',

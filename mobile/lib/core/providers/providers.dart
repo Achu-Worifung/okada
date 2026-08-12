@@ -8,6 +8,7 @@ import '../network/ws_client.dart';
 import '../notifications/notifications_api.dart';
 import '../notifications/push_service.dart';
 import '../permissions/app_permissions.dart';
+import '../storage/cart_storage.dart';
 import '../storage/nudge_storage.dart';
 import '../storage/onboarding_storage.dart';
 import '../storage/recent_recipients_storage.dart';
@@ -36,6 +37,8 @@ final termsProgressStorageProvider =
 
 final riderIntentStorageProvider =
     Provider<RiderIntentStorage>((ref) => RiderIntentStorage());
+
+final cartStorageProvider = Provider<CartStorage>((ref) => CartStorage());
 
 final dioProvider = Provider<Dio>(
   (ref) => DioClient.create(ref.read(tokenStorageProvider)),

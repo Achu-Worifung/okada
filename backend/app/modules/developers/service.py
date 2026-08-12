@@ -13,7 +13,13 @@ from datetime import UTC, datetime
 import anyio.to_thread
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationError,
+)
 from app.core.security import SCOPE_DEVELOPER, create_access_token
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.repository import ApiKeyRepository
@@ -31,6 +37,9 @@ from app.modules.developers.security import (
     hash_password,
     verify_password,
 )
+from app.modules.email.schemas import VerificationSentResponse
+from app.modules.email.service import EmailVerificationService
+from app.modules.enums import EmailAudience
 
 _BAD_CREDENTIALS = "Email or password is incorrect."
 
@@ -42,11 +51,13 @@ class DeveloperService:
         accounts: DeveloperAccountRepository,
         keys: ApiKeyRepository,
         api_keys: ApiKeyService,
+        verifications: EmailVerificationService,
         settings: Settings,
     ) -> None:
         self._accounts = accounts
         self._keys = keys
         self._api_keys = api_keys
+        self._verifications = verifications
         self._settings = settings
 
     # -- accounts ---------------------------------------------------------
@@ -69,7 +80,73 @@ class DeveloperService:
                 user_id=partner.id,
             )
         )
+        # Best-effort, and no cooldown check: this is the first link, and a mail
+        # provider having a bad minute must not cost someone the account they
+        # just created. They can ask for it again from the dashboard.
+        await self._verifications.send_verification(
+            audience=EmailAudience.DEVELOPER,
+            account_id=account.id,
+            email=account.email,
+            display_name=account.company,
+            enforce_cooldown=False,
+            best_effort=True,
+        )
         return self._authenticated(account)
+
+    # -- email verification ------------------------------------------------
+
+    async def resend_verification(
+        self, account: DeveloperAccount
+    ) -> VerificationSentResponse:
+        """Mail a fresh link, retiring any still outstanding."""
+        if account.email_verified_at is not None:
+            raise ValidationError("This email is already confirmed.")
+        await self._verifications.send_verification(
+            audience=EmailAudience.DEVELOPER,
+            account_id=account.id,
+            email=account.email,
+            display_name=account.company,
+        )
+        return VerificationSentResponse(
+            email=account.email,
+            expires_in_hours=self._settings.email_verification_ttl_hours,
+        )
+
+    async def confirm_email(self, token: str) -> DeveloperAccount:
+        """Spend a confirmation link and mark the account verified.
+
+        Public — the link is opened by a browser that has no session, and
+        requiring one would strand anyone who confirms on a different device
+        from the one they signed up on.
+        """
+        consumed = await self._verifications.consume(EmailAudience.DEVELOPER, token)
+        account = await self._accounts.get(consumed.account_id)
+        if account is None:
+            raise NotFoundError("That account no longer exists.")
+
+        if account.email_verified_at is not None:
+            # A second click, or a mail client that pre-fetched the link. The
+            # account is verified either way, so this is success, not an error.
+            return account
+        if consumed.already_used:
+            raise ValidationError(
+                "That link has already been used. A newer one was sent to your "
+                "inbox — open that instead."
+            )
+        if account.email != consumed.email:
+            raise ValidationError(
+                "This link was sent to a different address than the one on the "
+                "account. Ask for a new one from your dashboard."
+            )
+
+        account.email_verified_at = datetime.now(UTC)
+        await self._accounts.session.flush()
+        await self._verifications.send_verified_notice(
+            audience=EmailAudience.DEVELOPER,
+            email=account.email,
+            display_name=account.company,
+        )
+        return account
 
     async def login(self, *, email: str, password: str) -> DeveloperAuthResponse:
         account = await self._accounts.get_by_email(normalise_email(email))
@@ -102,6 +179,19 @@ class DeveloperService:
     async def issue_key(
         self, account: DeveloperAccount, *, label: str, webhook_url: str | None
     ) -> ApiKeyIssuedResponse:
+        # The one thing a confirmed address is actually load-bearing for. Signup,
+        # sign-in, billing and the activity view all stay open — walling a new
+        # partner out of their own dashboard teaches them nothing — but a live
+        # credential that can spend money is not issued to an address nobody has
+        # answered.
+        if (
+            self._settings.email_verification_enforced
+            and account.email_verified_at is None
+        ):
+            raise ForbiddenError(
+                "Confirm your email before minting a key. Check "
+                f"{account.email} for the link, or send yourself a new one."
+            )
         return await self._api_keys.issue(
             label=label,
             webhook_url=webhook_url,

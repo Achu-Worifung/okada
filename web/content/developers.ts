@@ -99,7 +99,7 @@ export const overview = {
     steps: [
       {
         title: "Create an account",
-        body: "Sign up on the dashboard with an email, a password and your business name. No sales call, no waiting on an operator to mint you a key.",
+        body: "Sign up on the dashboard with an email, a password and your business name, then open the link we send you. Confirming the address is the only thing between signing up and a key — no sales call, no waiting on an operator.",
         href: "/developers/dashboard",
         hrefLabel: "Open the dashboard",
       },

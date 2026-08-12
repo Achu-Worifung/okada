@@ -34,6 +34,18 @@ class SellerAccount(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
 
+    # When this seller proved it can read the address it signed up with. NULL
+    # until the confirmation link is opened, and the gate on opening the store
+    # to customers — a storefront strangers can order from should belong to
+    # someone we can actually reach.
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    @property
+    def is_email_verified(self) -> bool:
+        return self.email_verified_at is not None

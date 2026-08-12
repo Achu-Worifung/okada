@@ -16,6 +16,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.ratelimit import rate_limit
 from app.core.security import SCOPE_SELLER, DbSession, decode_token
+from app.modules.email.deps import EmailVerificationServiceDep
 from app.modules.sellers.models import SellerAccount
 from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.sellers.service import SellerService
@@ -39,12 +40,14 @@ StoreServiceDep = Annotated[StoreService, Depends(get_store_service)]
 def get_seller_service(
     session: DbSession,
     stores: StoreServiceDep,
+    verifications: EmailVerificationServiceDep,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SellerService:
     return SellerService(
         accounts=SellerAccountRepository(session),
         users=UserRepository(session),
         stores=stores,
+        verifications=verifications,
         settings=settings,
     )
 
@@ -73,6 +76,22 @@ async def get_current_seller(
 
 
 CurrentSeller = Annotated[SellerAccount, Depends(get_current_seller)]
+
+
+async def seller_may_open_store(
+    account: CurrentSeller,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> bool:
+    """Whether this seller is allowed to make the store visible to customers.
+
+    Resolved here rather than inside :class:`StoreService` so the store code
+    stays about stores, and so the one place that decides what a confirmed
+    address unlocks for a seller is next to the session that carries it.
+    """
+    return account.is_email_verified or not settings.email_verification_enforced
+
+
+MayOpenStore = Annotated[bool, Depends(seller_may_open_store)]
 
 # Brute-force protection on the credential endpoints, per client IP. Fail-open
 # without Redis, like every other limiter here.

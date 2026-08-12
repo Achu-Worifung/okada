@@ -302,6 +302,14 @@ rather than at start-up.
 | `TWILIO_VERIFY_SERVICE_SID` | Twilio → Verify → Services (`VA…`) | Phone-OTP login |
 | `TWILIO_PROXY_SERVICE_SID` | Twilio → Proxy → Services (`KS…`) | Masking rider ↔ recipient numbers |
 | `TWILIO_FROM_NUMBER` | Twilio → Phone Numbers | Outbound SMS sender |
+| `RESEND_API_KEY` | Resend → API Keys (`re_…`) | Confirmation links for the developer portal and seller dashboard |
+| `EMAIL_FROM` | An address on a domain you have **verified** in Resend → Domains | The `From` header. An unverified domain is rejected on every send |
+
+Email is not optional at launch: an account that cannot confirm its address
+cannot mint an API key or open a store, so a missing `RESEND_API_KEY` in
+production is a portal nobody can finish signing up to. It can also be switched
+on ahead of the rest — set `EMAILS_LIVE=true` to send real confirmation links
+while SMS and payments stay fake, the same way `MAPS_LIVE` works.
 
 Apply changes with:
 

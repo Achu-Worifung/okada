@@ -163,6 +163,18 @@ enum DeliveryStatus {
       };
 }
 
+/// The happy path through a delivery, in order — what the tracking timeline
+/// draws. Cancelled and expired are exits from the sequence, not points on it,
+/// so they aren't here; the tracking sheet hides the timeline for terminal
+/// states rather than trying to place them.
+const deliveryTimelineSteps = [
+  DeliveryStatus.pending,
+  DeliveryStatus.accepted,
+  DeliveryStatus.pickedUp,
+  DeliveryStatus.inTransit,
+  DeliveryStatus.delivered,
+];
+
 /// A chosen extra drop-off while booking a multi-drop order: where it goes, who
 /// receives it, and what's in it. The primary drop stays on the [BookingDraft]'s
 /// dropoff/recipient/package fields; these are the additional ones.

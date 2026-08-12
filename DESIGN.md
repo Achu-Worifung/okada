@@ -353,6 +353,33 @@ Weight is spent only on the primary action; everything else stays out of the way
   completed/pending steps stay neutral. This is where "live status is the hero"
   is earned — state changes must be obvious and animated.
 
+### Status Timeline (signature)
+- The progress track inside any "where is it right now" surface: filled green
+  dots behind you, a growing connector to the one you're on, hollow border-grey
+  dots ahead, and a **checkmark on every completed step** so progress survives
+  colour-blindness and daylight. Announced as "Step N of M", never as a row of
+  unlabelled shapes. 400ms ease-out on advance, cut to nothing under Remove
+  animations.
+- It takes a step index and a count, not a status enum, because **it belongs to
+  both flows**: deliveries run five steps, marketplace orders run six. It was
+  hard-wired to `DeliveryStatus` while the order screen shipped a static
+  rectangle, which is the one thing a status surface in this app may not be. If
+  a third sequence appears, it uses this — a new progress widget is always
+  wrong.
+
+### Quantity Stepper (signature)
+- The −/count/+ control for a cart line: Signal Tint fill, full Signal Green
+  1.5px border, `radiusField` corners. The **painted chip is compact and the
+  touch targets are 48dp** — hit area is not obliged to match paint, and this is
+  the highest-frequency control in the app, held one-handed outdoors.
+- At a quantity of one the minus becomes a **delete glyph** and its label
+  changes with it: "one fewer" and "gone" are different actions and must not
+  look identical. The count animates 140ms on change, so the number reads as
+  *your tap did that* rather than as a redraw.
+- Every glyph carries a name that includes the item ("One more Jollof"). Two
+  adjacent unnamed buttons is what a screen reader used to find here, which is
+  indistinguishable from noise.
+
 ### Map marks (signature)
 - Three marks, and **three shapes**, painted from the palette rather than taken
   from the SDK: **origin** is a flat ink ring with a surface core, **destination**

@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 # Deliberately permissive shape check (see the developer portal for the rationale).
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$")
@@ -58,6 +58,14 @@ class SellerRead(BaseModel):
     email: str
     created_at: datetime
     last_login_at: datetime | None
+    email_verified_at: datetime | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def email_verified(self) -> bool:
+        """Whether this seller may open the store. See DeveloperRead for why
+        this is derived rather than stored."""
+        return self.email_verified_at is not None
 
 
 class SellerAuthResponse(BaseModel):

@@ -90,6 +90,12 @@ const paths: Record<IconName, React.ReactNode> = {
       <circle cx="12" cy="17.1" r=".95" fill="currentColor" stroke="none" />
     </>
   ),
+  mail: (
+    <>
+      <rect x="2.8" y="5.2" width="18.4" height="13.6" rx="3" />
+      <path d="m3.6 7.4 7.2 5.1a2 2 0 0 0 2.4 0l7.2-5.1" />
+    </>
+  ),
   logout: (
     <>
       <path d="M14.4 4.6H6.8a2 2 0 0 0-2 2v10.8a2 2 0 0 0 2 2h7.6" />

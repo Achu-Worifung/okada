@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/theme/palette.dart';
+import '../../../shared/utils/money.dart';
 import '../../../shared/widgets/skeleton.dart';
-import '../../../shared/widgets/soma_back_button.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/widgets/screen_header.dart';
+import '../../../shared/widgets/state_view.dart';
 import '../domain/entities.dart';
 import 'shop_controller.dart';
 
@@ -19,46 +21,42 @@ class OrdersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(shopOrdersProvider);
+    final gutter = somaGutter(context);
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 6, 22, 10),
-              child: Row(
-                children: [
-                  const SomaBackButton(),
-                  const SizedBox(width: 14),
-                  Text('My orders', style: context.text.h3),
-                ],
-              ),
-            ),
+            const ScreenHeader(title: 'My orders'),
             Expanded(
               child: orders.when(
                 loading: () => const SkeletonCards(),
-                error: (e, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(asApiException(e).message,
-                        style: context.text.body, textAlign: TextAlign.center),
-                  ),
+                error: (e, _) => ErrorRetry(
+                  message: asApiException(e).message,
+                  onRetry: () => ref.invalidate(shopOrdersProvider),
                 ),
-                data: (list) => list.isEmpty
-                    ? Center(
-                        child: Text('No orders yet.', style: context.text.body))
-                    : RefreshIndicator(
-                        onRefresh: () =>
-                            ref.refresh(shopOrdersProvider.future),
-                        color: context.soma.primary,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                data: (list) => RefreshIndicator(
+                  onRefresh: () => ref.refresh(shopOrdersProvider.future),
+                  color: context.soma.primary,
+                  child: list.isEmpty
+                      ? EmptyState(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'No orders yet',
+                          body: 'Order from a store near you and a rider '
+                              'brings it over. Your orders and their status '
+                              'live here.',
+                          actionLabel: 'Browse stores',
+                          onAction: () => context.go('/shop'),
+                        )
+                      : ListView.separated(
+                          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
                           itemCount: list.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
                           itemBuilder: (_, i) => _OrderCard(order: list[i]),
                         ),
-                      ),
+                ),
               ),
             ),
           ],
@@ -76,49 +74,94 @@ class _OrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cancelled = order.status == OrderStatus.cancelled;
-    return InkWell(
-      borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-      onTap: () => context.push('/shop/order/${order.id}'),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: context.soma.surface,
-          borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
-          border: Border.all(color: context.soma.border, width: 1.5),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final count = order.items.length;
+    final items = count == 1 ? '1 item' : '$count items';
+    final when = DateFormat.MMMd().add_Hm().format(order.createdAt.toLocal());
+
+    return Semantics(
+      button: true,
+      label: '${order.storeName}, $items, ${money(order.total)}, '
+          '${order.status.label}, ordered $when',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        onTap: () => context.push('/shop/order/${order.id}'),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: context.soma.surface,
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+            border: Border.all(color: context.soma.border, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Text(order.storeName,
+                  Expanded(
+                    child: Text(
+                      order.storeName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.text.label),
-                  const SizedBox(height: 4),
-                  Text('${order.items.length} item(s) · ${money(order.total)}',
-                      style: context.text.caption),
+                      style: context.text.label,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _StatusChip(status: order.status, cancelled: cancelled),
                 ],
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: cancelled
-                    ? context.soma.dangerTint
-                    : context.soma.primaryTint,
-                borderRadius: BorderRadius.circular(20),
+              const SizedBox(height: 6),
+              Text(
+                // Two orders from the same store were indistinguishable in
+                // this list: `created_at` came off the wire and was dropped.
+                '$items · ${money(order.total)} · $when',
+                style: context.text.caption,
               ),
-              child: Text(
-                order.status.label,
-                style: context.text.small.copyWith(
-                  color: cancelled ? context.soma.danger : context.soma.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.status, required this.cancelled});
+
+  final OrderStatus status;
+  final bool cancelled;
+
+  @override
+  Widget build(BuildContext context) {
+    final soma = context.soma;
+    // Delivered is done, not live, so it drops out of Signal Green into a
+    // neutral: green means "go / active / on its way", and a finished order
+    // is none of those.
+    final done = status == OrderStatus.delivered;
+    final Color bg;
+    final Color fg;
+    if (cancelled) {
+      bg = soma.dangerTint;
+      fg = soma.danger;
+    } else if (done) {
+      bg = soma.surfaceRaised;
+      fg = soma.textSlate;
+    } else {
+      bg = soma.primaryTint;
+      fg = soma.primaryTextOnTint;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusPill),
+      ),
+      child: Text(
+        status.label,
+        style: context.text.small.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

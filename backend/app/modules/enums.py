@@ -223,6 +223,19 @@ class DocumentStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class EmailAudience(StrEnum):
+    """Which kind of portal account an email verification belongs to.
+
+    Developer accounts and seller accounts are two separate tables that happen
+    to share a login shape, so one address can legitimately be both a partner
+    and a shop. The audience is what keeps those two verifications apart —
+    confirming a store's address must not silently unlock an API key.
+    """
+
+    DEVELOPER = "developer"
+    SELLER = "seller"
+
+
 class VerificationStatus(StrEnum):
     """Overall rider verification state, derived from the documents."""
 

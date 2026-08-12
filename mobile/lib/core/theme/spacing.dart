@@ -24,6 +24,15 @@ abstract final class SomaSpacing {
   static const double radiusCard = 18;
   static const double radiusField = 14;
 
+  /// Fully rounded. DESIGN.md has always listed a pill radius; the code did
+  /// not, so every chip in the app picked its own number (20, 999, 100).
+  static const double radiusPill = 999;
+
+  /// Material's minimum touch target, and the floor for anything tappable.
+  /// Named because "48" appearing bare in a widget reads as a size choice
+  /// rather than as the accessibility constraint it is.
+  static const double minTapTarget = 48;
+
   /// The widest a column of prose is allowed to get, in logical pixels.
   ///
   /// At the body ramp's 16px this is a little under 70 characters — inside the

@@ -8,6 +8,8 @@ from __future__ import annotations
 import pytest_asyncio
 from httpx import AsyncClient
 
+from tests.conftest import verification_token
+
 _SIGNUP = {
     "email": "dev@acme.gh",
     "password": "correct-horse-battery",
@@ -29,11 +31,24 @@ _BOOKING = {
 }
 
 
-async def _register(client: AsyncClient, **overrides: str) -> dict:
+async def _register(
+    client: AsyncClient, *, verify: bool = True, **overrides: str
+) -> dict:
+    """Sign up, and — by default — confirm the address out of the fake inbox.
+
+    Minting a key is gated on a confirmed email, so the default walks the same
+    two steps a real partner does. Pass ``verify=False`` to hold an account at
+    that gate.
+    """
     response = await client.post(
         "/api/v1/developer/register", json={**_SIGNUP, **overrides}
     )
     assert response.status_code == 201, response.text
+    if verify:
+        confirmed = await client.post(
+            "/api/v1/developer/verify-email", json={"token": verification_token()}
+        )
+        assert confirmed.status_code == 200, confirmed.text
     return response.json()
 
 

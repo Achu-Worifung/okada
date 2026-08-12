@@ -24,11 +24,15 @@ import { ApiError, sellerApi, type Store } from "@/lib/seller-api";
 export function StorePanel({
   token,
   store,
+  emailVerified,
   onChanged,
   onAuthError,
 }: {
   token: string;
   store: Store;
+  /** Opening to customers waits on a confirmed address; everything else on
+   *  this panel — name, description, pickup point — does not. */
+  emailVerified: boolean;
   onChanged: (store: Store) => void;
   onAuthError: () => void;
 }) {
@@ -55,8 +59,9 @@ export function StorePanel({
   );
 
   // Saving the location is what makes a store deliverable, so the button that
-  // opens it can only be the hero once there is nothing left to save.
-  const readyToOpen = store.is_deliverable && !dirty;
+  // opens it can only be the hero once there is nothing left to save — and not
+  // while it would be refused outright for an unconfirmed address.
+  const readyToOpen = store.is_deliverable && !dirty && emailVerified;
 
   function handle(caught: unknown, fallback: string) {
     if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
@@ -178,7 +183,7 @@ export function StorePanel({
               type="button"
               variant={readyToOpen ? "primary" : "secondary"}
               busy={toggling}
-              disabled={!store.is_deliverable || dirty}
+              disabled={!store.is_deliverable || dirty || !emailVerified}
               onClick={toggleOpen}
             >
               Open for orders
@@ -198,10 +203,12 @@ export function StorePanel({
               </span>
             ) : dirty ? (
               "Save your changes first."
-            ) : store.is_deliverable ? (
-              "You're set up — open when you're ready to cook."
-            ) : (
+            ) : !store.is_deliverable ? (
               "Add a pickup location to open."
+            ) : !emailVerified ? (
+              "Confirm your email to open."
+            ) : (
+              "You're set up — open when you're ready to cook."
             )}
           </p>
         </div>

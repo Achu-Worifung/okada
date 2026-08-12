@@ -112,7 +112,20 @@ export type Developer = {
   company: string;
   created_at: string;
   last_login_at: string | null;
+  /** Whether the address has been confirmed. Minting a key is gated on it. */
+  email_verified: boolean;
+  email_verified_at: string | null;
 };
+
+/** The ack from "send me the link again" — enough to say what to look for. */
+export type VerificationSent = {
+  email: string;
+  expires_in_hours: number;
+};
+
+/** Which portal a confirmation link belongs to. Carried in the link's query
+ *  string, because one `/verify-email` page serves both dashboards. */
+export type VerifyAudience = "developer" | "seller";
 
 export type AuthResponse = {
   access_token: string;
@@ -260,6 +273,20 @@ export const developerApi = {
     apiRequest<AuthResponse>("/developer/login", { method: "POST", body }),
 
   me: (token: string) => apiRequest<Developer>("/developer/me", { token }),
+
+  /** Spend a confirmation link. No session — the mail is routinely read on a
+   *  different device from the one that signed up. */
+  confirmEmail: (token: string) =>
+    apiRequest<Developer>("/developer/verify-email", {
+      method: "POST",
+      body: { token },
+    }),
+
+  resendVerification: (token: string) =>
+    apiRequest<VerificationSent>("/developer/verify-email/send", {
+      method: "POST",
+      token,
+    }),
 
   listKeys: (token: string) => apiRequest<ApiKey[]>("/developer/keys", { token }),
 

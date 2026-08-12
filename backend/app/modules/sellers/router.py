@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
+from app.modules.email.deps import email_verify_send_rate_limit
+from app.modules.email.schemas import VerificationSentResponse, VerifyEmailRequest
 from app.modules.sellers.deps import (
     CurrentSeller,
     SellerServiceDep,
@@ -55,3 +57,26 @@ async def login(
 @router.get("/me", response_model=SellerRead)
 async def me(account: CurrentSeller) -> SellerRead:
     return SellerRead.model_validate(account)
+
+
+@router.post("/verify-email", response_model=SellerRead)
+async def confirm_email(
+    payload: VerifyEmailRequest, service: SellerServiceDep
+) -> SellerRead:
+    """Spend a confirmation link. Session-free — a seller routinely signs up on
+    a laptop and reads the mail on their phone."""
+    account = await service.confirm_email(payload.token)
+    return SellerRead.model_validate(account)
+
+
+@router.post(
+    "/verify-email/send",
+    response_model=VerificationSentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(email_verify_send_rate_limit)],
+)
+async def resend_verification(
+    account: CurrentSeller, service: SellerServiceDep
+) -> VerificationSentResponse:
+    """Send the confirmation link again, retiring any still outstanding."""
+    return await service.resend_verification(account)

@@ -6,7 +6,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/primary_button.dart';
-import '../../booking/presentation/confirm_pay_screen.dart' show money;
+import '../../../shared/utils/money.dart';
 import '../../payment_methods/domain/payment_method.dart';
 import '../../payment_methods/presentation/payment_methods_controller.dart';
 import 'rider_controller.dart';

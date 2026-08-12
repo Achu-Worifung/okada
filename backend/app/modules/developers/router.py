@@ -33,6 +33,8 @@ from app.modules.developers.schemas import (
     DeveloperRead,
     DeveloperRegisterRequest,
 )
+from app.modules.email.deps import email_verify_send_rate_limit
+from app.modules.email.schemas import VerificationSentResponse, VerifyEmailRequest
 from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payment_methods.schemas import PaymentMethodCreate, PaymentMethodRead
 from app.modules.payment_methods.service import add_for_user
@@ -70,6 +72,32 @@ async def login(
 @router.get("/me", response_model=DeveloperRead)
 async def me(account: CurrentDeveloper) -> DeveloperRead:
     return DeveloperRead.model_validate(account)
+
+
+@router.post("/verify-email", response_model=DeveloperRead)
+async def confirm_email(
+    payload: VerifyEmailRequest, service: DeveloperServiceDep
+) -> DeveloperRead:
+    """Spend a confirmation link.
+
+    Deliberately session-free: the link is opened wherever the mail was read,
+    which is routinely not the browser that signed up.
+    """
+    account = await service.confirm_email(payload.token)
+    return DeveloperRead.model_validate(account)
+
+
+@router.post(
+    "/verify-email/send",
+    response_model=VerificationSentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(email_verify_send_rate_limit)],
+)
+async def resend_verification(
+    account: CurrentDeveloper, service: DeveloperServiceDep
+) -> VerificationSentResponse:
+    """Send the confirmation link again, retiring any still outstanding."""
+    return await service.resend_verification(account)
 
 
 @router.get("/keys", response_model=list[ApiKeyRead])

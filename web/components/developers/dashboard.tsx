@@ -22,6 +22,7 @@ import {
   formatDate,
 } from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
+import { VerifyEmailBanner } from "@/components/verify-banner";
 import {
   ApiError,
   API_BASE_URL,
@@ -189,6 +190,24 @@ export function Dashboard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // The confirmation link opens in another tab — usually the mail client's —
+  // and this one has no way to hear about it. Re-ask on the way back, and only
+  // while the answer can still change: otherwise a partner who has just
+  // confirmed returns to a dashboard still telling them to confirm.
+  useEffect(() => {
+    if (!token || developer === null || developer.email_verified) return;
+    const recheck = () => {
+      if (document.visibilityState !== "visible") return;
+      developerApi.me(token).then(setDeveloper).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    return () => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("focus", recheck);
+    };
+  }, [token, developer]);
+
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
@@ -233,7 +252,7 @@ export function Dashboard() {
     return (
       <ConsoleShell
         title="Your developer account"
-        intro="Mint the keys your servers authenticate with, register the Mobile Money account fares come off, and see everything you've booked. No approval step — you can be making live API calls in a minute."
+        intro="Mint the keys your servers authenticate with, register the Mobile Money account fares come off, and see everything you've booked. No approval step — confirm your email and you can be making live API calls in a minute."
         eyebrow={{ icon: "key", label: "Developer account" }}
         back={{ href: "/developers", label: "Documentation" }}
       >
@@ -325,6 +344,14 @@ function SignedIn({
       onSelect={onSelectTab}
       onSignOut={onSignOut}
     >
+      {!developer.email_verified && (
+        <VerifyEmailBanner
+          email={developer.email}
+          gated="before you can mint an API key"
+          onResend={() => developerApi.resendVerification(token)}
+        />
+      )}
+
       {error && (
         <div className="mb-6">
           <Notice
@@ -346,6 +373,7 @@ function SignedIn({
           keys={keys}
           active={active}
           methods={methods}
+          verified={developer.email_verified}
           issued={issued}
           onIssued={setIssued}
           onRefresh={onRefresh}
@@ -367,6 +395,7 @@ function KeysPanel({
   keys,
   active,
   methods,
+  verified,
   issued,
   onIssued,
   onRefresh,
@@ -376,6 +405,8 @@ function KeysPanel({
   keys: ApiKey[];
   active: ApiKey[];
   methods: PaymentMethod[] | null;
+  /** Minting is gated on a confirmed address — see VerifyEmailBanner. */
+  verified: boolean;
   issued: IssuedApiKey | null;
   onIssued: (key: IssuedApiKey | null) => void;
   onRefresh: () => void;
@@ -424,6 +455,7 @@ function KeysPanel({
 
       <CreateKeyForm
         token={token}
+        verified={verified}
         onIssued={(key) => {
           onIssued(key);
           onRefresh();
@@ -434,7 +466,11 @@ function KeysPanel({
         <EmptyState
           icon="key"
           title="No keys yet"
-          body="Mint one above to start booking deliveries from your own systems. The secret appears once, right here, at that moment."
+          body={
+            verified
+              ? "Mint one above to start booking deliveries from your own systems. The secret appears once, right here, at that moment."
+              : "Confirm your email and you can mint your first key here. The secret appears once, at that moment, and never again."
+          }
         />
       ) : (
         <ul className="mt-6 flex flex-col gap-4">
@@ -454,9 +490,11 @@ function KeysPanel({
 
 function CreateKeyForm({
   token,
+  verified,
   onIssued,
 }: {
   token: string;
+  verified: boolean;
   onIssued: (key: IssuedApiKey) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -489,12 +527,23 @@ function CreateKeyForm({
   }
 
   if (!open) {
+    // Inert rather than absent while the address is unconfirmed: a button that
+    // vanishes leaves the reader wondering whether keys exist at all, and one
+    // that submits into a 403 wastes the trip. Disabled says what it *would*
+    // do; the line beside it says what it's waiting on, because a disabled
+    // button can't carry a tooltip (no pointer events) and the banner is a
+    // scroll away by the time someone reaches for this.
     return (
-      <div className="mt-5">
-        <Button onClick={() => setOpen(true)}>
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button onClick={() => setOpen(true)} disabled={!verified}>
           <Icon name="plus" size={18} strokeWidth={2.4} />
           New key
         </Button>
+        {!verified && (
+          <p className="text-small text-secondary">
+            Confirm your email first.
+          </p>
+        )}
       </div>
     );
   }
