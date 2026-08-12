@@ -12,12 +12,17 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from app.modules.deliveries.models import Delivery
+    from app.modules.orders.models import Order
 
 
 class Notifier(Protocol):
     async def notify_offer(self, rider_id: uuid.UUID, delivery: Delivery) -> None: ...
 
     async def notify_status(self, delivery: Delivery) -> None: ...
+
+    async def notify_order_status(
+        self, customer_id: uuid.UUID, order: Order, *, title: str, body: str
+    ) -> None: ...
 
     async def notify_milestone(
         self, user_id: uuid.UUID, *, title: str, body: str
@@ -35,6 +40,11 @@ class NullNotifier:
         return None
 
     async def notify_status(self, delivery: Delivery) -> None:
+        return None
+
+    async def notify_order_status(
+        self, customer_id: uuid.UUID, order: Order, *, title: str, body: str
+    ) -> None:
         return None
 
     async def notify_milestone(

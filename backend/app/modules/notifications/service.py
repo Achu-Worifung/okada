@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +15,9 @@ from app.modules.notifications.repository import (
     DeviceTokenRepository,
     NotificationRepository,
 )
+
+if TYPE_CHECKING:
+    from app.modules.orders.models import Order
 
 # Sender-facing copy for each lifecycle change worth a push.
 _STATUS_COPY: dict[DeliveryStatus, tuple[str, str]] = {
@@ -70,6 +74,22 @@ class NotificationService:
                 "channel": "delivery_updates",
             },
             android_channel_id="delivery_updates",
+        )
+
+    async def notify_order_status(
+        self, customer_id: uuid.UUID, order: Order, *, title: str, body: str
+    ) -> None:
+        tokens = await self._repository.tokens_for_user(customer_id)
+        await self._sender.send(
+            tokens,
+            title=title,
+            body=body,
+            data={
+                "type": "order",
+                "order_id": str(order.id),
+                "channel": "order_updates",
+            },
+            android_channel_id="order_updates",
         )
 
     async def notify_milestone(
@@ -133,6 +153,22 @@ class InboxNotifier:
                 )
             )
         await self._push.notify_status(delivery)
+
+    async def notify_order_status(
+        self, customer_id: uuid.UUID, order: Order, *, title: str, body: str
+    ) -> None:
+        await self._repo.add(
+            Notification(
+                user_id=customer_id,
+                type="order_status",
+                title=title[:120],
+                body=body[:255],
+                order_id=order.id,
+            )
+        )
+        await self._push.notify_order_status(
+            customer_id, order, title=title, body=body
+        )
 
     async def notify_milestone(
         self, user_id: uuid.UUID, *, title: str, body: str

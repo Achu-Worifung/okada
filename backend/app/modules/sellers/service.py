@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import anyio.to_thread
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, UnauthorizedError
+from app.core.exceptions import ConflictError, UnauthorizedError, ValidationError
 from app.core.security import SCOPE_SELLER, create_access_token
 from app.modules.developers.security import (
     dummy_verify,
@@ -22,7 +22,9 @@ from app.modules.enums import UserRole
 from app.modules.sellers.models import SellerAccount
 from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.sellers.schemas import (
+    PasswordChange,
     SellerAuthResponse,
+    SellerProfileUpdate,
     SellerRead,
     normalise_email,
 )
@@ -94,6 +96,33 @@ class SellerService:
 
         account.last_login_at = datetime.now(UTC)
         return self._authenticated(account)
+
+    # -- self-service profile --------------------------------------------
+
+    async def update_profile(
+        self, account: SellerAccount, payload: SellerProfileUpdate
+    ) -> SellerAccount:
+        data = payload.model_dump(exclude_unset=True)
+        if "email" in data and data["email"] is not None:
+            new_email = normalise_email(data["email"])
+            if new_email != account.email:
+                existing = await self._accounts.get_by_email(new_email)
+                if existing is not None:
+                    raise ConflictError("An account with that email already exists.")
+                account.email = new_email
+        if "phone" in data:
+            account.phone = data["phone"]
+        return account
+
+    async def change_password(
+        self, account: SellerAccount, payload: PasswordChange
+    ) -> None:
+        stored = account.password_hash
+        if not await anyio.to_thread.run_sync(
+            lambda: verify_password(payload.current_password, stored)
+        ):
+            raise ValidationError("Your current password is incorrect.")
+        account.password_hash = await self._hash(payload.new_password)
 
     # -- internals --------------------------------------------------------
 

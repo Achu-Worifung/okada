@@ -108,6 +108,8 @@ class OrderStatusScreen extends ConsumerWidget {
                         )
                       else if (!o.status.isTerminal)
                         _CancelButton(orderId: o.id),
+                      const SizedBox(height: 24),
+                      _GetHelp(order: o),
                     ],
                   ),
                 ),
@@ -132,6 +134,83 @@ class OrderStatusScreen extends ConsumerWidget {
           ],
         ),
       );
+}
+
+/// Contextual help for an order. Before a rider is carrying it, the useful
+/// action is reaching support; once a delivery exists, a problem is best raised
+/// against that delivery (the existing report flow), so we route there.
+class _GetHelp extends StatelessWidget {
+  const _GetHelp({required this.order});
+
+  final ShopOrder order;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.soma.bgSofter,
+        borderRadius: BorderRadius.circular(SomaSpacing.radiusCard),
+        border: Border.all(color: context.soma.border, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Need help with this order?', style: context.text.labelBold),
+          const SizedBox(height: 4),
+          Text(
+            order.deliveryId != null
+                ? 'Something wrong with the delivery? Report it and our team will look into it.'
+                : "We're here if something isn't right with your order.",
+            style: context.text.caption,
+          ),
+          const SizedBox(height: 12),
+          if (order.deliveryId != null)
+            _HelpTile(
+              icon: Icons.report_problem_outlined,
+              label: 'Report a problem with the delivery',
+              onTap: () => context.push('/report/${order.deliveryId}'),
+            ),
+          _HelpTile(
+            icon: Icons.support_agent_outlined,
+            label: 'Contact support',
+            onTap: () => context.push('/account/help'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HelpTile extends StatelessWidget {
+  const _HelpTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: context.soma.primary),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: context.text.label)),
+            Icon(Icons.chevron_right, color: context.soma.textMuted, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _StatusBanner extends StatelessWidget {
