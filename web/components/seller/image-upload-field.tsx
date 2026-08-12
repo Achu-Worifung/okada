@@ -62,14 +62,19 @@ export function ImageUploadField({
     }
   }
 
-  const box = aspect === "wide" ? "h-24 w-full" : "h-20 w-20";
+  const wide = aspect === "wide";
+  const box = wide ? "h-24 w-full" : "h-20 w-20";
 
   return (
     <div>
       <label className="block text-small font-bold tracking-[-0.01em] text-ink">
         {label}
       </label>
-      <div className="mt-2 flex items-center gap-4">
+      <div
+        className={`mt-2 flex gap-4 ${
+          wide ? "flex-col items-start" : "items-center"
+        }`}
+      >
         <div
           className={`${box} shrink-0 overflow-hidden rounded-field border border-border bg-bg-softer`}
         >
