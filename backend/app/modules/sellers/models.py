@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -40,4 +40,9 @@ class SellerAccount(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+    # Operator moderation: a suspended seller cannot sign in or act.
+    is_suspended: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
     )

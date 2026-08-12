@@ -76,6 +76,8 @@ async def get_current_seller(
     if account is None:
         # The account was deleted while a session was still live.
         raise UnauthorizedError("This account no longer exists.")
+    if account.is_suspended:
+        raise UnauthorizedError("This account has been suspended.")
     return account
 
 

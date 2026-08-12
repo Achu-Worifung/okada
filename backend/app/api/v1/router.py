@@ -26,6 +26,7 @@ from app.modules.regions.router import router as regions_router
 from app.modules.reviews.router import admin_router as reviews_admin_router
 from app.modules.reviews.router import router as reviews_router
 from app.modules.riders.router import router as riders_router
+from app.modules.sellers.admin_router import admin_router as sellers_admin_router
 from app.modules.sellers.router import router as sellers_router
 from app.modules.stores.router import router as stores_router
 from app.modules.stores.router import seller_router as stores_seller_router
@@ -60,6 +61,7 @@ api_router.include_router(admin_router)
 # Marketplace: seller portal + store/catalog + orders. The seller-scoped store,
 # catalog and order routes share the /seller prefix with the seller auth router.
 api_router.include_router(sellers_router)
+api_router.include_router(sellers_admin_router)
 api_router.include_router(stores_seller_router)
 api_router.include_router(orders_seller_router)
 api_router.include_router(stores_router)

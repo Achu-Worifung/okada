@@ -62,6 +62,7 @@ export function writeSellerToken(token: string | null): void {
 export type Seller = {
   id: string;
   email: string;
+  phone: string | null;
   created_at: string;
   last_login_at: string | null;
 };
@@ -188,6 +189,17 @@ export const sellerApi = {
     apiRequest<SellerAuthResponse>("/seller/login", { method: "POST", body }),
 
   me: (token: string) => apiRequest<Seller>("/seller/me", { token }),
+
+  updateProfile: (
+    token: string,
+    body: { email?: string; phone?: string | null },
+  ) => apiRequest<Seller>("/seller/me", { method: "PUT", body, token }),
+
+  changePassword: (
+    token: string,
+    body: { current_password: string; new_password: string },
+  ) =>
+    apiRequest<void>("/seller/me/password", { method: "POST", body, token }),
 
   getStore: (token: string) => apiRequest<Store>("/seller/store", { token }),
 

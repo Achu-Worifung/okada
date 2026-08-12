@@ -57,6 +57,10 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # once the store is deliverable (has a pickup location).
     is_open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # Operator moderation: a suspended store stops appearing to customers and
+    # stops taking orders, regardless of is_open.
+    is_suspended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
     # Denormalized review aggregates, recomputed when a review is published, so
     # browse/sort/recommendation reads never aggregate reviews live.
     rating_avg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

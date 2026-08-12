@@ -41,6 +41,7 @@ class StoreRepository(BaseRepository[Store]):
         stmt = (
             select(Store)
             .where(Store.is_open.is_(True))
+            .where(Store.is_suspended.is_(False))
             .where(Store.lat.is_not(None))
             .where(Store.lng.is_not(None))
         )

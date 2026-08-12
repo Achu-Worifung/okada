@@ -336,7 +336,7 @@ class OrderService:
 
     async def _open_store(self, store_id: uuid.UUID) -> Store:
         store = await self._stores.get_with_items(store_id)
-        if store is None or not store.is_open:
+        if store is None or not store.is_open or store.is_suspended:
             raise NotFoundError("Store not found.")
         return store
 

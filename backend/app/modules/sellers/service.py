@@ -94,6 +94,9 @@ class SellerService:
         ):
             raise UnauthorizedError(_BAD_CREDENTIALS)
 
+        if account.is_suspended:
+            raise UnauthorizedError("This account has been suspended.")
+
         account.last_login_at = datetime.now(UTC)
         return self._authenticated(account)
 
