@@ -3,6 +3,8 @@
 /// Mirrors the backend's stores + orders response models. Wire values (enum
 /// names / string fields) match `app/modules/stores` and `app/modules/orders`.
 
+import '../../../core/config/app_config.dart';
+
 /// A store a customer can browse and order from.
 class Store {
   const Store({
@@ -10,6 +12,8 @@ class Store {
     required this.name,
     required this.description,
     required this.logoPath,
+    required this.bannerPath,
+    required this.category,
     required this.address,
     required this.lat,
     required this.lng,
@@ -21,17 +25,30 @@ class Store {
   final String name;
   final String? description;
   final String? logoPath;
+  final String? bannerPath;
+  final String? category;
   final String? address;
   final double? lat;
   final double? lng;
   final bool isOpen;
   final bool isDeliverable;
 
+  /// Public URL for the store's logo, or null when it has none. The bytes are
+  /// served (tokenless) by the backend's `GET /stores/{id}/logo` route.
+  String? get logoUrl =>
+      logoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/$id/logo';
+
+  /// Public URL for the store's wide banner, or null when it has none.
+  String? get bannerUrl =>
+      bannerPath == null ? null : '${AppConfig.apiBaseUrl}/stores/$id/banner';
+
   factory Store.fromJson(Map<String, dynamic> json) => Store(
         id: json['id'] as String,
         name: json['name'] as String,
         description: json['description'] as String?,
         logoPath: json['logo_path'] as String?,
+        bannerPath: json['banner_path'] as String?,
+        category: json['category'] as String?,
         address: json['address'] as String?,
         lat: (json['lat'] as num?)?.toDouble(),
         lng: (json['lng'] as num?)?.toDouble(),
@@ -49,6 +66,7 @@ class StoreItem {
     required this.description,
     required this.price,
     required this.photoPath,
+    required this.category,
     required this.isAvailable,
   });
 
@@ -58,7 +76,13 @@ class StoreItem {
   final String? description;
   final double price;
   final String? photoPath;
+  final String? category;
   final bool isAvailable;
+
+  /// Public URL for this item's photo, or null when it has none. Served by
+  /// `GET /stores/items/{id}/photo`.
+  String? get photoUrl =>
+      photoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/items/$id/photo';
 
   factory StoreItem.fromJson(Map<String, dynamic> json) => StoreItem(
         id: json['id'] as String,
@@ -67,6 +91,7 @@ class StoreItem {
         description: json['description'] as String?,
         price: (json['price'] as num).toDouble(),
         photoPath: json['photo_path'] as String?,
+        category: json['category'] as String?,
         isAvailable: json['is_available'] as bool? ?? true,
       );
 }

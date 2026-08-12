@@ -10,6 +10,7 @@ import '../../../shared/widgets/soma_back_button.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../domain/entities.dart';
 import 'shop_controller.dart';
+import 'widgets/shop_image.dart';
 
 /// Screen: a store's catalog. Add items to the cart, then view the cart.
 class StoreScreen extends ConsumerWidget {
@@ -53,6 +54,16 @@ class StoreScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (d.store.bannerUrl != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 4),
+                  child: ShopImage(
+                    url: d.store.bannerUrl,
+                    width: double.infinity,
+                    height: 140,
+                    borderRadius: SomaSpacing.radiusCard,
+                  ),
+                ),
               Expanded(
                 child: d.items.isEmpty
                     ? Center(
@@ -104,6 +115,15 @@ class _ItemRow extends ConsumerWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (item.photoUrl != null) ...[
+          ShopImage(
+            url: item.photoUrl,
+            width: 56,
+            height: 56,
+            icon: Icons.restaurant_menu,
+          ),
+          const SizedBox(width: 12),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

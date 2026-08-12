@@ -10,6 +10,7 @@ import '../../../shared/widgets/skeleton.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'shop_controller.dart';
+import 'widgets/shop_image.dart';
 
 /// Screen: browse the stores a customer can order from.
 class StoresScreen extends ConsumerWidget {
@@ -90,16 +91,7 @@ class _StoreCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: context.soma.surfaceRaised,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(Icons.storefront_outlined,
-                  color: context.soma.textSlate, size: 24),
-            ),
+            ShopImage(url: store.logoUrl, width: 48, height: 48),
             const SizedBox(width: 14),
             Expanded(
               child: Column(

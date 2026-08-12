@@ -6,16 +6,29 @@ import {
   Field,
   Notice,
   QuietButton,
+  Select,
   StatusChip,
   TextArea,
 } from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
+import { ImageUploadField } from "@/components/seller/image-upload-field";
 import {
   ApiError,
+  itemPhotoUrl,
   sellerApi,
+  STORE_CATEGORIES,
+  type StoreCategory,
   type StoreItem,
   type StoreItemInput,
 } from "@/lib/seller-api";
+
+const CATEGORY_OPTIONS: readonly { value: StoreCategory | ""; label: string }[] = [
+  { value: "", label: "Same as store" },
+  ...STORE_CATEGORIES.map((c) => ({
+    value: c,
+    label: c.charAt(0).toUpperCase() + c.slice(1),
+  })),
+];
 
 const money = (n: number) => `GH₵ ${n.toFixed(2)}`;
 
@@ -121,6 +134,7 @@ export function ItemsPanel({
               item={item}
               onChanged={onChanged}
               onError={handle}
+              onAuthError={onAuthError}
             />
           ))}
         </ul>
@@ -147,6 +161,9 @@ function ItemForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [price, setPrice] = useState(initial ? String(initial.price) : "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [category, setCategory] = useState<StoreCategory | "">(
+    initial?.category ?? "",
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -167,12 +184,14 @@ function ItemForm({
       name: name.trim(),
       price: Number(price.trim()),
       description: description.trim() === "" ? null : description.trim(),
+      category: category === "" ? null : category,
     });
     setBusy(false);
     if (ok && !initial) {
       setName("");
       setPrice("");
       setDescription("");
+      setCategory("");
     }
   }
 
@@ -211,6 +230,14 @@ function ItemForm({
         placeholder="Optional — portion size, what comes with it…"
       />
 
+      <Select
+        label="Category"
+        hint="Optional — defaults to your store's category."
+        value={category}
+        options={CATEGORY_OPTIONS}
+        onChange={setCategory}
+      />
+
       {problem && <Notice tone="error">{problem}</Notice>}
 
       <div className="flex flex-wrap gap-2">
@@ -230,11 +257,13 @@ function ItemRow({
   item,
   onChanged,
   onError,
+  onAuthError,
 }: {
   token: string;
   item: StoreItem;
   onChanged: () => void;
   onError: (caught: unknown, fallback: string) => void;
+  onAuthError: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -321,6 +350,18 @@ function ItemRow({
             {item.description}
           </p>
         )}
+        <div className="mt-3">
+          <ImageUploadField
+            label="Photo"
+            hint="Shown in the shop and search. JPG, PNG or WebP."
+            currentUrl={item.photo_path ? itemPhotoUrl(item.id) : null}
+            onUpload={async (file) => {
+              await sellerApi.uploadItemPhoto(token, item.id, file);
+              onChanged();
+            }}
+            onAuthError={onAuthError}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1 sm:flex-nowrap sm:justify-self-end">

@@ -6,11 +6,29 @@ import {
   Field,
   Notice,
   QuietButton,
+  Select,
   TextArea,
 } from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
+import { ImageUploadField } from "@/components/seller/image-upload-field";
 import { LocationField, type StoreLocation } from "@/components/seller/location-field";
-import { ApiError, sellerApi, type Store } from "@/lib/seller-api";
+import {
+  ApiError,
+  sellerApi,
+  storeBannerUrl,
+  storeLogoUrl,
+  STORE_CATEGORIES,
+  type Store,
+  type StoreCategory,
+} from "@/lib/seller-api";
+
+const CATEGORY_OPTIONS: readonly { value: StoreCategory | ""; label: string }[] = [
+  { value: "", label: "Uncategorised" },
+  ...STORE_CATEGORIES.map((c) => ({
+    value: c,
+    label: c.charAt(0).toUpperCase() + c.slice(1),
+  })),
+];
 
 /**
  * The store profile: its name, description and — the part that decides whether
@@ -34,6 +52,9 @@ export function StorePanel({
 }) {
   const [name, setName] = useState(store.name);
   const [description, setDescription] = useState(store.description ?? "");
+  const [category, setCategory] = useState<StoreCategory | "">(
+    store.category ?? "",
+  );
   const [location, setLocation] = useState<StoreLocation | null>(
     store.address !== null && store.lat !== null && store.lng !== null
       ? { address: store.address, lat: store.lat, lng: store.lng }
@@ -48,10 +69,11 @@ export function StorePanel({
     () =>
       name.trim() !== store.name ||
       description.trim() !== (store.description ?? "") ||
+      category !== (store.category ?? "") ||
       location?.address !== (store.address ?? undefined) ||
       location?.lat !== (store.lat ?? undefined) ||
       location?.lng !== (store.lng ?? undefined),
-    [name, description, location, store],
+    [name, description, category, location, store],
   );
 
   // Saving the location is what makes a store deliverable, so the button that
@@ -78,6 +100,7 @@ export function StorePanel({
       const updated = await sellerApi.updateStore(token, {
         name: name.trim(),
         description: description.trim() === "" ? null : description.trim(),
+        category: category === "" ? null : category,
         address: location?.address ?? null,
         lat: location?.lat ?? null,
         lng: location?.lng ?? null,
@@ -147,6 +170,14 @@ export function StorePanel({
           placeholder="What you sell, your hours, anything customers should know."
         />
 
+        <Select
+          label="Category"
+          hint="Helps customers find you in the shop and on the map."
+          value={category}
+          options={CATEGORY_OPTIONS}
+          onChange={setCategory}
+        />
+
         <LocationField
           value={location}
           onChange={(picked) => {
@@ -206,6 +237,31 @@ export function StorePanel({
           </p>
         </div>
       </form>
+
+      <div className="mt-8 flex flex-col gap-6 border-t border-divider pt-6">
+        <p className="text-small font-bold tracking-[-0.01em] text-ink">
+          Store images
+        </p>
+        <ImageUploadField
+          label="Logo"
+          hint="A square logo, shown next to your store name. JPG, PNG or WebP."
+          currentUrl={store.logo_path ? storeLogoUrl(store.id) : null}
+          onUpload={async (file) => {
+            onChanged(await sellerApi.uploadStoreLogo(token, file));
+          }}
+          onAuthError={onAuthError}
+        />
+        <ImageUploadField
+          label="Banner"
+          hint="A wide cover image at the top of your store. JPG, PNG or WebP."
+          aspect="wide"
+          currentUrl={store.banner_path ? storeBannerUrl(store.id) : null}
+          onUpload={async (file) => {
+            onChanged(await sellerApi.uploadStoreBanner(token, file));
+          }}
+          onAuthError={onAuthError}
+        />
+      </div>
     </div>
   );
 }

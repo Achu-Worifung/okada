@@ -101,6 +101,24 @@ ORDER_CANCELLABLE_STATUSES: set[OrderStatus] = {
 }
 
 
+class StoreCategory(StrEnum):
+    """The marketplace taxonomy a store (and, optionally, an item) is filed under.
+
+    A fixed, code-owned taxonomy — small and stable enough not to need a table or
+    admin CRUD. Browse filters and "same-category" recommendations key off it.
+    If merchants ever need to define their own categories, this enum is the thing
+    that has to change (and a migration to a real table with it).
+    """
+
+    RESTAURANT = "restaurant"
+    GROCERY = "grocery"
+    PHARMACY = "pharmacy"
+    ELECTRONICS = "electronics"
+    FASHION = "fashion"
+    HOME = "home"
+    OTHER = "other"
+
+
 class StopStatus(StrEnum):
     """State of a single drop-off within a multi-stop delivery.
 

@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 
+from app.core.images import sniff_media_type as _sniff_media_type
 from app.core.security import CurrentUserId
 from app.modules.enums import DocumentType
 from app.modules.verification.deps import AdminGuard, VerificationServiceDep
@@ -97,16 +98,3 @@ async def admin_download_document(
     """Serve any rider's document for review."""
     data = await service.load_file(document_id, user_id=None)
     return Response(content=data, media_type=_sniff_media_type(data))
-
-
-def _sniff_media_type(data: bytes) -> str:
-    """Best-effort content sniff from magic bytes so browsers render inline."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data.startswith(b"\x89PNG"):
-        return "image/png"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data.startswith(b"%PDF"):
-        return "application/pdf"
-    return "application/octet-stream"
