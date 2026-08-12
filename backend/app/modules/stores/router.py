@@ -18,6 +18,7 @@ from fastapi.responses import Response
 from app.core.deps import PaginationDep
 from app.core.images import sniff_media_type
 from app.core.security import CurrentUserId
+from app.modules.enums import StoreCategory
 from app.modules.sellers.deps import CurrentSeller, StoreServiceDep
 from app.modules.stores.schemas import (
     StoreItemCreate,
@@ -137,10 +138,22 @@ async def list_stores(
     service: StoreServiceDep,
     pagination: PaginationDep,
     region_id: uuid.UUID | None = None,
+    category: StoreCategory | None = None,
+    lat: float | None = None,
+    lng: float | None = None,
 ) -> list[StoreRead]:
-    """Open, deliverable stores for the shop screen."""
+    """Open, deliverable stores for the shop screen.
+
+    Optionally filtered by ``category`` and, when both ``lat`` and ``lng`` are
+    given, sorted nearest-first instead of newest-first.
+    """
     stores = await service.list_open_stores(
-        region_id=region_id, limit=pagination.limit, offset=pagination.offset
+        region_id=region_id,
+        category=category,
+        lat=lat,
+        lng=lng,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
     return [StoreRead.model_validate(s) for s in stores]
 

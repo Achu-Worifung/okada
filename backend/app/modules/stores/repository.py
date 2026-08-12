@@ -7,7 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.repository import BaseRepository
+from app.modules.enums import StoreCategory
 from app.modules.stores.models import Store, StoreItem
+from app.providers.maps.base import GeoPoint, haversine_km
 
 
 class StoreRepository(BaseRepository[Store]):
@@ -30,10 +32,12 @@ class StoreRepository(BaseRepository[Store]):
         )
         return result.scalar_one_or_none()
 
-    async def list_open(
-        self, *, region_id: uuid.UUID | None = None, limit: int = 50, offset: int = 0
-    ) -> list[Store]:
-        """Open, deliverable stores for the customer browse screen, newest first."""
+    def _open_stmt(
+        self,
+        *,
+        region_id: uuid.UUID | None = None,
+        category: StoreCategory | None = None,
+    ):
         stmt = (
             select(Store)
             .where(Store.is_open.is_(True))
@@ -42,9 +46,53 @@ class StoreRepository(BaseRepository[Store]):
         )
         if region_id is not None:
             stmt = stmt.where(Store.region_id == region_id)
-        stmt = stmt.order_by(Store.created_at.desc()).limit(limit).offset(offset)
+        if category is not None:
+            stmt = stmt.where(Store.category == category)
+        return stmt
+
+    async def list_open(
+        self,
+        *,
+        region_id: uuid.UUID | None = None,
+        category: StoreCategory | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Store]:
+        """Open, deliverable stores for the customer browse screen, newest first."""
+        stmt = (
+            self._open_stmt(region_id=region_id, category=category)
+            .order_by(Store.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def list_open_near(
+        self,
+        *,
+        lat: float,
+        lng: float,
+        region_id: uuid.UUID | None = None,
+        category: StoreCategory | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Store]:
+        """Open, deliverable stores sorted by distance from (lat, lng).
+
+        Distance is computed in Python (Haversine) over the bounded open-store
+        set rather than per-store through the geo provider — a store list is
+        small, and a provider call per store would be a network fan-out. Good
+        enough for "near me" ordering; the delivery fare is still priced exactly
+        at checkout.
+        """
+        result = await self.session.execute(self._open_stmt(
+            region_id=region_id, category=category
+        ))
+        stores = list(result.scalars().all())
+        here = GeoPoint(lat, lng, "")
+        stores.sort(key=lambda s: haversine_km(here, GeoPoint(s.lat, s.lng, "")))
+        return stores[offset : offset + limit]
 
 
 class StoreItemRepository(BaseRepository[StoreItem]):

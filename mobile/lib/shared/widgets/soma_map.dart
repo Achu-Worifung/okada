@@ -28,6 +28,8 @@ class SomaMap extends ConsumerStatefulWidget {
     this.riderProgress,
     this.riderLocation,
     this.nearbyRiders = const {},
+    this.stores = const {},
+    this.onStoreTap,
     this.interactive = true,
     this.showOriginMarker = true,
     this.destinationMark = SomaMapMark.destination,
@@ -65,6 +67,14 @@ class SomaMap extends ConsumerStatefulWidget {
   /// Ambient online riders to scatter on the map, keyed by a stable id so each
   /// marker glides to its next position instead of jumping. Empty hides them.
   final Map<String, LatLng> nearbyRiders;
+
+  /// Open stores to pin on the map, keyed by store id. Tapping a pin calls
+  /// [onStoreTap] with that id. Empty hides them.
+  final Map<String, LatLng> stores;
+
+  /// Called with a store's id when its pin is tapped — the home map wires this
+  /// to open the store's items.
+  final void Function(String storeId)? onStoreTap;
 
   /// Rider position along the pickup→dropoff line as a fraction (0 = at pickup,
   /// 1 = at dropoff). Status-derived (the tracking channel carries lifecycle,
@@ -402,6 +412,17 @@ class _SomaMapState extends ConsumerState<SomaMap>
           anchor: const Offset(0.5, 0.5),
           flat: true,
           icon: icons.rider,
+        ),
+      for (final entry in widget.stores.entries)
+        Marker(
+          markerId: MarkerId('store_${entry.key}'),
+          position: entry.value,
+          anchor: SomaMapIcons.anchorOf(SomaMapMark.store),
+          icon: icons.store,
+          consumeTapEvents: widget.onStoreTap != null,
+          onTap: widget.onStoreTap == null
+              ? null
+              : () => widget.onStoreTap!(entry.key),
         ),
       if (widget.pickup != null && widget.showOriginMarker)
         Marker(

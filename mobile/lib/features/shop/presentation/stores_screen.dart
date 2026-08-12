@@ -44,6 +44,30 @@ class StoresScreen extends ConsumerWidget {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                onTap: () => context.push('/shop/search'),
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: context.soma.surfaceRaised,
+                    borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search, color: context.soma.textSlate),
+                      const SizedBox(width: 10),
+                      Text('Search food, groceries, anything…',
+                          style: context.text.body
+                              .copyWith(color: context.soma.textMuted)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             Expanded(
               child: stores.when(
                 loading: () => const SkeletonCards(),

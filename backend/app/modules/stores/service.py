@@ -11,6 +11,7 @@ import uuid
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.images import check_upload_size, image_extension
 from app.core.storage import FileStorage
+from app.modules.enums import StoreCategory
 from app.modules.stores.models import Store, StoreItem
 from app.modules.stores.repository import StoreItemRepository, StoreRepository
 from app.modules.stores.schemas import (
@@ -181,11 +182,25 @@ class StoreService:
         self,
         *,
         region_id: uuid.UUID | None = None,
+        category: StoreCategory | None = None,
+        lat: float | None = None,
+        lng: float | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[Store]:
+        """Open stores for browse. Sorted by distance when a location is given
+        (both lat and lng), else newest-first."""
+        if lat is not None and lng is not None:
+            return await self._stores.list_open_near(
+                lat=lat,
+                lng=lng,
+                region_id=region_id,
+                category=category,
+                limit=limit,
+                offset=offset,
+            )
         return await self._stores.list_open(
-            region_id=region_id, limit=limit, offset=offset
+            region_id=region_id, category=category, limit=limit, offset=offset
         )
 
     async def get_open_store(self, store_id: uuid.UUID) -> Store:

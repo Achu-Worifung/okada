@@ -10,6 +10,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
 from app.modules.developers.router import router as developers_router
+from app.modules.discovery.router import router as discovery_router
 from app.modules.disputes.router import router as disputes_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
@@ -61,3 +62,4 @@ api_router.include_router(stores_seller_router)
 api_router.include_router(orders_seller_router)
 api_router.include_router(stores_router)
 api_router.include_router(orders_router)
+api_router.include_router(discovery_router)

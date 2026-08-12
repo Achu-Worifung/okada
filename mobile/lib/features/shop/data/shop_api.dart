@@ -12,10 +12,41 @@ class ShopApi {
 
   final Dio _dio;
 
-  Future<List<Store>> listStores() async {
-    final response = await _dio.get<List<dynamic>>('/stores');
+  Future<List<Store>> listStores({
+    String? category,
+    double? lat,
+    double? lng,
+  }) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/stores',
+      queryParameters: {
+        if (category != null) 'category': category,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+      },
+    );
     return (response.data ?? [])
         .map((e) => Store.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<SearchItem>> searchItems(String query, {String? category}) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/discovery/search',
+      queryParameters: {'q': query, if (category != null) 'category': category},
+    );
+    return (response.data ?? [])
+        .map((e) => SearchItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<SearchItem>> itemFeed({String? category}) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/discovery/feed',
+      queryParameters: {if (category != null) 'category': category},
+    );
+    return (response.data ?? [])
+        .map((e) => SearchItem.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 

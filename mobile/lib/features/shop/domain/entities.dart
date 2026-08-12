@@ -96,6 +96,44 @@ class StoreItem {
       );
 }
 
+/// A catalog item in a cross-store list (search / feed). Carries its store's
+/// identity so a result can show which shop it's from and link to it.
+class SearchItem {
+  const SearchItem({
+    required this.id,
+    required this.storeId,
+    required this.storeName,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.photoPath,
+    required this.category,
+  });
+
+  final String id;
+  final String storeId;
+  final String storeName;
+  final String name;
+  final String? description;
+  final double price;
+  final String? photoPath;
+  final String? category;
+
+  String? get photoUrl =>
+      photoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/items/$id/photo';
+
+  factory SearchItem.fromJson(Map<String, dynamic> json) => SearchItem(
+        id: json['id'] as String,
+        storeId: json['store_id'] as String,
+        storeName: json['store_name'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        price: (json['price'] as num).toDouble(),
+        photoPath: json['photo_path'] as String?,
+        category: json['category'] as String?,
+      );
+}
+
 /// A store with its available catalog — the store-detail payload.
 class StoreDetail {
   const StoreDetail({required this.store, required this.items});
