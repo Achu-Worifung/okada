@@ -11,6 +11,7 @@ import '../../../shared/widgets/soma_back_button.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../domain/entities.dart';
 import 'shop_controller.dart';
+import 'widgets/write_review.dart';
 
 /// Screen: a placed order's status, with a link into live delivery tracking
 /// once a rider is carrying it.
@@ -108,6 +109,27 @@ class OrderStatusScreen extends ConsumerWidget {
                         )
                       else if (!o.status.isTerminal)
                         _CancelButton(orderId: o.id),
+                      if (o.status == OrderStatus.delivered &&
+                          o.storeId.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => writeReview(context, ref, o.storeId),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                            side: BorderSide(
+                                color: context.soma.primary, width: 1.5),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                  SomaSpacing.radiusButton),
+                            ),
+                          ),
+                          icon: Icon(Icons.star_rounded,
+                              color: context.soma.primary),
+                          label: Text('Rate this store',
+                              style: context.text.button
+                                  .copyWith(color: context.soma.primary)),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                       _GetHelp(order: o),
                     ],

@@ -23,6 +23,8 @@ from app.modules.payouts.router import router as payouts_router
 from app.modules.places.router import router as places_router
 from app.modules.pricing.router import router as pricing_router
 from app.modules.regions.router import router as regions_router
+from app.modules.reviews.router import admin_router as reviews_admin_router
+from app.modules.reviews.router import router as reviews_router
 from app.modules.riders.router import router as riders_router
 from app.modules.sellers.router import router as sellers_router
 from app.modules.stores.router import router as stores_router
@@ -63,3 +65,5 @@ api_router.include_router(orders_seller_router)
 api_router.include_router(stores_router)
 api_router.include_router(orders_router)
 api_router.include_router(discovery_router)
+api_router.include_router(reviews_router)
+api_router.include_router(reviews_admin_router)

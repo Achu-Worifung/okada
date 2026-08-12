@@ -6,10 +6,11 @@ CRUD paths never need.
 """
 from __future__ import annotations
 
-from sqlalchemy import Row, or_, select
+from sqlalchemy import Row, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.enums import StoreCategory
+from app.modules.orders.models import OrderItem
 from app.modules.stores.models import Store, StoreItem
 
 
@@ -75,6 +76,23 @@ class DiscoveryRepository:
             .order_by(StoreItem.created_at.desc())
             .limit(limit)
             .offset(offset)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.all())
+
+    async def popular_items(self, *, limit: int = 10) -> list[Row]:
+        """Available items ranked by how many times they've been ordered."""
+        stmt = (
+            select(StoreItem, Store.name.label("store_name"))
+            .join(Store, StoreItem.store_id == Store.id)
+            .join(OrderItem, OrderItem.store_item_id == StoreItem.id)
+            .where(Store.is_open.is_(True))
+            .where(Store.lat.is_not(None))
+            .where(Store.lng.is_not(None))
+            .where(StoreItem.is_available.is_(True))
+            .group_by(StoreItem.id, Store.name)
+            .order_by(desc(func.count(OrderItem.id)))
+            .limit(limit)
         )
         result = await self.session.execute(stmt)
         return list(result.all())

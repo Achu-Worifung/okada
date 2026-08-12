@@ -119,6 +119,18 @@ class StoreCategory(StrEnum):
     OTHER = "other"
 
 
+class ReviewStatus(StrEnum):
+    """Moderation state of a store review.
+
+    Reviews are published immediately (``published``) but an operator can hide
+    one (``rejected``); ``pending`` exists for a future pre-moderation switch.
+    """
+
+    PENDING = "pending"
+    PUBLISHED = "published"
+    REJECTED = "rejected"
+
+
 class StopStatus(StrEnum):
     """State of a single drop-off within a multi-stop delivery.
 

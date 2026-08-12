@@ -68,6 +68,17 @@ class StoreRepository(BaseRepository[Store]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
+    async def list_top_rated(self, *, limit: int = 10) -> list[Store]:
+        """Open stores with at least one review, best-rated first."""
+        stmt = (
+            self._open_stmt()
+            .where(Store.rating_count > 0)
+            .order_by(Store.rating_avg.desc(), Store.rating_count.desc())
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
     async def list_open_near(
         self,
         *,

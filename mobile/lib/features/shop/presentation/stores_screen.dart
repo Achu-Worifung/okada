@@ -136,6 +136,20 @@ class _StoreCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.text.caption,
                   ),
+                  if (store.ratingCount > 0) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.star_rounded,
+                            size: 14, color: context.soma.primary),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${store.ratingAvg.toStringAsFixed(1)} · ${store.ratingCount}',
+                          style: context.text.caption,
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

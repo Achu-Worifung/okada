@@ -11,6 +11,7 @@ import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import '../domain/entities.dart';
 import 'shop_controller.dart';
 import 'widgets/shop_image.dart';
+import 'widgets/write_review.dart';
 
 /// Screen: a store's catalog. Add items to the cart, then view the cart.
 class StoreScreen extends ConsumerWidget {
@@ -44,11 +45,21 @@ class StoreScreen extends ConsumerWidget {
                     const SomaBackButton(),
                     const SizedBox(width: 14),
                     Expanded(
-                      child: Text(
-                        d.store.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.h3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.store.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.h3,
+                          ),
+                          if (d.store.ratingCount > 0)
+                            _RatingChip(
+                              avg: d.store.ratingAvg,
+                              count: d.store.ratingCount,
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -65,24 +76,33 @@ class StoreScreen extends ConsumerWidget {
                   ),
                 ),
               Expanded(
-                child: d.items.isEmpty
-                    ? Center(
-                        child: Text('No items available right now.',
-                            style: context.text.caption),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                  children: [
+                    if (d.items.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text('No items available right now.',
+                              style: context.text.caption),
+                        ),
                       )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-                        itemCount: d.items.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(height: 20, color: context.soma.border),
-                        itemBuilder: (_, i) => _ItemRow(
+                    else
+                      for (var i = 0; i < d.items.length; i++) ...[
+                        if (i > 0)
+                          Divider(height: 20, color: context.soma.border),
+                        _ItemRow(
                           item: d.items[i],
                           store: d.store,
                           quantity: cart.storeId == storeId
                               ? cart.quantityOf(d.items[i].id)
                               : 0,
                         ),
-                      ),
+                      ],
+                    const SizedBox(height: 24),
+                    _ReviewsSection(storeId: storeId),
+                  ],
+                ),
               ),
               if (showCartBar)
                 _CartBar(
@@ -153,6 +173,111 @@ class _ItemRow extends ConsumerWidget {
             onRemove: () => cart.decrement(item.id),
           ),
       ],
+    );
+  }
+}
+
+class _RatingChip extends StatelessWidget {
+  const _RatingChip({required this.avg, required this.count});
+
+  final double avg;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star_rounded, size: 16, color: context.soma.primary),
+          const SizedBox(width: 4),
+          Text('${avg.toStringAsFixed(1)} · $count review${count == 1 ? '' : 's'}',
+              style: context.text.caption),
+        ],
+      ),
+    );
+  }
+}
+
+/// The store's reviews, with a "write a review" action. Whether a customer is
+/// eligible (has a delivered order) is enforced by the backend — the button is
+/// always shown and a 403 is surfaced as a friendly message.
+class _ReviewsSection extends ConsumerWidget {
+  const _ReviewsSection({required this.storeId});
+
+  final String storeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reviews = ref.watch(storeReviewsProvider(storeId));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Reviews', style: context.text.titleM),
+            const Spacer(),
+            TextButton(
+              onPressed: () => writeReview(context, ref, storeId),
+              child: Text('Write a review',
+                  style: context.text.labelBold
+                      .copyWith(color: context.soma.primary)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        reviews.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, __) => Text('Couldn\'t load reviews.',
+              style: context.text.caption),
+          data: (list) => list.isEmpty
+              ? Text('No reviews yet — be the first.',
+                  style: context.text.caption)
+              : Column(
+                  children: [for (final r in list) _ReviewTile(review: r)],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReviewTile extends StatelessWidget {
+  const _ReviewTile({required this.review});
+
+  final Review review;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              for (var i = 1; i <= 5; i++)
+                Icon(
+                  i <= review.rating
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  size: 16,
+                  color: context.soma.primary,
+                ),
+              const SizedBox(width: 8),
+              Text(review.authorName, style: context.text.caption),
+            ],
+          ),
+          if (review.comment?.isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text(review.comment!, style: context.text.body),
+          ],
+        ],
+      ),
     );
   }
 }

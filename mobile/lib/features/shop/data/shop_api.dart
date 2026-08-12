@@ -84,4 +84,24 @@ class ShopApi {
         await _dio.post<Map<String, dynamic>>('/orders/$id/cancel');
     return ShopOrder.fromJson(response.data!);
   }
+
+  Future<List<Review>> listReviews(String storeId) async {
+    final response =
+        await _dio.get<List<dynamic>>('/stores/$storeId/reviews');
+    return (response.data ?? [])
+        .map((e) => Review.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Review> createReview(
+    String storeId, {
+    required int rating,
+    String? comment,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/stores/$storeId/reviews',
+      data: {'rating': rating, if (comment != null) 'comment': comment},
+    );
+    return Review.fromJson(response.data!);
+  }
 }

@@ -29,6 +29,12 @@ final shopOrderProvider = FutureProvider.autoDispose.family<ShopOrder, String>(
   (ref, id) => ref.read(shopApiProvider).getOrder(id),
 );
 
+/// Published reviews for a store.
+final storeReviewsProvider =
+    FutureProvider.autoDispose.family<List<Review>, String>(
+  (ref, storeId) => ref.read(shopApiProvider).listReviews(storeId),
+);
+
 final cartControllerProvider =
     NotifierProvider<CartController, CartDraft>(CartController.new);
 

@@ -8,13 +8,16 @@ from fastapi import APIRouter, Depends, Query
 from app.core.deps import PaginationDep
 from app.core.security import CurrentUserId, DbSession
 from app.modules.discovery.repository import DiscoveryRepository
-from app.modules.discovery.schemas import ItemSearchResult
+from app.modules.discovery.schemas import ItemSearchResult, RecommendationsRead
 from app.modules.discovery.service import DiscoveryService
 from app.modules.enums import StoreCategory
+from app.modules.stores.repository import StoreRepository
 
 
 def get_discovery_service(session: DbSession) -> DiscoveryService:
-    return DiscoveryService(discovery=DiscoveryRepository(session))
+    return DiscoveryService(
+        discovery=DiscoveryRepository(session), stores=StoreRepository(session)
+    )
 
 
 DiscoveryServiceDep = Annotated[DiscoveryService, Depends(get_discovery_service)]
@@ -47,3 +50,15 @@ async def item_feed(
     return await service.feed_items(
         category=category, limit=pagination.limit, offset=pagination.offset
     )
+
+
+@router.get("/recommendations", response_model=RecommendationsRead)
+async def recommendations(
+    _user_id: CurrentUserId,
+    service: DiscoveryServiceDep,
+    lat: float | None = None,
+    lng: float | None = None,
+) -> RecommendationsRead:
+    """Heuristic home rails: popular items, top-rated stores, and (with a
+    location) nearby stores."""
+    return await service.recommendations(lat=lat, lng=lng)

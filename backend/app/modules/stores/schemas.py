@@ -74,6 +74,8 @@ class StoreRead(BaseModel):
     region_id: uuid.UUID | None
     is_open: bool
     is_deliverable: bool
+    rating_avg: float
+    rating_count: int
     created_at: datetime
 
 

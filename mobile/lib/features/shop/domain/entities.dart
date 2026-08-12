@@ -19,6 +19,8 @@ class Store {
     required this.lng,
     required this.isOpen,
     required this.isDeliverable,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
   });
 
   final String id;
@@ -32,6 +34,8 @@ class Store {
   final double? lng;
   final bool isOpen;
   final bool isDeliverable;
+  final double ratingAvg;
+  final int ratingCount;
 
   /// Public URL for the store's logo, or null when it has none. The bytes are
   /// served (tokenless) by the backend's `GET /stores/{id}/logo` route.
@@ -54,6 +58,33 @@ class Store {
         lng: (json['lng'] as num?)?.toDouble(),
         isOpen: json['is_open'] as bool? ?? false,
         isDeliverable: json['is_deliverable'] as bool? ?? false,
+        ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0,
+        ratingCount: json['rating_count'] as int? ?? 0,
+      );
+}
+
+/// One published review of a store.
+class Review {
+  const Review({
+    required this.id,
+    required this.rating,
+    required this.comment,
+    required this.authorName,
+    required this.createdAt,
+  });
+
+  final String id;
+  final int rating;
+  final String? comment;
+  final String authorName;
+  final DateTime createdAt;
+
+  factory Review.fromJson(Map<String, dynamic> json) => Review(
+        id: json['id'] as String,
+        rating: json['rating'] as int,
+        comment: json['comment'] as String?,
+        authorName: json['author_name'] as String? ?? 'Customer',
+        createdAt: DateTime.parse(json['created_at'] as String),
       );
 }
 
@@ -211,6 +242,7 @@ class OrderLine {
 class ShopOrder {
   const ShopOrder({
     required this.id,
+    required this.storeId,
     required this.storeName,
     required this.status,
     required this.itemSubtotal,
@@ -223,6 +255,7 @@ class ShopOrder {
   });
 
   final String id;
+  final String storeId;
   final String storeName;
   final OrderStatus status;
   final double itemSubtotal;
@@ -238,6 +271,7 @@ class ShopOrder {
 
   factory ShopOrder.fromJson(Map<String, dynamic> json) => ShopOrder(
         id: json['id'] as String,
+        storeId: json['store_id'] as String? ?? '',
         storeName: json['store_name'] as String,
         status: OrderStatus.fromWire(json['status'] as String),
         itemSubtotal: (json['item_subtotal'] as num).toDouble(),

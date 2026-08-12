@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Boolean, Float, ForeignKey, String, Text
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, str_enum
@@ -56,6 +56,11 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # A seller toggles this to start/stop appearing to customers. Only meaningful
     # once the store is deliverable (has a pickup location).
     is_open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Denormalized review aggregates, recomputed when a review is published, so
+    # browse/sort/recommendation reads never aggregate reviews live.
+    rating_avg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    rating_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     items: Mapped[list[StoreItem]] = relationship(
         back_populates="store",
