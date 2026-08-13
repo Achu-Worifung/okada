@@ -87,3 +87,112 @@ async def test_stores_sorted_near_me(
     assert ordered.status_code == 200, ordered.text
     names = [s["name"] for s in ordered.json()]
     assert names[0] == "Near"
+
+
+async def test_search_quotes_the_cheapest_option_not_the_fallback_price(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """A search result for an item with variants must not quote ``price``.
+
+    ``StoreItem.price`` is the fallback a seller types before pricing the
+    matrix — for jollof sold in three portions nobody pays it, and quoting it
+    would make search and the store page disagree about what the item costs.
+    """
+    kitchen = await _open_store_at(
+        client, email="c@c.gh", name="Kitchen", lat=5.55, lng=-0.18
+    )
+    created = await client.post(
+        "/api/v1/seller/items",
+        json={
+            "name": "Jollof rice",
+            "price": 999.0,  # deliberately absurd: nothing should ever show it
+            "attribute_selection": [
+                {
+                    "name": "Portion",
+                    "type": "select",
+                    "selected": ["Regular", "Large"],
+                }
+            ],
+            "variants": [
+                {
+                    "sku": "POR-REGULAR",
+                    "option_values": {"Portion": "Regular"},
+                    "price": 35.0,
+                },
+                {
+                    "sku": "POR-LARGE",
+                    "option_values": {"Portion": "Large"},
+                    "price": 50.0,
+                },
+            ],
+        },
+        headers=kitchen,
+    )
+    assert created.status_code == 201, created.text
+
+    hits = await client.get(
+        "/api/v1/discovery/search?q=jollof", headers=auth_headers
+    )
+    assert hits.status_code == 200, hits.text
+    hit = next(h for h in hits.json() if h["name"] == "Jollof rice")
+    assert hit["price"] == 35.0
+    assert hit["price_varies"] is True
+
+
+async def test_search_price_of_a_flat_item_is_its_own(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    kitchen = await _open_store_at(
+        client, email="d@d.gh", name="Kitchen", lat=5.55, lng=-0.18
+    )
+    await add_item(client, kitchen, name="Waakye", price=25.0)
+
+    hits = await client.get(
+        "/api/v1/discovery/search?q=waakye", headers=auth_headers
+    )
+    hit = next(h for h in hits.json() if h["name"] == "Waakye")
+    assert hit["price"] == 25.0
+    # No options, so no range — the client must not hedge with "from".
+    assert hit["price_varies"] is False
+
+
+async def test_search_price_ignores_a_variant_the_seller_switched_off(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """A hidden variant must not widen the advertised range.
+
+    Cheapest-of would otherwise happily quote a price nobody can buy, which is
+    the same bait the fallback price was.
+    """
+    kitchen = await _open_store_at(
+        client, email="e@e.gh", name="Kitchen", lat=5.55, lng=-0.18
+    )
+    created = await client.post(
+        "/api/v1/seller/items",
+        json={
+            "name": "Kelewele",
+            "price": 15.0,
+            "variants": [
+                {
+                    "sku": "SMALL",
+                    "option_values": {"Portion": "Small"},
+                    "price": 5.0,
+                    "is_active": False,
+                },
+                {
+                    "sku": "BIG",
+                    "option_values": {"Portion": "Big"},
+                    "price": 20.0,
+                },
+            ],
+        },
+        headers=kitchen,
+    )
+    assert created.status_code == 201, created.text
+
+    hits = await client.get(
+        "/api/v1/discovery/search?q=kelewele", headers=auth_headers
+    )
+    hit = next(h for h in hits.json() if h["name"] == "Kelewele")
+    assert hit["price"] == 20.0, "the 5.00 variant is off and cannot be bought"
+    assert hit["price_varies"] is False, "one live variant is not a range"

@@ -85,7 +85,8 @@ class DiscoveryService:
             store_name=row.store_name,
             name=item.name,
             description=item.description,
-            price=item.price,
+            price=item.display_price,
+            price_varies=item.price_varies,
             photo_path=item.photo_path,
             category=item.category,
         )

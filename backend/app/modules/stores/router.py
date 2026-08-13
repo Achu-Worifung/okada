@@ -21,6 +21,12 @@ from app.core.security import CurrentUserId
 from app.modules.enums import StoreCategory
 from app.modules.sellers.deps import CurrentSeller, MayOpenStore, StoreServiceDep
 from app.modules.stores.schemas import (
+    AttributeGroupRead,
+    AttributeGroupUpdate,
+    AttributeGroupWrite,
+    AttributeRead,
+    AttributeUpdate,
+    AttributeWrite,
     StoreItemCreate,
     StoreItemRead,
     StoreItemUpdate,
@@ -87,6 +93,92 @@ async def delete_item(
     await service.delete_item(account.id, item_id)
 
 
+# --- Seller-facing attributes + groups -------------------------------------
+#
+# The reusable option sets an item's variants are generated from. Store-scoped:
+# every route here resolves the caller's own store first.
+
+
+@seller_router.get("/attributes", response_model=list[AttributeRead])
+async def list_attributes(
+    account: CurrentSeller, service: StoreServiceDep
+) -> list[AttributeRead]:
+    attributes = await service.list_attributes(account.id)
+    return [AttributeRead.model_validate(a) for a in attributes]
+
+
+@seller_router.post(
+    "/attributes", response_model=AttributeRead, status_code=status.HTTP_201_CREATED
+)
+async def create_attribute(
+    payload: AttributeWrite, account: CurrentSeller, service: StoreServiceDep
+) -> AttributeRead:
+    attribute = await service.create_attribute(account.id, payload)
+    return AttributeRead.model_validate(attribute)
+
+
+@seller_router.put("/attributes/{attribute_id}", response_model=AttributeRead)
+async def update_attribute(
+    attribute_id: uuid.UUID,
+    payload: AttributeUpdate,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+) -> AttributeRead:
+    attribute = await service.update_attribute(account.id, attribute_id, payload)
+    return AttributeRead.model_validate(attribute)
+
+
+@seller_router.delete(
+    "/attributes/{attribute_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_attribute(
+    attribute_id: uuid.UUID, account: CurrentSeller, service: StoreServiceDep
+) -> None:
+    await service.delete_attribute(account.id, attribute_id)
+
+
+@seller_router.get("/attribute-groups", response_model=list[AttributeGroupRead])
+async def list_attribute_groups(
+    account: CurrentSeller, service: StoreServiceDep
+) -> list[AttributeGroupRead]:
+    groups = await service.list_attribute_groups(account.id)
+    return [AttributeGroupRead.model_validate(g) for g in groups]
+
+
+@seller_router.post(
+    "/attribute-groups",
+    response_model=AttributeGroupRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_attribute_group(
+    payload: AttributeGroupWrite, account: CurrentSeller, service: StoreServiceDep
+) -> AttributeGroupRead:
+    group = await service.create_attribute_group(account.id, payload)
+    return AttributeGroupRead.model_validate(group)
+
+
+@seller_router.put(
+    "/attribute-groups/{group_id}", response_model=AttributeGroupRead
+)
+async def update_attribute_group(
+    group_id: uuid.UUID,
+    payload: AttributeGroupUpdate,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+) -> AttributeGroupRead:
+    group = await service.update_attribute_group(account.id, group_id, payload)
+    return AttributeGroupRead.model_validate(group)
+
+
+@seller_router.delete(
+    "/attribute-groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_attribute_group(
+    group_id: uuid.UUID, account: CurrentSeller, service: StoreServiceDep
+) -> None:
+    await service.delete_attribute_group(account.id, group_id)
+
+
 # --- Seller-facing image uploads ------------------------------------------
 
 
@@ -127,6 +219,46 @@ async def upload_item_photo(
     item = await service.set_item_photo(
         account.id, item_id, data=await file.read(), content_type=file.content_type
     )
+    return StoreItemRead.model_validate(item)
+
+
+@seller_router.post(
+    "/items/{item_id}/images",
+    response_model=StoreItemRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_item_image(
+    item_id: uuid.UUID,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+    file: Annotated[UploadFile, File()],
+    set_id: uuid.UUID | None = None,
+    label: str = "",
+) -> StoreItemRead:
+    """Add a photo to one of the item's sets.
+
+    Omit ``set_id`` to start a new set with this photo; the response carries the
+    set's new id, which the next upload for the same colour passes back.
+    """
+    item = await service.add_item_image(
+        account.id,
+        item_id,
+        data=await file.read(),
+        content_type=file.content_type,
+        set_id=set_id,
+        label=label,
+    )
+    return StoreItemRead.model_validate(item)
+
+
+@seller_router.delete("/items/{item_id}/images/{image_id}", response_model=StoreItemRead)
+async def delete_item_image(
+    item_id: uuid.UUID,
+    image_id: uuid.UUID,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+) -> StoreItemRead:
+    item = await service.delete_item_image(account.id, item_id, image_id)
     return StoreItemRead.model_validate(item)
 
 
@@ -205,4 +337,12 @@ async def get_store_banner(store_id: uuid.UUID, service: StoreServiceDep) -> Res
 @router.get("/items/{item_id}/photo")
 async def get_item_photo(item_id: uuid.UUID, service: StoreServiceDep) -> Response:
     data = await service.load_item_photo(item_id)
+    return Response(content=data, media_type=sniff_media_type(data))
+
+
+# Keyed by image rather than by item: a gallery photo is one of many, and the id
+# is what the item payload hands the client for each.
+@router.get("/items/images/{image_id}")
+async def get_item_image(image_id: uuid.UUID, service: StoreServiceDep) -> Response:
+    data = await service.load_item_image(image_id)
     return Response(content=data, media_type=sniff_media_type(data))

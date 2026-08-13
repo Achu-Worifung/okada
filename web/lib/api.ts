@@ -109,14 +109,21 @@ export async function apiRequest<T>(
 export async function uploadRequest<T>(
   path: string,
   file: File,
-  { token, field = "file" }: { token?: string | null; field?: string } = {},
+  {
+    token,
+    field = "file",
+    // PUT by default because most uploads here *replace* one image (a logo, a
+    // banner, an item's photo). A gallery is the exception: each upload adds
+    // one more photo, which is a POST.
+    method = "PUT",
+  }: { token?: string | null; field?: string; method?: "PUT" | "POST" } = {},
 ): Promise<T> {
   const form = new FormData();
   form.append(field, file);
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      method: "PUT",
+      method,
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: form,
     });

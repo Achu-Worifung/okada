@@ -247,7 +247,10 @@ class _ResultRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Text(money(item.price), style: context.text.labelBold),
+            Text(
+              item.priceVaries ? 'From ${money(item.price)}' : money(item.price),
+              style: context.text.labelBold,
+            ),
           ],
         ),
       ),

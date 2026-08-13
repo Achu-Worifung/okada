@@ -17,7 +17,10 @@ class ItemSearchResult(BaseModel):
     store_name: str
     name: str
     description: str | None
+    # The cheapest thing on offer, not the item's own fallback price — see
+    # StoreItem.display_price. With price_varies set, the client says "from".
     price: float
+    price_varies: bool = False
     photo_path: str | None
     category: StoreCategory | None
 

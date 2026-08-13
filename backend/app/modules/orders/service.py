@@ -45,7 +45,7 @@ from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
 from app.modules.sellers.notify import SellerNotifier
 from app.modules.sellers.repository import SellerAccountRepository
-from app.modules.stores.models import Store, StoreItem
+from app.modules.stores.models import Store, StoreItem, StoreItemVariant
 from app.modules.stores.repository import StoreItemRepository, StoreRepository
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
@@ -111,7 +111,7 @@ class OrderService:
         self, customer_id: uuid.UUID, req: OrderQuoteRequest
     ) -> OrderQuoteResponse:
         store = await self._open_store(req.store_id)
-        subtotal, _ = await self._price_lines(store, req.items)
+        subtotal, _, _ = await self._price_lines(store, req.items)
         distance_km, delivery_fare = await self._delivery_fare(
             store, req.dropoff_lat, req.dropoff_lng
         )
@@ -130,7 +130,7 @@ class OrderService:
             raise ForbiddenError("Your account is suspended.")
 
         store = await self._open_store(payload.store_id)
-        subtotal, lines = await self._price_lines(store, payload.items)
+        subtotal, lines, reserved = await self._price_lines(store, payload.items)
         _, delivery_fare = await self._delivery_fare(
             store, payload.dropoff_lat, payload.dropoff_lng
         )
@@ -160,6 +160,12 @@ class OrderService:
             events=[OrderEvent(status=OrderStatus.PLACED, note="Order placed")],
         )
         order = await self._orders.add(order)
+
+        # Take the stock off the shelf. After the order exists, so a failure
+        # between the two leaves the count high rather than selling goods that
+        # were never ordered — and only here, never in a quote.
+        for variant, quantity in reserved:
+            variant.stock = max(0, (variant.stock or 0) - quantity)
 
         # Charge the whole basket (goods + delivery) up front, keyed to the order.
         payment = await self._payments.charge(
@@ -342,15 +348,18 @@ class OrderService:
 
     async def _price_lines(
         self, store: Store, lines: list
-    ) -> tuple[float, list[dict]]:
+    ) -> tuple[float, list[dict], list[tuple[StoreItemVariant, int]]]:
         """Validate requested items against the store's catalog and price them.
 
-        Returns the subtotal and the list of OrderItem kwargs (with name/price
-        snapshotted), so a later catalog edit can't retroactively change an order.
+        Returns the subtotal, the list of OrderItem kwargs (with name, price and
+        chosen options snapshotted, so a later catalog edit can't retroactively
+        change an order), and the stock to take off the shelf — which the caller
+        applies only when the order is actually placed, never when it is quoted.
         """
         by_id: dict[uuid.UUID, StoreItem] = {i.id: i for i in store.items}
         subtotal = 0.0
         out: list[dict] = []
+        reserved: list[tuple[StoreItemVariant, int]] = []
         for line in lines:
             item = by_id.get(line.item_id)
             if item is None or not item.is_available:
@@ -358,16 +367,62 @@ class OrderService:
                     "One of the items is no longer available. Refresh your cart.",
                     details={"item_id": str(line.item_id)},
                 )
-            subtotal += item.price * line.quantity
+            variant = self._resolve_variant(item, line)
+            # A variant's price is the one charged; the item's own price is the
+            # fallback for the flat items that have no variants.
+            unit_price = item.price if variant is None else variant.price
+            subtotal += unit_price * line.quantity
             out.append(
                 {
                     "store_item_id": item.id,
+                    "variant_id": None if variant is None else variant.id,
                     "name": item.name,
-                    "unit_price": item.price,
+                    "option_values": {} if variant is None else dict(variant.option_values),
+                    "unit_price": unit_price,
                     "quantity": line.quantity,
                 }
             )
-        return subtotal, out
+            if variant is not None and variant.stock is not None:
+                reserved.append((variant, line.quantity))
+        return subtotal, out, reserved
+
+    def _resolve_variant(self, item: StoreItem, line) -> StoreItemVariant | None:
+        """Which combination this line is for, if the item has any.
+
+        Three refusals, each a different mistake: picking a variant of a flat
+        item, picking none of an item that has them, and picking one that is
+        retired, sold out, or belongs to a different item entirely.
+        """
+        active = [v for v in item.variants if v.is_active]
+        if not active:
+            if line.variant_id is not None:
+                raise ValidationError(
+                    f"“{item.name}” doesn't come in options.",
+                    details={"item_id": str(item.id)},
+                )
+            return None
+
+        if line.variant_id is None:
+            raise ValidationError(
+                f"Choose an option for “{item.name}”.",
+                details={"item_id": str(item.id)},
+            )
+        variant = next((v for v in active if v.id == line.variant_id), None)
+        if variant is None:
+            raise ValidationError(
+                "One of the options is no longer available. Refresh your cart.",
+                details={"item_id": str(item.id)},
+            )
+        if variant.stock is not None and variant.stock < line.quantity:
+            # Says the number, because "out of stock" when two are left and
+            # three were asked for sends the customer away from a sale.
+            raise ValidationError(
+                f"Only {variant.stock} left of “{item.name} · {variant.label}”."
+                if variant.stock
+                else f"“{item.name} · {variant.label}” is sold out.",
+                details={"item_id": str(item.id), "variant_id": str(variant.id)},
+            )
+        return variant
 
     async def _delivery_fare(
         self, store: Store, dropoff_lat: float, dropoff_lng: float
@@ -403,9 +458,26 @@ class OrderService:
         # ARCHITECTURE.md), so this records the intent the same way disputes do.
         if order.payment_status is PaymentStatus.PAID:
             order.payment_status = PaymentStatus.REFUNDED
+        await self._restock(order)
         self._record(order, OrderStatus.CANCELLED, note="Order cancelled")
         await self._orders.session.flush()  # populate the new event's created_at
         return order
+
+    async def _restock(self, order: Order) -> None:
+        """Put a cancelled order's goods back on the shelf.
+
+        Only for lines that named a variant whose stock is being counted — an
+        untracked variant has no number to give back, and a line whose variant
+        has since been deleted has nowhere to put it.
+        """
+        for line in order.items:
+            if line.variant_id is None:
+                continue
+            variant = await self._orders.session.get(
+                StoreItemVariant, line.variant_id
+            )
+            if variant is not None and variant.stock is not None:
+                variant.stock += line.quantity
 
     def _record(
         self, order: Order, status: OrderStatus, *, note: str | None = None

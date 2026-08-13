@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     Float,
     ForeignKey,
@@ -108,7 +109,21 @@ class OrderItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     store_item_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("store_items.id", ondelete="SET NULL"), nullable=True
     )
+    # Which combination of the item, when it has any — the large jollof, the
+    # black M. Kept so stock can go back on a cancellation and so the seller's
+    # best-sellers list can tell two variants of one item apart. SET NULL for
+    # the same reason as store_item_id: retiring a variant must not delete the
+    # orders that bought it.
+    variant_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("store_item_variants.id", ondelete="SET NULL"), nullable=True
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # What that variant meant at order time — {"Size": "M"}. Snapshotted next to
+    # the name and price for the same reason: renaming a value later must not
+    # change what a delivered order says it was.
+    option_values: Mapped[dict[str, str]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
     unit_price: Mapped[float] = mapped_column(Float, nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
 

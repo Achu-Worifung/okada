@@ -93,6 +93,16 @@ class ShopApi {
         .toList();
   }
 
+  /// Whether this customer may review [storeId] right now. Small enough to
+  /// ask on the store page; it is what keeps the review action off the screen
+  /// of someone who would only get a 403 for tapping it.
+  Future<ReviewEligibility> reviewEligibility(String storeId) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/stores/$storeId/reviews/eligibility',
+    );
+    return ReviewEligibility.fromJson(response.data!);
+  }
+
   Future<Review> createReview(
     String storeId, {
     required int rating,

@@ -11,9 +11,11 @@ from fastapi import APIRouter, Depends, status
 
 from app.modules.email.deps import email_verify_send_rate_limit
 from app.modules.email.schemas import VerificationSentResponse, VerifyEmailRequest
+from app.core.security import DbSession
 from app.modules.sellers.deps import (
     CurrentSeller,
     SellerServiceDep,
+    StoreServiceDep,
     seller_auth_rate_limit,
 )
 from app.modules.sellers.schemas import (
@@ -24,6 +26,7 @@ from app.modules.sellers.schemas import (
     SellerRead,
     SellerRegisterRequest,
 )
+from app.modules.sellers.stats import SellerStats, SellerStatsService
 
 router = APIRouter(prefix="/seller", tags=["seller"])
 
@@ -103,3 +106,16 @@ async def change_my_password(
 ) -> None:
     """Change your own password (requires the current one)."""
     await service.change_password(account, payload)
+
+
+@router.get("/stats", response_model=SellerStats)
+async def store_stats(
+    account: CurrentSeller, stores: StoreServiceDep, session: DbSession
+) -> SellerStats:
+    """Everything the dashboard's overview screen draws, in one request.
+
+    One round trip rather than six: this is the first thing a seller sees after
+    signing in, often on a phone on mobile data.
+    """
+    store = await stores.get_for_seller(account.id)
+    return await SellerStatsService(session).for_store(store.id)

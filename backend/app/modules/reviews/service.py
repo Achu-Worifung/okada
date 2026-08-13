@@ -10,7 +10,12 @@ from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.modules.enums import ReviewStatus
 from app.modules.reviews.models import StoreReview
 from app.modules.reviews.repository import ReviewRepository
-from app.modules.reviews.schemas import ReviewCreate, ReviewRead
+from app.modules.reviews.schemas import (
+    ReviewBlockReason,
+    ReviewCreate,
+    ReviewEligibilityRead,
+    ReviewRead,
+)
 from app.modules.stores.repository import StoreRepository
 
 
@@ -21,6 +26,43 @@ class ReviewService:
         self._reviews = reviews
         self._stores = stores
 
+    async def _resolve_eligibility(
+        self,
+        customer_id: uuid.UUID,
+        store_id: uuid.UUID,
+        store_item_id: uuid.UUID | None,
+    ) -> tuple[uuid.UUID | None, ReviewBlockReason | None]:
+        """The one place the "may this person review?" rule lives.
+
+        Returns the delivered order the review would hang off, or the reason
+        there isn't one. ``create`` and ``eligibility`` both go through here so
+        the button a client shows and the answer it gets on submit can never
+        disagree.
+        """
+        # Only a customer who actually received an order from this store may
+        # review it — the delivered order also anchors the anti-duplicate key.
+        order_id = await self._reviews.latest_delivered_order_id(customer_id, store_id)
+        if order_id is None:
+            return None, "no_delivered_order"
+        if await self._reviews.exists_for_order_item(order_id, store_item_id):
+            return order_id, "already_reviewed"
+        return order_id, None
+
+    async def eligibility(
+        self,
+        customer_id: uuid.UUID,
+        store_id: uuid.UUID,
+        *,
+        store_item_id: uuid.UUID | None = None,
+    ) -> ReviewEligibilityRead:
+        """Whether this customer may review this store right now."""
+        if await self._stores.get(store_id) is None:
+            raise NotFoundError("Store not found.")
+        _, reason = await self._resolve_eligibility(
+            customer_id, store_id, store_item_id
+        )
+        return ReviewEligibilityRead(can_review=reason is None, reason=reason)
+
     async def create(
         self, customer_id: uuid.UUID, store_id: uuid.UUID, payload: ReviewCreate
     ) -> ReviewRead:
@@ -28,16 +70,16 @@ class ReviewService:
         if store is None:
             raise NotFoundError("Store not found.")
 
-        # Only a customer who actually received an order from this store may
-        # review it — the delivered order also anchors the anti-duplicate key.
-        order_id = await self._reviews.latest_delivered_order_id(customer_id, store_id)
-        if order_id is None:
+        order_id, reason = await self._resolve_eligibility(
+            customer_id, store_id, payload.store_item_id
+        )
+        if reason == "no_delivered_order":
             raise ForbiddenError(
                 "You can review a store once you've received an order from it."
             )
-
-        if await self._reviews.exists_for_order_item(order_id, payload.store_item_id):
+        if reason == "already_reviewed":
             raise ConflictError("You've already reviewed this order.")
+        assert order_id is not None  # no reason means an order was found
 
         review = StoreReview(
             store_id=store_id,

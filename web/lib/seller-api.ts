@@ -36,6 +36,17 @@ export const storeBannerUrl = (id: string) =>
   `${API_BASE_URL}/stores/${id}/banner`;
 export const itemPhotoUrl = (id: string) =>
   `${API_BASE_URL}/stores/items/${id}/photo`;
+/** One photo from an item's gallery — keyed by image, not by item. */
+export const itemImageUrl = (id: string) =>
+  `${API_BASE_URL}/stores/items/images/${id}`;
+
+/** How an attribute's values are picked — mirrors the backend's AttributeType. */
+export const ATTRIBUTE_TYPES = [
+  { value: "select", label: "List of values" },
+  { value: "color", label: "Colour swatches" },
+  { value: "text", label: "Free text" },
+] as const;
+export type AttributeType = (typeof ATTRIBUTE_TYPES)[number]["value"];
 
 /** Where the seller session token lives — its own key, separate from the
  *  developer portal's, so the two dashboards don't clobber each other. */
@@ -110,16 +121,97 @@ export type StoreUpdate = {
   is_open?: boolean;
 };
 
+/** A reusable option set the store's items can vary by — "Size", "Colour". */
+export type Attribute = {
+  id: string;
+  store_id: string;
+  name: string;
+  type: AttributeType;
+  options: string[];
+  created_at: string;
+};
+
+export type AttributeInput = {
+  name: string;
+  type: AttributeType;
+  options: string[];
+};
+
+/** A named bundle of attributes, so "Apparel" ticks Size + Colour at once. */
+export type AttributeGroup = {
+  id: string;
+  store_id: string;
+  name: string;
+  attributes: Attribute[];
+  created_at: string;
+};
+
+export type AttributeGroupInput = {
+  name: string;
+  attribute_ids: string[];
+};
+
+/** Which attributes an item comes in, and the values ticked for each. */
+export type ItemAttributeSelection = {
+  attribute_id: string | null;
+  name: string;
+  type: AttributeType;
+  selected: string[];
+};
+
+export type ItemImage = { id: string; position: number };
+
+/** Photos shared by every variant they cover — one set per colour, typically. */
+export type ItemImageSet = {
+  id: string;
+  label: string;
+  position: number;
+  images: ItemImage[];
+};
+
+/** One buyable combination of an item's ticked values. */
+export type Variant = {
+  id: string;
+  item_id: string;
+  sku: string;
+  option_values: Record<string, string>;
+  price: number;
+  /** null = stock isn't being counted, which is not the same as none left. */
+  stock: number | null;
+  is_active: boolean;
+  position: number;
+  image_set_id: string | null;
+  /** "black · M" — the combination named the way it was ticked. */
+  label: string;
+  in_stock: boolean;
+};
+
+export type VariantInput = {
+  sku: string;
+  option_values: Record<string, string>;
+  price: number;
+  stock?: number | null;
+  is_active?: boolean;
+  image_set_id?: string | null;
+};
+
 export type StoreItem = {
   id: string;
   store_id: string;
   name: string;
   description: string | null;
+  /** With variants this is the "from" price; each variant carries its own. */
   price: number;
   photo_path: string | null;
   category: StoreCategory | null;
   is_available: boolean;
+  low_stock_at: number;
   created_at: string;
+  attribute_selection: ItemAttributeSelection[];
+  variants: Variant[];
+  image_sets: ItemImageSet[];
+  /** null when nothing is counted. */
+  total_stock: number | null;
 };
 
 export type StoreItemInput = {
@@ -128,6 +220,42 @@ export type StoreItemInput = {
   price: number;
   category?: StoreCategory | null;
   is_available?: boolean;
+  low_stock_at?: number;
+  /** Sending either replaces the whole set — the editor always sends the full
+   *  matrix it is showing. Omit both for the quick inline edits. */
+  attribute_selection?: ItemAttributeSelection[];
+  variants?: VariantInput[];
+  image_sets?: { id?: string | null; label: string }[];
+};
+
+/* ------------------------------------------------------------- overview ---
+   The dashboard's opening screen, in one request. Revenue is the shop's own
+   takings (the item subtotal) — the delivery fare belongs to the rider and the
+   platform — and cancelled orders count as orders but not as money.
+   -------------------------------------------------------------------------- */
+
+export type SellerStats = {
+  revenue: {
+    today: number;
+    month: number;
+    all_time: number;
+    /** % against the same slice of last month; null in the first month. */
+    change: number | null;
+  };
+  orders: { total: number; today: number; active: number };
+  catalog: { items: number; hidden: number; variants: number };
+  status_breakdown: Partial<Record<OrderStatus, number>>;
+  revenue_by_month: { month: string; total: number }[];
+  orders_by_day: { day: string; orders: number; total: number }[];
+  top_items: { name: string; option: string; quantity: number; revenue: number }[];
+  low_stock: {
+    item_id: string;
+    variant_id: string;
+    name: string;
+    option: string;
+    stock: number;
+    threshold: number;
+  }[];
 };
 
 export type OrderStatus =
@@ -236,6 +364,76 @@ export const sellerApi = {
 
   uploadItemPhoto: (token: string, id: string, file: File) =>
     uploadRequest<StoreItem>(`/seller/items/${id}/photo`, file, { token }),
+
+  /** Add a photo to an item's gallery. Omit `setId` to start a new set — the
+   *  response carries its id for the next upload of the same colour. */
+  addItemImage: (
+    token: string,
+    id: string,
+    file: File,
+    { setId, label = "" }: { setId?: string | null; label?: string } = {},
+  ) => {
+    const query = new URLSearchParams();
+    if (setId) query.set("set_id", setId);
+    if (label) query.set("label", label);
+    const suffix = query.toString() ? `?${query}` : "";
+    return uploadRequest<StoreItem>(
+      `/seller/items/${id}/images${suffix}`,
+      file,
+      { token, method: "POST" },
+    );
+  },
+
+  deleteItemImage: (token: string, id: string, imageId: string) =>
+    apiRequest<StoreItem>(`/seller/items/${id}/images/${imageId}`, {
+      method: "DELETE",
+      token,
+    }),
+
+  stats: (token: string) => apiRequest<SellerStats>("/seller/stats", { token }),
+
+  listAttributes: (token: string) =>
+    apiRequest<Attribute[]>("/seller/attributes", { token }),
+
+  createAttribute: (token: string, body: AttributeInput) =>
+    apiRequest<Attribute>("/seller/attributes", { method: "POST", body, token }),
+
+  updateAttribute: (token: string, id: string, body: Partial<AttributeInput>) =>
+    apiRequest<Attribute>(`/seller/attributes/${id}`, {
+      method: "PUT",
+      body,
+      token,
+    }),
+
+  deleteAttribute: (token: string, id: string) =>
+    apiRequest<void>(`/seller/attributes/${id}`, { method: "DELETE", token }),
+
+  listAttributeGroups: (token: string) =>
+    apiRequest<AttributeGroup[]>("/seller/attribute-groups", { token }),
+
+  createAttributeGroup: (token: string, body: AttributeGroupInput) =>
+    apiRequest<AttributeGroup>("/seller/attribute-groups", {
+      method: "POST",
+      body,
+      token,
+    }),
+
+  updateAttributeGroup: (
+    token: string,
+    id: string,
+    body: Partial<AttributeGroupInput>,
+  ) =>
+    apiRequest<AttributeGroup>(`/seller/attribute-groups/${id}`, {
+      method: "PUT",
+      body,
+      token,
+    }),
+
+  deleteAttributeGroup: (token: string, id: string) =>
+    apiRequest<void>(`/seller/attribute-groups/${id}`, {
+      method: "DELETE",
+      token,
+    }),
 
   listItems: (token: string) =>
     apiRequest<StoreItem[]>("/seller/items", { token }),

@@ -21,7 +21,14 @@ from app.modules.email.deps import EmailVerificationServiceDep
 from app.modules.sellers.models import SellerAccount
 from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.sellers.service import SellerService
-from app.modules.stores.repository import StoreItemRepository, StoreRepository
+from app.modules.stores.repository import (
+    StoreAttributeGroupRepository,
+    StoreAttributeRepository,
+    StoreItemImageSetRepository,
+    StoreItemRepository,
+    StoreItemVariantRepository,
+    StoreRepository,
+)
 from app.modules.stores.service import StoreService
 from app.modules.users.repository import UserRepository
 
@@ -36,6 +43,10 @@ def get_store_service(
     return StoreService(
         stores=StoreRepository(session),
         items=StoreItemRepository(session),
+        attributes=StoreAttributeRepository(session),
+        groups=StoreAttributeGroupRepository(session),
+        variants=StoreItemVariantRepository(session),
+        image_sets=StoreItemImageSetRepository(session),
         storage=build_file_storage(settings),
         max_upload_bytes=settings.max_upload_bytes,
     )

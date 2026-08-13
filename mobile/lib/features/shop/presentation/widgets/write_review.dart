@@ -8,9 +8,14 @@ import '../../../../core/theme/typography.dart';
 import '../../../../shared/widgets/primary_button.dart';
 import '../shop_controller.dart';
 
-/// Opens the "rate this store" sheet. Returns true if a review was submitted, so
-/// the caller can refresh the store's reviews/rating. Eligibility (a delivered
-/// order from the store) is enforced by the backend; a 403 is surfaced inline.
+/// Opens the "rate this store" sheet. Returns true if a review was submitted,
+/// so the caller can refresh the store's reviews/rating.
+///
+/// Callers gate this on [reviewEligibilityProvider] — a review needs a
+/// delivered order behind it, and this sheet is never the place a customer
+/// finds that out. The backend still enforces the rule, and the sheet still
+/// surfaces its refusal inline, but that path is now a race (an order
+/// reviewed in another session), not the everyday case.
 Future<bool> writeReview(
   BuildContext context,
   WidgetRef ref,
@@ -24,6 +29,9 @@ Future<bool> writeReview(
   if (submitted == true) {
     ref.invalidate(storeReviewsProvider(storeId));
     ref.invalidate(storeDetailProvider(storeId));
+    // The right to review is spent — whoever offered the action needs to stop
+    // offering it.
+    ref.invalidate(reviewEligibilityProvider(storeId));
   }
   return submitted == true;
 }

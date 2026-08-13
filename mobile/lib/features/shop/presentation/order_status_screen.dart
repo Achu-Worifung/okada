@@ -84,7 +84,11 @@ class OrderStatusScreen extends ConsumerWidget {
                                 child: Row(
                                   children: [
                                     Expanded(
-                                      child: Text('${line.quantity}× ${line.name}',
+                                      // line.label, not line.name: an order of
+                                      // two portions of the same dish is two
+                                      // rows that would otherwise be identical
+                                      // apart from the price.
+                                      child: Text('${line.quantity}× ${line.label}',
                                           style: context.text.label),
                                     ),
                                     Text(money(line.lineTotal),
@@ -122,26 +126,8 @@ class OrderStatusScreen extends ConsumerWidget {
                       else if (!o.status.isTerminal)
                         _CancelButton(orderId: o.id),
                       if (o.status == OrderStatus.delivered &&
-                          o.storeId.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: () => writeReview(context, ref, o.storeId),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
-                            side: BorderSide(
-                                color: context.soma.primary, width: 1.5),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                  SomaSpacing.radiusButton),
-                            ),
-                          ),
-                          icon: Icon(Icons.star_rounded,
-                              color: context.soma.primary),
-                          label: Text('Rate this store',
-                              style: context.text.button
-                                  .copyWith(color: context.soma.primary)),
-                        ),
-                      ],
+                          o.storeId.isNotEmpty)
+                        _RateStore(storeId: o.storeId),
                       const SizedBox(height: 24),
                       _GetHelp(order: o),
                     ],
@@ -186,6 +172,60 @@ class OrderStatusScreen extends ConsumerWidget {
         local.day == yesterday.day;
     if (wasYesterday) return 'yesterday at $time';
     return '${DateFormat.MMMd().format(local)} at $time';
+  }
+}
+
+/// The invitation to rate, offered exactly once per delivered order.
+///
+/// Delivered isn't the whole condition: a customer who already reviewed this
+/// order would tap through the sheet and be answered with a 409. The server
+/// knows which of the two it is, so the button asks before it appears — and
+/// once it's spent, the screen says so instead of leaving a hole where a
+/// button used to be.
+class _RateStore extends ConsumerWidget {
+  const _RateStore({required this.storeId});
+
+  final String storeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final eligibility = ref
+        .watch(reviewEligibilityProvider(storeId))
+        .maybeWhen(data: (e) => e, orElse: () => ReviewEligibility.unknown);
+
+    if (eligibility.reason == 'already_reviewed') {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(
+          children: [
+            Icon(Icons.star_rounded, size: 18, color: context.soma.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Thanks — you rated this store.',
+                  style: context.text.caption),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!eligibility.canReview) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: OutlinedButton.icon(
+        onPressed: () => writeReview(context, ref, storeId),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          side: BorderSide(color: context.soma.primary, width: 1.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(SomaSpacing.radiusButton),
+          ),
+        ),
+        icon: Icon(Icons.star_rounded, color: context.soma.primary),
+        label: Text('Rate this store',
+            style: context.text.button.copyWith(color: context.soma.primary)),
+      ),
+    );
   }
 }
 

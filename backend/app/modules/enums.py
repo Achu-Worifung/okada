@@ -119,6 +119,21 @@ class StoreCategory(StrEnum):
     OTHER = "other"
 
 
+class AttributeType(StrEnum):
+    """How a catalog attribute's values are picked and drawn.
+
+    Unlike :class:`StoreCategory` — a fixed taxonomy the marketplace owns — an
+    attribute is defined by the seller ("Size", "Spice level", "Colour"), so the
+    *values* live in a table. This enum only says how the dashboard renders the
+    picker for them: a plain list, a row of colour swatches, or a free value
+    typed per variant.
+    """
+
+    SELECT = "select"
+    COLOR = "color"
+    TEXT = "text"
+
+
 class ReviewStatus(StrEnum):
     """Moderation state of a store review.
 

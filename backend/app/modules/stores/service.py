@@ -17,12 +17,33 @@ from app.core.exceptions import (
 from app.core.images import check_upload_size, image_extension
 from app.core.storage import FileStorage
 from app.modules.enums import StoreCategory
-from app.modules.stores.models import Store, StoreItem
-from app.modules.stores.repository import StoreItemRepository, StoreRepository
+from app.modules.stores.models import (
+    Store,
+    StoreAttribute,
+    StoreAttributeGroup,
+    StoreItem,
+    StoreItemImage,
+    StoreItemImageSet,
+    StoreItemVariant,
+)
+from app.modules.stores.repository import (
+    StoreAttributeGroupRepository,
+    StoreAttributeRepository,
+    StoreItemImageSetRepository,
+    StoreItemRepository,
+    StoreItemVariantRepository,
+    StoreRepository,
+)
 from app.modules.stores.schemas import (
+    AttributeGroupUpdate,
+    AttributeGroupWrite,
+    AttributeUpdate,
+    AttributeWrite,
+    ItemImageSetWrite,
     StoreItemCreate,
     StoreItemUpdate,
     StoreUpdate,
+    VariantWrite,
 )
 
 
@@ -32,11 +53,19 @@ class StoreService:
         *,
         stores: StoreRepository,
         items: StoreItemRepository,
+        attributes: StoreAttributeRepository,
+        groups: StoreAttributeGroupRepository,
+        variants: StoreItemVariantRepository,
+        image_sets: StoreItemImageSetRepository,
         storage: FileStorage | None = None,
         max_upload_bytes: int = 0,
     ) -> None:
         self._stores = stores
         self._items = items
+        self._attributes = attributes
+        self._groups = groups
+        self._variants = variants
+        self._image_sets = image_sets
         self._storage = storage
         self._max_upload_bytes = max_upload_bytes
 
@@ -95,17 +124,268 @@ class StoreService:
         self, seller_id: uuid.UUID, payload: StoreItemCreate
     ) -> StoreItem:
         store = await self.get_for_seller(seller_id)
-        return await self._items.add(
-            StoreItem(store_id=store.id, **payload.model_dump())
+        data = payload.model_dump(exclude={"attribute_selection", "variants"})
+        # The empty collections are not decoration: they mark the relationships
+        # *loaded* on a brand-new row. Without them the flush inside add() makes
+        # the item persistent with nothing loaded, and the first read of
+        # ``item.variants`` — which happens while FastAPI serializes the
+        # response, outside the greenlet — tries to go back to the database.
+        item = StoreItem(
+            store_id=store.id,
+            variants=[],
+            image_sets=[],
+            attribute_selection=[
+                entry.model_dump(mode="json")
+                for entry in payload.attribute_selection
+            ],
+            **data,
         )
+        if payload.variants:
+            self._apply_variants(item, payload.variants)
+        return await self._items.add(item)
 
     async def update_item(
         self, seller_id: uuid.UUID, item_id: uuid.UUID, payload: StoreItemUpdate
     ) -> StoreItem:
         item = await self._owned_item(seller_id, item_id)
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        data = payload.model_dump(
+            exclude_unset=True,
+            exclude={"attribute_selection", "variants", "image_sets"},
+        )
+        for field, value in data.items():
             setattr(item, field, value)
+
+        # Order matters: image sets are reconciled before variants, because a
+        # variant may point at a set this same request is creating.
+        if payload.image_sets is not None:
+            self._apply_image_sets(item, payload.image_sets)
+        if payload.attribute_selection is not None:
+            item.attribute_selection = [
+                entry.model_dump(mode="json")
+                for entry in payload.attribute_selection
+            ]
+        if payload.variants is not None:
+            self._apply_variants(item, payload.variants)
+            # Flush so rows added just now carry the ids the response returns —
+            # the editor matches what it sent against them.
+            await self._items.session.flush()
         return item
+
+    # -- seller: the variant matrix ---------------------------------------
+
+    def _apply_variants(
+        self, item: StoreItem, wanted: list[VariantWrite]
+    ) -> None:
+        """Make the item's variants match what the editor sent.
+
+        Reconciled *by SKU* rather than by wiping and re-inserting. A seller who
+        adds one colour to a shirt re-sends the whole matrix, and rebuilding it
+        would hand every surviving combination a new id — orphaning the orders
+        that reference them and resetting stock counts that were never edited.
+        Matching on the SKU keeps a row that still exists the same row.
+        """
+        skus = [variant.sku for variant in wanted]
+        duplicate = next(
+            (sku for sku in skus if skus.count(sku) > 1), None
+        )
+        if duplicate is not None:
+            raise ValidationError(
+                f"Two variants share the SKU “{duplicate}”. Each combination "
+                "needs its own."
+            )
+
+        # Only sets that already exist can be referenced: one created in this
+        # same request has no id yet (it is assigned at flush), and the editor
+        # gets ids back from the photo upload before it assigns any variant to a
+        # set anyway.
+        set_ids = {image_set.id for image_set in item.image_sets if image_set.id}
+        existing = {variant.sku: variant for variant in item.variants}
+
+        for position, incoming in enumerate(wanted):
+            if incoming.image_set_id is not None and incoming.image_set_id not in set_ids:
+                raise ValidationError(
+                    "A variant points at photos that don't belong to this item."
+                )
+            variant = existing.get(incoming.sku)
+            if variant is None:
+                # Appended rather than given an item_id: the relationship fills
+                # the foreign key at flush, which is the only thing that works
+                # while the item itself is still unsaved (the create path).
+                variant = StoreItemVariant(sku=incoming.sku)
+                item.variants.append(variant)
+            variant.option_values = dict(incoming.option_values)
+            variant.price = incoming.price
+            variant.stock = incoming.stock
+            variant.is_active = incoming.is_active
+            variant.image_set_id = incoming.image_set_id
+            variant.position = position
+
+        # Whatever the editor no longer lists is gone; delete-orphan on the
+        # relationship turns each removal into a DELETE. Safe to key on the SKU
+        # because it was just proven unique across the incoming matrix.
+        wanted_skus = set(skus)
+        for variant in list(item.variants):
+            if variant.sku not in wanted_skus:
+                item.variants.remove(variant)
+
+    def _apply_image_sets(
+        self, item: StoreItem, wanted: list[ItemImageSetWrite]
+    ) -> None:
+        """Relabel/reorder the item's photo sets, creating and removing as asked.
+
+        Photos themselves are never touched here — a set that survives keeps its
+        images, and one that is dropped takes its images with it (cascade), while
+        variants that pointed at it are left pointing at nothing rather than
+        being deleted (SET NULL).
+        """
+        existing = {image_set.id: image_set for image_set in item.image_sets}
+        kept: set[uuid.UUID] = set()
+
+        for position, incoming in enumerate(wanted):
+            if incoming.id is None:
+                item.image_sets.append(
+                    StoreItemImageSet(
+                        label=incoming.label, position=position, images=[]
+                    )
+                )
+                continue
+            image_set = existing.get(incoming.id)
+            if image_set is None:
+                raise ValidationError(
+                    "Those photos don't belong to this item."
+                )
+            image_set.label = incoming.label
+            image_set.position = position
+            kept.add(image_set.id)
+
+        for image_set in list(item.image_sets):
+            if image_set.id is not None and image_set.id not in kept:
+                # Detach before the delete so no variant is left holding a stale
+                # id in this session's identity map.
+                for variant in item.variants:
+                    if variant.image_set_id == image_set.id:
+                        variant.image_set_id = None
+                item.image_sets.remove(image_set)
+
+    # -- seller: attributes ------------------------------------------------
+
+    async def list_attributes(self, seller_id: uuid.UUID) -> list[StoreAttribute]:
+        store = await self.get_for_seller(seller_id)
+        return await self._attributes.list_for_store(store.id)
+
+    async def create_attribute(
+        self, seller_id: uuid.UUID, payload: AttributeWrite
+    ) -> StoreAttribute:
+        store = await self.get_for_seller(seller_id)
+        if await self._attributes.get_by_name(store.id, payload.name) is not None:
+            raise ConflictError(f"You already have an attribute called “{payload.name}”.")
+        return await self._attributes.add(
+            StoreAttribute(
+                store_id=store.id,
+                name=payload.name,
+                type=payload.type,
+                options=list(payload.options),
+            )
+        )
+
+    async def update_attribute(
+        self,
+        seller_id: uuid.UUID,
+        attribute_id: uuid.UUID,
+        payload: AttributeUpdate,
+    ) -> StoreAttribute:
+        store = await self.get_for_seller(seller_id)
+        attribute = await self._attributes.get_for_store(attribute_id, store.id)
+        if attribute is None:
+            raise NotFoundError("Attribute not found.")
+
+        data = payload.model_dump(exclude_unset=True)
+        if "name" in data and data["name"] != attribute.name:
+            clash = await self._attributes.get_by_name(store.id, data["name"])
+            if clash is not None:
+                raise ConflictError(
+                    f"You already have an attribute called “{data['name']}”."
+                )
+        for field, value in data.items():
+            setattr(attribute, field, value)
+        return attribute
+
+    async def delete_attribute(
+        self, seller_id: uuid.UUID, attribute_id: uuid.UUID
+    ) -> None:
+        """Remove an attribute and detach it from every group.
+
+        Items are deliberately untouched. Each item stored a *snapshot* of the
+        values it was built from, so a shirt that comes in S/M/L keeps coming in
+        S/M/L after the shop retires its "Size" list — deleting the definition
+        must not silently unpublish stock a customer can order.
+        """
+        store = await self.get_for_seller(seller_id)
+        attribute = await self._attributes.get_for_store(attribute_id, store.id)
+        if attribute is None:
+            raise NotFoundError("Attribute not found.")
+        await self._attributes.delete(attribute)
+
+    # -- seller: attribute groups ------------------------------------------
+
+    async def list_attribute_groups(
+        self, seller_id: uuid.UUID
+    ) -> list[StoreAttributeGroup]:
+        store = await self.get_for_seller(seller_id)
+        return await self._groups.list_for_store(store.id)
+
+    async def create_attribute_group(
+        self, seller_id: uuid.UUID, payload: AttributeGroupWrite
+    ) -> StoreAttributeGroup:
+        store = await self.get_for_seller(seller_id)
+        if await self._groups.get_by_name(store.id, payload.name) is not None:
+            raise ConflictError(f"You already have a group called “{payload.name}”.")
+        group = StoreAttributeGroup(store_id=store.id, name=payload.name)
+        group.attributes = await self._resolve_attributes(
+            store.id, payload.attribute_ids
+        )
+        return await self._groups.add(group)
+
+    async def update_attribute_group(
+        self,
+        seller_id: uuid.UUID,
+        group_id: uuid.UUID,
+        payload: AttributeGroupUpdate,
+    ) -> StoreAttributeGroup:
+        store = await self.get_for_seller(seller_id)
+        group = await self._groups.get_for_store(group_id, store.id)
+        if group is None:
+            raise NotFoundError("Group not found.")
+
+        if payload.name is not None and payload.name != group.name:
+            if await self._groups.get_by_name(store.id, payload.name) is not None:
+                raise ConflictError(
+                    f"You already have a group called “{payload.name}”."
+                )
+            group.name = payload.name
+        if payload.attribute_ids is not None:
+            group.attributes = await self._resolve_attributes(
+                store.id, payload.attribute_ids
+            )
+        return group
+
+    async def delete_attribute_group(
+        self, seller_id: uuid.UUID, group_id: uuid.UUID
+    ) -> None:
+        store = await self.get_for_seller(seller_id)
+        group = await self._groups.get_for_store(group_id, store.id)
+        if group is None:
+            raise NotFoundError("Group not found.")
+        await self._groups.delete(group)
+
+    async def _resolve_attributes(
+        self, store_id: uuid.UUID, ids: list[uuid.UUID]
+    ) -> list[StoreAttribute]:
+        """Turn ids into this store's attributes, refusing any that aren't."""
+        found = await self._attributes.list_by_ids(store_id, ids)
+        if len(found) != len(set(ids)):
+            raise ValidationError("That group includes an attribute you don't have.")
+        return found
 
     async def delete_item(self, seller_id: uuid.UUID, item_id: uuid.UUID) -> None:
         item = await self._owned_item(seller_id, item_id)
@@ -159,6 +439,81 @@ class StoreService:
             data=data, content_type=content_type, prefix=f"store_items/{item_id}/photo"
         )
         return item
+
+    async def add_item_image(
+        self,
+        seller_id: uuid.UUID,
+        item_id: uuid.UUID,
+        *,
+        data: bytes,
+        content_type: str | None,
+        set_id: uuid.UUID | None = None,
+        label: str = "",
+    ) -> StoreItem:
+        """Add a photo to one of the item's sets, creating the set if needed.
+
+        ``set_id`` omitted means "start a new set with this photo" — which is
+        what the first upload for a colour does, and why the seller never has to
+        create an empty set before they have anything to put in it.
+        """
+        item = await self._owned_item(seller_id, item_id)
+
+        if set_id is None:
+            image_set = StoreItemImageSet(
+                item_id=item.id,
+                label=label,
+                position=len(item.image_sets),
+                # Marks the collection loaded before the flush below makes the
+                # row persistent — otherwise appending the photo would send
+                # SQLAlchemy back to the database to fetch photos that a set
+                # created one line ago cannot have.
+                images=[],
+            )
+            item.image_sets.append(image_set)
+            # Flush so the new set (and the image about to reference it) has an
+            # id the response can hand back for the next upload.
+            await self._image_sets.add(image_set)
+        else:
+            image_set = await self._image_sets.get_for_item(set_id, item.id)
+            if image_set is None:
+                raise NotFoundError("Those photos don't belong to this item.")
+
+        path = await self._save_image(
+            data=data,
+            content_type=content_type,
+            prefix=f"store_items/{item_id}/images/{uuid.uuid4().hex}",
+        )
+        image_set.images.append(
+            StoreItemImage(path=path, position=len(image_set.images))
+        )
+        return await self._reloaded(item)
+
+    async def delete_item_image(
+        self, seller_id: uuid.UUID, item_id: uuid.UUID, image_id: uuid.UUID
+    ) -> StoreItem:
+        """Remove one photo. The set survives, even when it empties — the seller
+        is usually replacing a shot, not retiring the colour."""
+        item = await self._owned_item(seller_id, item_id)
+        for image_set in item.image_sets:
+            for image in image_set.images:
+                if image.id == image_id:
+                    image_set.images.remove(image)
+                    return await self._reloaded(item)
+        raise NotFoundError("Photo not found.")
+
+    async def load_item_image(self, image_id: uuid.UUID) -> bytes:
+        image = await self._session_get_image(image_id)
+        if image is None:
+            raise NotFoundError("Photo not found.")
+        return await self._load_image(image.path)
+
+    async def _session_get_image(self, image_id: uuid.UUID) -> StoreItemImage | None:
+        return await self._items.session.get(StoreItemImage, image_id)
+
+    async def _reloaded(self, item: StoreItem) -> StoreItem:
+        """Re-read the item so the response carries the ids just assigned."""
+        await self._items.session.flush()
+        return await self._items.get_full(item.id) or item
 
     async def _save_image(
         self, *, data: bytes, content_type: str | None, prefix: str

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Button,
   Field,
@@ -13,10 +13,26 @@ import {
 import { Icon } from "@/components/icons";
 import { ImageUploadField } from "@/components/seller/image-upload-field";
 import {
+  GalleryField,
+  VariantEditor,
+  VariantSummary,
+} from "@/components/seller/variant-editor";
+import {
+  draftsFromItem,
+  matrixProblem,
+  priceFrom,
+  toVariantInput,
+  type DraftVariant,
+} from "@/lib/variant-model";
+import {
   ApiError,
+  itemImageUrl,
   itemPhotoUrl,
   sellerApi,
   STORE_CATEGORIES,
+  type Attribute,
+  type AttributeGroup,
+  type ItemAttributeSelection,
   type StoreCategory,
   type StoreItem,
   type StoreItemInput,
@@ -58,11 +74,38 @@ export function ItemsPanel({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // The store's option vocabulary, loaded once for every form on this screen.
+  // Fetched here rather than in each form so opening the fourth item's editor
+  // doesn't re-fetch a list that hasn't changed.
+  const [attributes, setAttributes] = useState<Attribute[]>([]);
+  const [groups, setGroups] = useState<AttributeGroup[]>([]);
 
-  function handle(caught: unknown, fallback: string) {
-    if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
-    else setError(caught instanceof ApiError ? caught.message : fallback);
-  }
+  const handle = useCallback(
+    (caught: unknown, fallback: string) => {
+      if (caught instanceof ApiError && caught.isUnauthorized) onAuthError();
+      else setError(caught instanceof ApiError ? caught.message : fallback);
+    },
+    [onAuthError],
+  );
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      sellerApi.listAttributes(token),
+      sellerApi.listAttributeGroups(token),
+    ])
+      .then(([loadedAttributes, loadedGroups]) => {
+        if (!live) return;
+        setAttributes(loadedAttributes);
+        setGroups(loadedGroups);
+      })
+      // Silent: a shop that sells flat items never needs these, and an error
+      // banner about "options" on the catalog screen would be noise to them.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [token]);
 
   const hidden = items.filter((item) => !item.is_available).length;
 
@@ -88,6 +131,8 @@ export function ItemsPanel({
       {adding && (
         <div className="mt-5">
           <ItemForm
+            attributes={attributes}
+            groups={groups}
             submitLabel="Add item"
             onCancel={() => setAdding(false)}
             onSubmit={async (body) => {
@@ -132,6 +177,8 @@ export function ItemsPanel({
               key={item.id}
               token={token}
               item={item}
+              attributes={attributes}
+              groups={groups}
               onChanged={onChanged}
               onError={handle}
               onAuthError={onAuthError}
@@ -147,14 +194,22 @@ export function ItemsPanel({
 
 function ItemForm({
   initial,
+  attributes,
+  groups,
   submitLabel,
   autoFocus = true,
+  gallery,
   onSubmit,
   onCancel,
 }: {
   initial?: StoreItem;
+  attributes: Attribute[];
+  groups: AttributeGroup[];
   submitLabel: string;
   autoFocus?: boolean;
+  /** The photo gallery, which only exists once the item does — an upload needs
+   *  something to attach to. Absent on the create form. */
+  gallery?: React.ReactNode;
   onSubmit: (body: StoreItemInput) => Promise<boolean>;
   onCancel: () => void;
 }) {
@@ -163,6 +218,21 @@ function ItemForm({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [category, setCategory] = useState<StoreCategory | "">(
     initial?.category ?? "",
+  );
+  const [selection, setSelection] = useState<ItemAttributeSelection[]>(
+    initial?.attribute_selection ?? [],
+  );
+  const [variants, setVariants] = useState<DraftVariant[]>(
+    initial ? draftsFromItem(initial) : [],
+  );
+  const [lowStockAt, setLowStockAt] = useState(
+    String(initial?.low_stock_at ?? 5),
+  );
+  // Options stay folded away until asked for. Most of this marketplace sells
+  // one thing at one price, and a variant matrix unfurled above the Save button
+  // makes the simple case look like the complicated one.
+  const [showOptions, setShowOptions] = useState(
+    (initial?.attribute_selection.length ?? 0) > 0,
   );
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -178,6 +248,11 @@ function ItemForm({
       setProblem(bad);
       return;
     }
+    const matrixBad = matrixProblem(variants);
+    if (matrixBad) {
+      setProblem(matrixBad);
+      return;
+    }
     setProblem(null);
     setBusy(true);
     const ok = await onSubmit({
@@ -185,6 +260,11 @@ function ItemForm({
       price: Number(price.trim()),
       description: description.trim() === "" ? null : description.trim(),
       category: category === "" ? null : category,
+      low_stock_at: Number(lowStockAt) || 0,
+      // Always sent on an edit — including as empty lists, which is how a
+      // seller removes the options from an item that no longer has any.
+      attribute_selection: selection,
+      variants: toVariantInput(variants),
     });
     setBusy(false);
     if (ok && !initial) {
@@ -192,6 +272,9 @@ function ItemForm({
       setPrice("");
       setDescription("");
       setCategory("");
+      setSelection([]);
+      setVariants([]);
+      setShowOptions(false);
     }
   }
 
@@ -238,6 +321,50 @@ function ItemForm({
         onChange={setCategory}
       />
 
+      <div className="border-t border-divider pt-5">
+        {showOptions ? (
+          <>
+            <VariantEditor
+              attributes={attributes}
+              groups={groups}
+              imageSets={initial?.image_sets ?? []}
+              selection={selection}
+              variants={variants}
+              itemPrice={price}
+              onChange={(next) => {
+                setSelection(next.selection);
+                setVariants(next.variants);
+              }}
+            />
+            {variants.some((variant) => variant.stock.trim() !== "") && (
+              <div className="mt-5 max-w-[16rem]">
+                <Field
+                  label="Warn me at"
+                  hint="Flagged on the overview at or below this."
+                  value={lowStockAt}
+                  onChange={setLowStockAt}
+                  inputMode="numeric"
+                />
+              </div>
+            )}
+            {selection.length === 0 && (
+              <div className="mt-3">
+                <QuietButton onClick={() => setShowOptions(false)}>
+                  Never mind — one price is fine
+                </QuietButton>
+              </div>
+            )}
+          </>
+        ) : (
+          <QuietButton onClick={() => setShowOptions(true)}>
+            <Icon name="plus" size={17} strokeWidth={2.4} />
+            Sell this in sizes, colours or portions
+          </QuietButton>
+        )}
+      </div>
+
+      {gallery && <div className="border-t border-divider pt-5">{gallery}</div>}
+
       {problem && <Notice tone="error">{problem}</Notice>}
 
       <div className="flex flex-wrap gap-2">
@@ -255,12 +382,16 @@ function ItemForm({
 function ItemRow({
   token,
   item,
+  attributes,
+  groups,
   onChanged,
   onError,
   onAuthError,
 }: {
   token: string;
   item: StoreItem;
+  attributes: Attribute[];
+  groups: AttributeGroup[];
   onChanged: () => void;
   onError: (caught: unknown, fallback: string) => void;
   onAuthError: () => void;
@@ -268,6 +399,31 @@ function ItemRow({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [running, setRunning] = useState<"visibility" | "delete" | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function addPhoto(file: File, setId: string | null, label: string) {
+    setUploading(true);
+    try {
+      await sellerApi.addItemImage(token, item.id, file, { setId, label });
+      onChanged();
+    } catch (caught) {
+      onError(caught, "Couldn't add that photo.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function removePhoto(imageId: string) {
+    setUploading(true);
+    try {
+      await sellerApi.deleteItemImage(token, item.id, imageId);
+      onChanged();
+    } catch (caught) {
+      onError(caught, "Couldn't remove that photo.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function toggleAvailable() {
     setRunning("visibility");
@@ -299,7 +455,18 @@ function ItemRow({
       <li>
         <ItemForm
           initial={item}
+          attributes={attributes}
+          groups={groups}
           submitLabel="Save"
+          gallery={
+            <GalleryField
+              sets={item.image_sets}
+              onAdd={addPhoto}
+              onRemove={removePhoto}
+              imageUrl={itemImageUrl}
+              busy={uploading}
+            />
+          }
           onCancel={() => setEditing(false)}
           onSubmit={async (body) => {
             try {
@@ -342,9 +509,21 @@ function ItemRow({
               caption size in the muted grey, mid-sentence before the
               description. */}
           <span className="flex-none text-body font-bold text-ink tabular-nums">
-            {money(item.price)}
+            {/* With options the prices differ, so the one number shown is the
+                cheapest — the same "from" price the shop screen quotes. */}
+            {item.variants.length > 0 && priceFrom(item.variants) !== null
+              ? `from ${money(priceFrom(item.variants)!)}`
+              : money(item.price)}
           </span>
         </div>
+        {item.variants.length > 0 && (
+          <p className="mt-1">
+            <VariantSummary
+              count={item.variants.length}
+              stock={item.total_stock}
+            />
+          </p>
+        )}
         {item.description && (
           <p className="mt-1 line-clamp-2 text-small text-secondary">
             {item.description}

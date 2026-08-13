@@ -89,6 +89,133 @@ class Review {
       );
 }
 
+/// Whether the signed-in customer may review a store, and why not.
+///
+/// The rule is the backend's — a review hangs off a delivered order — and it
+/// used to speak only through a 403 on submit. That meant the store page had
+/// to offer "Write a review" to everyone who could read the page and take it
+/// back afterwards, which is the shape of a broken promise. Asking first is
+/// what lets the action appear only for people who earned it, and it doubles
+/// as the reason the reviews below can be trusted at all.
+class ReviewEligibility {
+  const ReviewEligibility({required this.canReview, this.reason});
+
+  /// Assumed while the answer is in flight or when the call fails: the action
+  /// stays hidden rather than flickering in and being withdrawn. A customer
+  /// who has earned a review gets it a beat later; nobody is ever shown a
+  /// button that answers with a 403.
+  static const unknown = ReviewEligibility(canReview: false);
+
+  final bool canReview;
+
+  /// `no_delivered_order` or `already_reviewed`; null when [canReview], and
+  /// null too when we simply haven't been told.
+  final String? reason;
+
+  /// One quiet line under the Reviews heading. For a customer who hasn't
+  /// ordered this is a trust signal about the reviews they're reading, not a
+  /// rejection — so it describes the rule rather than the person.
+  String? get note => switch (reason) {
+        'no_delivered_order' =>
+          'Reviews come from customers who ordered and got it delivered.',
+        'already_reviewed' => "You've already reviewed your last order here.",
+        _ => null,
+      };
+
+  factory ReviewEligibility.fromJson(Map<String, dynamic> json) =>
+      ReviewEligibility(
+        canReview: json['can_review'] as bool? ?? false,
+        reason: json['reason'] as String?,
+      );
+}
+
+/// One combination of an item's options that the seller has priced —
+/// "Large", or "black · M". Mirrors the backend's `VariantRead`.
+class ItemVariant {
+  const ItemVariant({
+    required this.id,
+    required this.sku,
+    required this.optionValues,
+    required this.price,
+    required this.stock,
+    required this.isActive,
+    required this.inStock,
+  });
+
+  final String id;
+  final String sku;
+
+  /// `{"Portion": "Large"}` — the option names are the seller's own words.
+  final Map<String, String> optionValues;
+  final double price;
+
+  /// How many are left, or null when the seller isn't counting this one.
+  /// Null is not zero, and the difference decides whether we say anything
+  /// about stock at all.
+  final int? stock;
+  final bool isActive;
+  final bool inStock;
+
+  /// How the combination is named to a customer.
+  String get label =>
+      optionValues.values.where((v) => v.isNotEmpty).join(' · ');
+
+  /// Whether a customer could add this to a cart right now. A variant the
+  /// seller has switched off isn't offered; one that is merely out of stock is
+  /// offered *and* refused, so the customer can see it exists.
+  bool get isBuyable => isActive && inStock;
+
+  /// Worth warning about — few enough left that a customer choosing three
+  /// would be told no at checkout.
+  bool get isLow => stock != null && stock! > 0 && stock! <= 5;
+
+  factory ItemVariant.fromJson(Map<String, dynamic> json) => ItemVariant(
+        id: json['id'] as String,
+        sku: json['sku'] as String? ?? '',
+        optionValues: {
+          for (final e in (json['option_values'] as Map? ?? const {}).entries)
+            e.key as String: '${e.value}',
+        },
+        price: (json['price'] as num).toDouble(),
+        stock: (json['stock'] as num?)?.toInt(),
+        isActive: json['is_active'] as bool? ?? true,
+        // The backend computes in_stock (null stock counts as in stock); if it
+        // ever goes missing, fall back to the same rule rather than to false —
+        // hiding a sellable item is the worse mistake.
+        inStock: json['in_stock'] as bool? ??
+            ((json['stock'] as num?)?.toInt() ?? 1) > 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'sku': sku,
+        'option_values': optionValues,
+        'price': price,
+        'stock': stock,
+        'is_active': isActive,
+        'in_stock': inStock,
+      };
+}
+
+/// One axis a customer chooses along — "Portion", with its values in the order
+/// the seller listed them.
+class ItemOption {
+  const ItemOption({
+    required this.name,
+    required this.values,
+  });
+
+  final String name;
+  final List<String> values;
+
+  factory ItemOption.fromJson(Map<String, dynamic> json) => ItemOption(
+        name: json['name'] as String,
+        values: [
+          for (final v in (json['selected'] as List? ?? const [])) '$v',
+        ],
+      );
+}
+
 /// One catalog item.
 class StoreItem {
   const StoreItem({
@@ -100,21 +227,76 @@ class StoreItem {
     required this.photoPath,
     required this.category,
     required this.isAvailable,
+    this.options = const [],
+    this.variants = const [],
   });
 
   final String id;
   final String storeId;
   final String name;
   final String? description;
+
+  /// The item's own price. For an item with options this is the fallback the
+  /// seller set, not what anyone pays — [displayPrice] is the number to show.
   final double price;
   final String? photoPath;
   final String? category;
   final bool isAvailable;
 
+  /// Empty for a flat item, which is still most of the catalog.
+  final List<ItemOption> options;
+  final List<ItemVariant> variants;
+
   /// Public URL for this item's photo, or null when it has none. Served by
   /// `GET /stores/items/{id}/photo`.
   String? get photoUrl =>
       photoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/items/$id/photo';
+
+  /// The variants a customer is offered. A variant the seller switched off is
+  /// not one of them, and an item whose every variant is off is a flat item
+  /// again — which is the honest reading, since there is nothing to choose.
+  List<ItemVariant> get sellableVariants =>
+      [for (final v in variants) if (v.isActive) v];
+
+  bool get hasOptions => sellableVariants.isNotEmpty;
+
+  /// The cheapest thing on offer — what a "from GH₵ 35" line quotes.
+  double get displayPrice {
+    final sellable = sellableVariants;
+    if (sellable.isEmpty) return price;
+    return sellable.map((v) => v.price).reduce((a, b) => a < b ? a : b);
+  }
+
+  /// True when the prices differ, which is the only case where saying "from"
+  /// tells the customer anything.
+  bool get priceVaries {
+    final sellable = sellableVariants;
+    return sellable.length > 1 &&
+        sellable.any((v) => v.price != sellable.first.price);
+  }
+
+  /// Whether anything here can be bought at all. An item with options where
+  /// every option is out of stock is sold out, even though `is_available` says
+  /// the seller still lists it.
+  bool get canOrder =>
+      isAvailable && (!hasOptions || sellableVariants.any((v) => v.inStock));
+
+  /// The one variant matching a full set of choices, or null when the seller
+  /// never priced that combination.
+  ItemVariant? variantFor(Map<String, String> choices) {
+    for (final variant in sellableVariants) {
+      if (variant.optionValues.length != choices.length) continue;
+      var match = true;
+      for (final entry in choices.entries) {
+        if (variant.optionValues[entry.key] != entry.value) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return variant;
+    }
+    return null;
+  }
 
   factory StoreItem.fromJson(Map<String, dynamic> json) => StoreItem(
         id: json['id'] as String,
@@ -125,11 +307,23 @@ class StoreItem {
         photoPath: json['photo_path'] as String?,
         category: json['category'] as String?,
         isAvailable: json['is_available'] as bool? ?? true,
+        options: [
+          for (final o in (json['attribute_selection'] as List? ?? const []))
+            ItemOption.fromJson(o as Map<String, dynamic>),
+        ],
+        variants: [
+          for (final v in (json['variants'] as List? ?? const []))
+            ItemVariant.fromJson(v as Map<String, dynamic>),
+        ],
       );
 
   /// Round-trips through [StoreItem.fromJson], so a cart written to disk can
   /// be read back by the same parser the API responses use. Wire-shaped keys
   /// rather than Dart-shaped ones for exactly that reason.
+  ///
+  /// The variant list is deliberately *not* written: a cart line already
+  /// carries the one variant it is for, and persisting the other eleven would
+  /// grow the saved cart for nothing.
   Map<String, dynamic> toJson() => {
         'id': id,
         'store_id': storeId,
@@ -153,6 +347,7 @@ class SearchItem {
     required this.price,
     required this.photoPath,
     required this.category,
+    this.priceVaries = false,
   });
 
   final String id;
@@ -160,7 +355,14 @@ class SearchItem {
   final String storeName;
   final String name;
   final String? description;
+
+  /// The cheapest thing on offer — the backend already resolves this across
+  /// the item's options, so a search result and the store page agree.
   final double price;
+
+  /// True when the item's options cost different amounts, and the price above
+  /// is therefore a floor rather than the price.
+  final bool priceVaries;
   final String? photoPath;
   final String? category;
 
@@ -174,6 +376,7 @@ class SearchItem {
         name: json['name'] as String,
         description: json['description'] as String?,
         price: (json['price'] as num).toDouble(),
+        priceVaries: json['price_varies'] as bool? ?? false,
         photoPath: json['photo_path'] as String?,
         category: json['category'] as String?,
       );
@@ -269,6 +472,7 @@ class OrderLine {
     required this.unitPrice,
     required this.quantity,
     required this.lineTotal,
+    this.optionValues = const {},
   });
 
   final String name;
@@ -276,11 +480,26 @@ class OrderLine {
   final int quantity;
   final double lineTotal;
 
+  /// Which combination was bought, snapshotted at order time. Empty for a flat
+  /// item. Stored on the order rather than read back through the variant so a
+  /// receipt still says "Large" after the seller renames or deletes the option.
+  final Map<String, String> optionValues;
+
+  /// "Jollof rice · Large" — the name as it should appear on a receipt.
+  String get label {
+    final chosen = optionValues.values.where((v) => v.isNotEmpty).join(' · ');
+    return chosen.isEmpty ? name : '$name · $chosen';
+  }
+
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
         name: json['name'] as String,
         unitPrice: (json['unit_price'] as num).toDouble(),
         quantity: json['quantity'] as int,
         lineTotal: (json['line_total'] as num).toDouble(),
+        optionValues: {
+          for (final e in (json['option_values'] as Map? ?? const {}).entries)
+            e.key as String: '${e.value}',
+        },
       );
 }
 

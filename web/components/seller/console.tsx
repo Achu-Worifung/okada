@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { SellerAuthPanel } from "@/components/seller/auth-panel";
-import { ItemsPanel } from "@/components/seller/items-panel";
+import { CatalogPanel } from "@/components/seller/catalog-panel";
 import { OrdersPanel } from "@/components/seller/orders-panel";
+import { OverviewPanel } from "@/components/seller/overview-panel";
 import { ProfilePanel } from "@/components/seller/profile-panel";
 import { StorePanel } from "@/components/seller/store-panel";
 import { useOrders } from "@/components/seller/use-orders";
@@ -29,6 +30,9 @@ import {
 } from "@/lib/seller-api";
 
 const TABS = [
+  // Overview first, and the tab a seller lands on: opening the dashboard is
+  // usually a question ("how is today going?"), not a task.
+  { id: "overview", label: "Overview", icon: "bolt" },
   { id: "orders", label: "Orders", icon: "package" },
   { id: "catalog", label: "Catalog", icon: "grid" },
   { id: "store", label: "Store", icon: "pin" },
@@ -75,7 +79,7 @@ export function SellerConsole() {
   const [offline, setOffline] = useState(false);
   const [hadSession, setHadSession] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("orders");
+  const [tab, setTab] = useState<Tab>("overview");
 
   const signOut = useCallback(() => {
     writeSellerToken(null);
@@ -340,6 +344,15 @@ function SignedIn({
         </div>
       )}
 
+      {tab === "overview" && (
+        <OverviewPanel
+          token={token}
+          storeName={store.name}
+          orders={orders.orders}
+          onSelectTab={onSelectTab}
+          onAuthError={onSignOut}
+        />
+      )}
       {tab === "orders" && (
         <OrdersPanel
           token={token}
@@ -354,7 +367,7 @@ function SignedIn({
         />
       )}
       {tab === "catalog" && (
-        <ItemsPanel
+        <CatalogPanel
           token={token}
           items={items}
           onChanged={onItemsChanged}

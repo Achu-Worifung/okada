@@ -13,6 +13,10 @@ class OrderLineCreate(BaseModel):
     """One requested catalog item + quantity in a new order."""
 
     item_id: uuid.UUID
+    # Which combination, for an item that comes in more than one. Omitted for a
+    # flat item — and refused for an item that does have variants, because
+    # "a shirt" is not something the store can hand anyone.
+    variant_id: uuid.UUID | None = None
     quantity: int = Field(ge=1, le=99)
 
 
@@ -58,7 +62,9 @@ class OrderItemRead(BaseModel):
 
     id: uuid.UUID
     store_item_id: uuid.UUID | None
+    variant_id: uuid.UUID | None
     name: str
+    option_values: dict[str, str]
     unit_price: float
     quantity: int
     line_total: float

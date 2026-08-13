@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from app.modules.enums import ReviewStatus
+
+# Why a customer can't review right now. Machine codes, not sentences: the
+# apps phrase this in their own voice, and the mobile copy is deliberately
+# different from the dashboard's.
+ReviewBlockReason = Literal["no_delivered_order", "already_reviewed"]
 
 
 class ReviewCreate(BaseModel):
@@ -26,6 +32,19 @@ class ReviewRead(BaseModel):
     author_initial: str | None
     status: ReviewStatus
     created_at: datetime
+
+
+class ReviewEligibilityRead(BaseModel):
+    """Whether this customer may review this store, and why not.
+
+    The rule has always existed — a review needs a delivered order behind it —
+    but it only spoke through a 403 on submit, which meant every client had to
+    offer the action and then take it back. Asking first is what lets a store
+    page show the review affordance only to people who earned it.
+    """
+
+    can_review: bool
+    reason: ReviewBlockReason | None = None
 
 
 class StoreRatingRead(BaseModel):

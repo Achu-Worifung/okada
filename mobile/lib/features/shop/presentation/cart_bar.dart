@@ -70,6 +70,12 @@ class _Bar extends StatelessWidget {
     final count = cart.itemCount;
     final items = count == 1 ? '1 item' : '$count items';
     final glow = soma.primaryGlow;
+    // One row can hold both labels at ordinary type. At 150% and up on a
+    // small phone it can't, and flexing only decides *which* half gets
+    // truncated — on the first attempt it was the money, which is the one
+    // thing a customer will not tap without reading. So past that point the
+    // bar stops being a row and becomes two lines.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) >= 21;
 
     return Semantics(
       button: true,
@@ -108,37 +114,68 @@ class _Bar extends StatelessWidget {
                   horizontal: 20,
                   vertical: 10,
                 ),
-                child: Row(
-                  children: [
-                    // Both labels flex, so a long store's long total pushes
-                    // the count into an ellipsis instead of off the screen.
-                    // The total is the half worth keeping, hence 2:3.
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        items,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            context.text.button.copyWith(color: soma.onPrimary),
+                child: stacked
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  items,
+                                  style: context.text.button
+                                      .copyWith(color: soma.onPrimary),
+                                ),
+                                const SizedBox(height: 2),
+                                // No maxLines and no ellipsis: the amount
+                                // wraps rather than disappears.
+                                Text(
+                                  'View cart · ${money(cart.subtotal)}',
+                                  style: context.text.button
+                                      .copyWith(color: soma.onPrimary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(Icons.arrow_forward,
+                              color: soma.onPrimary, size: 20),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          // Both labels flex, so a long store's long total
+                          // pushes the count into an ellipsis instead of off
+                          // the screen. The total is the half worth keeping,
+                          // hence 2:3.
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              items,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.text.button
+                                  .copyWith(color: soma.onPrimary),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              'View cart · ${money(cart.subtotal)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: context.text.button
+                                  .copyWith(color: soma.onPrimary),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(Icons.arrow_forward,
+                              color: soma.onPrimary, size: 20),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        'View cart · ${money(cart.subtotal)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style:
-                            context.text.button.copyWith(color: soma.onPrimary),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(Icons.arrow_forward, color: soma.onPrimary, size: 20),
-                  ],
-                ),
               ),
             ),
           ),

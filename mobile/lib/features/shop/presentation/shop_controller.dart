@@ -59,6 +59,16 @@ final storeReviewsProvider =
   (ref, storeId) => ref.read(shopApiProvider).listReviews(storeId),
 );
 
+/// Whether this customer has earned the right to review a store.
+///
+/// Kept separate from [storeDetailProvider] because it is per-customer while
+/// the store detail is per-store: folding it into the catalog payload would
+/// make a cacheable, shareable response private to one account.
+final reviewEligibilityProvider =
+    FutureProvider.autoDispose.family<ReviewEligibility, String>(
+  (ref, storeId) => ref.read(shopApiProvider).reviewEligibility(storeId),
+);
+
 final cartControllerProvider =
     NotifierProvider<CartController, CartDraft>(CartController.new);
 
@@ -102,26 +112,34 @@ class CartController extends Notifier<CartDraft> {
       !state.isEmpty && state.storeId != storeId;
 
   /// Add one of [item] from [store], replacing a different store's cart.
-  void add(StoreItem item, Store store) {
+  ///
+  /// [variant] is which option was chosen, for an item that comes in more than
+  /// one. Passing none for an item that has options would be refused at
+  /// checkout, so the store screen asks first.
+  void add(StoreItem item, Store store, {ItemVariant? variant}) {
     final sameStore = state.storeId == store.id;
     final lines = sameStore ? [...state.lines] : <CartLine>[];
-    final index = lines.indexWhere((l) => l.item.id == item.id);
+    final line = CartLine(item: item, variant: variant, quantity: 1);
+    final index = lines.indexWhere((l) => l.key == line.key);
     if (index == -1) {
-      lines.add(CartLine(item: item, quantity: 1));
+      lines.add(line);
     } else {
-      lines[index] = lines[index].copyWith(quantity: lines[index].quantity + 1);
+      lines[index] = lines[index].copyWith(
+        quantity: _capped(lines[index], lines[index].quantity + 1),
+      );
     }
     _commit(
       CartDraft(storeId: store.id, storeName: store.name, lines: lines),
     );
   }
 
-  /// Bump an item already in the cart by one (used by the cart's own stepper,
-  /// where the full [Store] isn't in hand — only the existing line).
-  void increment(String itemId) {
+  /// Bump a line already in the cart by one (used by the cart's own stepper,
+  /// where the full [Store] isn't in hand — only the existing line). Keyed by
+  /// [CartLine.key], which for a flat item is still the item id.
+  void increment(String key) {
     final lines = [
       for (final l in state.lines)
-        if (l.item.id == itemId) l.copyWith(quantity: l.quantity + 1) else l,
+        if (l.key == key) l.copyWith(quantity: _capped(l, l.quantity + 1)) else l,
     ];
     _commit(state.copyWith(lines: lines));
   }
@@ -131,16 +149,27 @@ class CartController extends Notifier<CartDraft> {
   /// the only way a line leaves the cart. At a quantity of one it renders as a
   /// delete glyph and says so, which is what makes the single path honest
   /// rather than hidden.
-  void decrement(String itemId) {
+  void decrement(String key) {
     final lines = <CartLine>[];
     for (final l in state.lines) {
-      if (l.item.id == itemId) {
+      if (l.key == key) {
         if (l.quantity > 1) lines.add(l.copyWith(quantity: l.quantity - 1));
       } else {
         lines.add(l);
       }
     }
     _commit(lines.isEmpty ? const CartDraft() : state.copyWith(lines: lines));
+  }
+
+  /// Never more than the store has left.
+  ///
+  /// The backend refuses an over-count at checkout, which is the guarantee that
+  /// matters — but finding out there were only three after tapping + nine times
+  /// is a wasted trip through the address screen. Stock the seller isn't
+  /// counting has no cap, which is the common case.
+  int _capped(CartLine line, int wanted) {
+    final left = line.available;
+    return left == null ? wanted : (wanted > left ? left : wanted);
   }
 
   /// Server-side price preview for the current cart delivered to [lat],[lng].

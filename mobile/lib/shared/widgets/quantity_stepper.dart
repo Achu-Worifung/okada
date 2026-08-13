@@ -149,16 +149,25 @@ class AddToCartButton extends StatelessWidget {
     super.key,
     required this.itemName,
     required this.onTap,
+    this.label = 'Add',
   });
 
   final String itemName;
   final VoidCallback onTap;
 
+  /// "Add", or "Choose" for an item that comes in more than one thing — where
+  /// the tap opens the option sheet rather than putting anything in the cart.
+  /// Naming that honestly is the difference between a button that works and a
+  /// button that appears not to.
+  final String label;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Add $itemName to your cart',
+      label: label == 'Add'
+          ? 'Add $itemName to your cart'
+          : 'Choose options for $itemName',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
@@ -173,7 +182,7 @@ class AddToCartButton extends StatelessWidget {
             border: Border.all(color: context.soma.primary, width: 1.5),
           ),
           child: Text(
-            'Add',
+            label,
             style: context.text.labelBold.copyWith(color: context.soma.primary),
           ),
         ),

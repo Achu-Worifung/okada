@@ -52,12 +52,15 @@ class CartScreen extends ConsumerWidget {
                             padding: const EdgeInsets.only(bottom: 6),
                             child: _CartLineRow(
                               name: line.item.name,
+                              option: line.variant?.label,
                               photoUrl: line.item.photoUrl,
-                              unitPrice: line.item.price,
+                              unitPrice: line.unitPrice,
                               lineTotal: line.lineTotal,
                               quantity: line.quantity,
-                              onAdd: () => notifier.increment(line.item.id),
-                              onRemove: () => notifier.decrement(line.item.id),
+                              atStockLimit: line.available != null &&
+                                  line.quantity >= line.available!,
+                              onAdd: () => notifier.increment(line.key),
+                              onRemove: () => notifier.decrement(line.key),
                             ),
                           ),
                       ],
@@ -117,13 +120,22 @@ class _CartLineRow extends StatelessWidget {
     required this.quantity,
     required this.onAdd,
     required this.onRemove,
+    this.option,
+    this.atStockLimit = false,
   });
 
   final String name;
+
+  /// "Large" — null for a flat item.
+  final String? option;
   final String? photoUrl;
   final double unitPrice;
   final double lineTotal;
   final int quantity;
+
+  /// The seller has no more of this one. The + still exists (removing it would
+  /// make the row look broken) but it says why it does nothing.
+  final bool atStockLimit;
   final VoidCallback onAdd;
   final VoidCallback onRemove;
 
@@ -147,8 +159,9 @@ class _CartLineRow extends StatelessWidget {
         Expanded(
           child: Semantics(
             container: true,
-            label: '$name, $quantity at ${money(unitPrice)} each, '
-                '${money(lineTotal)}',
+            label: '$name${option == null ? '' : ', $option'}, '
+                '$quantity at ${money(unitPrice)} each, ${money(lineTotal)}'
+                '${atStockLimit ? ', no more available' : ''}',
             excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,6 +173,18 @@ class _CartLineRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: context.text.label,
                 ),
+                // On its own line rather than appended to the name: the name
+                // already wraps to two lines on a small phone, and the option
+                // is the fact that distinguishes this row from the one above
+                // it — it must not be the part that gets ellipsized away.
+                if (option != null)
+                  Text(
+                    option!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.caption
+                        .copyWith(color: context.soma.primary),
+                  ),
                 const SizedBox(height: 2),
                 Text(
                   money(lineTotal),
@@ -168,8 +193,10 @@ class _CartLineRow extends StatelessWidget {
                   style: context.text.labelBold,
                 ),
                 Text(
-                  '${money(unitPrice)} each',
-                  maxLines: 1,
+                  atStockLimit
+                      ? '${money(unitPrice)} each · that’s all they have'
+                      : '${money(unitPrice)} each',
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.text.caption,
                 ),

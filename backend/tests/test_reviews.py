@@ -62,6 +62,59 @@ async def test_review_requires_a_delivered_order(
     assert resp.status_code == 403, resp.text
 
 
+async def test_eligibility_is_false_without_a_delivered_order(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """The same rule the POST enforces, asked before the action is offered."""
+    await _seller_with_catalog(client)
+    store_id = await _store_id(client, auth_headers)
+
+    resp = await client.get(
+        f"/api/v1/stores/{store_id}/reviews/eligibility", headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"can_review": False, "reason": "no_delivered_order"}
+
+    # And the POST agrees — a client that trusts the flag is never surprised.
+    posted = await client.post(
+        f"/api/v1/stores/{store_id}/reviews", json={"rating": 5}, headers=auth_headers
+    )
+    assert posted.status_code == 403, posted.text
+
+
+async def test_eligibility_is_spent_once_the_review_is_written(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    store_id, _ = await _deliver_an_order(client, auth_headers)
+
+    earned = await client.get(
+        f"/api/v1/stores/{store_id}/reviews/eligibility", headers=auth_headers
+    )
+    assert earned.json() == {"can_review": True, "reason": None}
+
+    posted = await client.post(
+        f"/api/v1/stores/{store_id}/reviews", json={"rating": 5}, headers=auth_headers
+    )
+    assert posted.status_code == 201, posted.text
+
+    # Spent: the client stops offering the action instead of showing it and
+    # then answering with a 409.
+    after = await client.get(
+        f"/api/v1/stores/{store_id}/reviews/eligibility", headers=auth_headers
+    )
+    assert after.json() == {"can_review": False, "reason": "already_reviewed"}
+
+
+async def test_eligibility_404s_an_unknown_store(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    resp = await client.get(
+        "/api/v1/stores/00000000-0000-0000-0000-000000000000/reviews/eligibility",
+        headers=auth_headers,
+    )
+    assert resp.status_code == 404, resp.text
+
+
 async def test_review_publishes_and_updates_store_aggregate(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
