@@ -14,10 +14,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
+from app.core.config import Settings, get_settings
 from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
 from app.core.security import CurrentUserId, DbSession
 from app.modules.deliveries.router import DeliveryServiceDep
 from app.modules.enums import OrderStatus
+from app.modules.notifications.factory import build_notifier
 from app.modules.orders.repository import OrderRepository
 from app.modules.orders.schemas import (
     OrderCreate,
@@ -32,8 +34,12 @@ from app.modules.payments.service import PaymentService
 from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.service import PricingService
 from app.modules.sellers.deps import CurrentSeller, StoreServiceDep
+from app.modules.sellers.notify import SellerNotifier
+from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.stores.repository import StoreItemRepository, StoreRepository
 from app.modules.users.repository import UserRepository
+from app.providers.email.factory import build_email_sender
+from app.providers.sms.factory import build_sms_sender
 
 
 def get_order_service(
@@ -42,6 +48,7 @@ def get_order_service(
     paystack: PaystackProviderDep,
     settings: RuntimeSettingsDep,
     deliveries: DeliveryServiceDep,
+    base_settings: Annotated[Settings, Depends(get_settings)],
 ) -> OrderService:
     return OrderService(
         orders=OrderRepository(session),
@@ -55,6 +62,12 @@ def get_order_service(
         ),
         deliveries=deliveries,
         geo=geo,
+        accounts=SellerAccountRepository(session),
+        seller_notifier=SellerNotifier(
+            email=build_email_sender(base_settings),
+            sms=build_sms_sender(base_settings),
+        ),
+        notifier=build_notifier(session, base_settings),
     )
 
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SellerAuthPanel } from "@/components/seller/auth-panel";
 import { ItemsPanel } from "@/components/seller/items-panel";
 import { OrdersPanel } from "@/components/seller/orders-panel";
+import { ProfilePanel } from "@/components/seller/profile-panel";
 import { StorePanel } from "@/components/seller/store-panel";
 import { useOrders } from "@/components/seller/use-orders";
 import {
@@ -31,6 +32,7 @@ const TABS = [
   { id: "orders", label: "Orders", icon: "package" },
   { id: "catalog", label: "Catalog", icon: "grid" },
   { id: "store", label: "Store", icon: "pin" },
+  { id: "account", label: "Account", icon: "users" },
 ] as const satisfies readonly ShellTab<string>[];
 
 /** Where a seller wants to go from the account menu. */
@@ -247,6 +249,7 @@ export function SellerConsole() {
       tab={tab}
       onSelectTab={selectTab}
       onStoreChanged={setStore}
+      onSellerChanged={setSeller}
       onItemsChanged={refreshItems}
       onSignOut={signOut}
       error={error}
@@ -265,6 +268,7 @@ function SignedIn({
   tab,
   onSelectTab,
   onStoreChanged,
+  onSellerChanged,
   onItemsChanged,
   onSignOut,
   error,
@@ -277,6 +281,7 @@ function SignedIn({
   tab: Tab;
   onSelectTab: (tab: Tab) => void;
   onStoreChanged: (store: Store) => void;
+  onSellerChanged: (seller: Seller) => void;
   onItemsChanged: () => void;
   onSignOut: () => void;
   error: string | null;
@@ -362,6 +367,14 @@ function SignedIn({
           store={store}
           emailVerified={seller.email_verified}
           onChanged={onStoreChanged}
+          onAuthError={onSignOut}
+        />
+      )}
+      {tab === "account" && (
+        <ProfilePanel
+          token={token}
+          seller={seller}
+          onChanged={onSellerChanged}
           onAuthError={onSignOut}
         />
       )}

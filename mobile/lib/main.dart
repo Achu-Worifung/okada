@@ -61,10 +61,13 @@ class SomaApp extends ConsumerWidget {
             onOpened: (data) {
               final type = data['type'];
               final deliveryId = data['delivery_id'];
+              final orderId = data['order_id'];
               if (type == 'offer') {
                 router.go('/rider');
               } else if (type == 'status' && deliveryId is String) {
                 router.go('/track/$deliveryId');
+              } else if (type == 'order' && orderId is String) {
+                router.go('/shop/order/$orderId');
               }
             },
             // A push landing while the app is open means a fresh inbox row —

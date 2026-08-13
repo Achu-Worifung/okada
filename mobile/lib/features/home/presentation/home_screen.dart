@@ -11,6 +11,7 @@ import '../../../shared/widgets/soma_bottom_nav.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../booking/presentation/booking_controller.dart';
 import '../../notifications/presentation/notifications_controller.dart';
+import '../../shop/presentation/shop_controller.dart';
 import 'home_controller.dart';
 import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/skeleton.dart';
@@ -32,6 +33,14 @@ class HomeScreen extends ConsumerWidget {
           data: (riders) => {for (final r in riders) r.userId: r.position},
           orElse: () => <String, LatLng>{},
         );
+    final storePins = ref.watch(storesProvider).maybeWhen(
+          data: (stores) => {
+            for (final s in stores)
+              if (s.lat != null && s.lng != null)
+                s.id: LatLng(s.lat!, s.lng!),
+          },
+          orElse: () => <String, LatLng>{},
+        );
 
     return Scaffold(
       bottomNavigationBar: SomaBottomNav(
@@ -46,6 +55,8 @@ class HomeScreen extends ConsumerWidget {
           Positioned.fill(
             child: SomaMap(
               nearbyRiders: nearby,
+              stores: storePins,
+              onStoreTap: (id) => context.push('/shop/store/$id'),
               // Clears the notification bell, which already owns this corner.
               recenterPadding: const EdgeInsets.only(top: 64, right: 18),
             ),

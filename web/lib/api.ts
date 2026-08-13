@@ -101,6 +101,46 @@ export async function apiRequest<T>(
   return payload as T;
 }
 
+/**
+ * A multipart file upload (PUT). Kept separate from {@link apiRequest} because
+ * the browser must set the multipart boundary itself — we never set
+ * Content-Type here. Unwraps the same error envelope.
+ */
+export async function uploadRequest<T>(
+  path: string,
+  file: File,
+  { token, field = "file" }: { token?: string | null; field?: string } = {},
+): Promise<T> {
+  const form = new FormData();
+  form.append(field, file);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "PUT",
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: form,
+    });
+  } catch {
+    throw new ApiError(
+      `Could not reach the API at ${API_BASE_URL}. Check that the backend is running.`,
+      0,
+      "network_error",
+    );
+  }
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const envelope = (payload as { error?: { code?: string; message?: string } } | null)
+      ?.error;
+    throw new ApiError(
+      envelope?.message ?? `Upload failed (${response.status}).`,
+      response.status,
+      envelope?.code ?? "http_error",
+    );
+  }
+  return payload as T;
+}
+
 /* ---------------------------------------------------------------- types ---
    Mirrors of the backend's response models — see app/modules/developers and
    app/modules/api_keys. Only the fields the dashboard renders.

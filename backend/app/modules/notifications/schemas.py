@@ -21,6 +21,7 @@ class NotificationRead(BaseModel):
     title: str
     body: str
     delivery_id: uuid.UUID | None
+    order_id: uuid.UUID | None = None
     read: bool
     created_at: datetime
 

@@ -49,6 +49,36 @@ class SellerLoginRequest(BaseModel):
         return normalise_email(value)
 
 
+class SellerProfileUpdate(BaseModel):
+    """A seller's edits to their own account. All fields optional."""
+
+    email: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = normalise_email(value)
+        if not _EMAIL.match(value):
+            raise ValueError("Enter a valid email address.")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def _trim_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
+
+
 class SellerRead(BaseModel):
     """The signed-in seller. Never carries the password hash."""
 
@@ -56,6 +86,7 @@ class SellerRead(BaseModel):
 
     id: uuid.UUID
     email: str
+    phone: str | None = None
     created_at: datetime
     last_login_at: datetime | None
     email_verified_at: datetime | None = None

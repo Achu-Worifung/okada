@@ -4,6 +4,8 @@
 /// names / string fields) match `app/modules/stores` and `app/modules/orders`.
 library;
 
+import '../../../core/config/app_config.dart';
+
 /// A store a customer can browse and order from.
 class Store {
   const Store({
@@ -11,33 +13,79 @@ class Store {
     required this.name,
     required this.description,
     required this.logoPath,
+    required this.bannerPath,
+    required this.category,
     required this.address,
     required this.lat,
     required this.lng,
     required this.isOpen,
     required this.isDeliverable,
+    this.ratingAvg = 0,
+    this.ratingCount = 0,
   });
 
   final String id;
   final String name;
   final String? description;
   final String? logoPath;
+  final String? bannerPath;
+  final String? category;
   final String? address;
   final double? lat;
   final double? lng;
   final bool isOpen;
   final bool isDeliverable;
+  final double ratingAvg;
+  final int ratingCount;
+
+  /// Public URL for the store's logo, or null when it has none. The bytes are
+  /// served (tokenless) by the backend's `GET /stores/{id}/logo` route.
+  String? get logoUrl =>
+      logoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/$id/logo';
+
+  /// Public URL for the store's wide banner, or null when it has none.
+  String? get bannerUrl =>
+      bannerPath == null ? null : '${AppConfig.apiBaseUrl}/stores/$id/banner';
 
   factory Store.fromJson(Map<String, dynamic> json) => Store(
         id: json['id'] as String,
         name: json['name'] as String,
         description: json['description'] as String?,
         logoPath: json['logo_path'] as String?,
+        bannerPath: json['banner_path'] as String?,
+        category: json['category'] as String?,
         address: json['address'] as String?,
         lat: (json['lat'] as num?)?.toDouble(),
         lng: (json['lng'] as num?)?.toDouble(),
         isOpen: json['is_open'] as bool? ?? false,
         isDeliverable: json['is_deliverable'] as bool? ?? false,
+        ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0,
+        ratingCount: json['rating_count'] as int? ?? 0,
+      );
+}
+
+/// One published review of a store.
+class Review {
+  const Review({
+    required this.id,
+    required this.rating,
+    required this.comment,
+    required this.authorName,
+    required this.createdAt,
+  });
+
+  final String id;
+  final int rating;
+  final String? comment;
+  final String authorName;
+  final DateTime createdAt;
+
+  factory Review.fromJson(Map<String, dynamic> json) => Review(
+        id: json['id'] as String,
+        rating: json['rating'] as int,
+        comment: json['comment'] as String?,
+        authorName: json['author_name'] as String? ?? 'Customer',
+        createdAt: DateTime.parse(json['created_at'] as String),
       );
 }
 
@@ -50,6 +98,7 @@ class StoreItem {
     required this.description,
     required this.price,
     required this.photoPath,
+    required this.category,
     required this.isAvailable,
   });
 
@@ -59,7 +108,13 @@ class StoreItem {
   final String? description;
   final double price;
   final String? photoPath;
+  final String? category;
   final bool isAvailable;
+
+  /// Public URL for this item's photo, or null when it has none. Served by
+  /// `GET /stores/items/{id}/photo`.
+  String? get photoUrl =>
+      photoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/items/$id/photo';
 
   factory StoreItem.fromJson(Map<String, dynamic> json) => StoreItem(
         id: json['id'] as String,
@@ -68,6 +123,7 @@ class StoreItem {
         description: json['description'] as String?,
         price: (json['price'] as num).toDouble(),
         photoPath: json['photo_path'] as String?,
+        category: json['category'] as String?,
         isAvailable: json['is_available'] as bool? ?? true,
       );
 
@@ -83,6 +139,44 @@ class StoreItem {
         'photo_path': photoPath,
         'is_available': isAvailable,
       };
+}
+
+/// A catalog item in a cross-store list (search / feed). Carries its store's
+/// identity so a result can show which shop it's from and link to it.
+class SearchItem {
+  const SearchItem({
+    required this.id,
+    required this.storeId,
+    required this.storeName,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.photoPath,
+    required this.category,
+  });
+
+  final String id;
+  final String storeId;
+  final String storeName;
+  final String name;
+  final String? description;
+  final double price;
+  final String? photoPath;
+  final String? category;
+
+  String? get photoUrl =>
+      photoPath == null ? null : '${AppConfig.apiBaseUrl}/stores/items/$id/photo';
+
+  factory SearchItem.fromJson(Map<String, dynamic> json) => SearchItem(
+        id: json['id'] as String,
+        storeId: json['store_id'] as String,
+        storeName: json['store_name'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String?,
+        price: (json['price'] as num).toDouble(),
+        photoPath: json['photo_path'] as String?,
+        category: json['category'] as String?,
+      );
 }
 
 /// A store with its available catalog — the store-detail payload.
@@ -194,6 +288,7 @@ class OrderLine {
 class ShopOrder {
   const ShopOrder({
     required this.id,
+    required this.storeId,
     required this.storeName,
     required this.status,
     required this.itemSubtotal,
@@ -206,6 +301,7 @@ class ShopOrder {
   });
 
   final String id;
+  final String storeId;
   final String storeName;
   final OrderStatus status;
   final double itemSubtotal;
@@ -221,6 +317,7 @@ class ShopOrder {
 
   factory ShopOrder.fromJson(Map<String, dynamic> json) => ShopOrder(
         id: json['id'] as String,
+        storeId: json['store_id'] as String? ?? '',
         storeName: json['store_name'] as String,
         status: OrderStatus.fromWire(json['status'] as String),
         itemSubtotal: (json['item_subtotal'] as num).toDouble(),

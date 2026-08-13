@@ -25,6 +25,8 @@ const _store = Store(
   name: 'Ama Provisions',
   description: 'Groceries',
   logoPath: null,
+  bannerPath: null,
+  category: null,
   address: 'Osu',
   lat: 5.55,
   lng: -0.18,
@@ -37,6 +39,8 @@ const _otherStore = Store(
   name: "Kofi's Kitchen",
   description: 'Hot food',
   logoPath: null,
+  bannerPath: null,
+  category: null,
   address: 'Labone',
   lat: 5.56,
   lng: -0.17,
@@ -51,6 +55,7 @@ StoreItem _item(String id, {String? storeId, double price = 12.5}) => StoreItem(
       description: null,
       price: price,
       photoPath: null,
+      category: null,
       isAvailable: true,
     );
 
@@ -60,6 +65,7 @@ ShopOrder _order({
 }) =>
     ShopOrder(
       id: 'o1',
+      storeId: _store.id,
       storeName: _store.name,
       status: status,
       itemSubtotal: 25,
@@ -89,6 +95,7 @@ class _FilledCart extends CartController {
               description: null,
               price: 1234.5,
               photoPath: null,
+              category: null,
               isAvailable: true,
             ),
             quantity: 9,
@@ -503,6 +510,7 @@ void main() {
                       'wrapped in leaves the way it should be',
                   price: 1234.5,
                   photoPath: null,
+                  category: null,
                   isAvailable: true,
                 ),
               ],
@@ -547,6 +555,8 @@ void main() {
                 name: 'Auntie Akosua Provisions and General Goods Limited',
                 description: 'Everything from rice to phone credit, open late',
                 logoPath: null,
+                bannerPath: null,
+                category: null,
                 address: 'Spintex Road, near the second traffic light',
                 lat: 5.6,
                 lng: -0.1,

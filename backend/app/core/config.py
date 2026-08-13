@@ -183,13 +183,22 @@ class Settings(BaseSettings):
     # it is generous enough to cover a long delivery.
     call_session_ttl_s: int = 4 * 60 * 60  # 4 hours
 
-    # Resend — transactional email (portal verification, and everything else we
-    # send to an address rather than a phone). Unset → the recording fake, which
-    # logs the message instead of delivering it (app/providers/email/fake.py).
+    # Transactional email — portal verification links and seller order alerts.
+    # Two backends, tried in that order: Resend if it is keyed, else SMTP if a
+    # host is set. Neither (or PROVIDERS_LIVE=false) selects the recording fake,
+    # which logs the message instead of delivering it — so dev and the test
+    # suite need no mail account at all (app/providers/email/fake.py).
     resend_api_key: str | None = None
-    # The From header. Must be an address on a domain verified in Resend, or
-    # every send is rejected. The display name is what a recipient actually
-    # reads, so it is part of the value rather than a separate setting.
+    # SMTP fallback, for a deployment that would rather use its own mail server
+    # than a third-party API.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = True
+    # The From header. On Resend it must be an address on a domain verified
+    # there, or every send is rejected. The display name is what a recipient
+    # actually reads, so it is part of the value rather than a separate setting.
     email_from: str = "OkadaDrop <no-reply@okadadrop.com>"
     # Where a reply goes. A no-reply From with no Reply-To is a dead end for
     # someone who answers the mail, which people do.

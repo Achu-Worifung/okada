@@ -21,6 +21,7 @@ from app.modules.payouts.models import Payout
 from app.modules.places.models import SavedPlace
 from app.modules.platform.models import PlatformSettings
 from app.modules.regions.models import Region
+from app.modules.reviews.models import StoreReview
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.sellers.models import SellerAccount
 from app.modules.stores.models import Store, StoreItem
@@ -49,6 +50,7 @@ __all__ = [
     "SellerAccount",
     "Store",
     "StoreItem",
+    "StoreReview",
     "Order",
     "OrderItem",
     "OrderEvent",

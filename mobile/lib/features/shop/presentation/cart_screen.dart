@@ -2,15 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/spacing.dart';
 import '../../../core/theme/typography.dart';
-import '../../../shared/utils/money.dart';
+import '../../../core/theme/palette.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/quantity_stepper.dart';
-import '../../../shared/widgets/remote_thumb.dart';
 import '../../../shared/widgets/screen_header.dart';
-import '../../../shared/widgets/state_view.dart';
+import '../../../shared/utils/money.dart';
 import 'shop_controller.dart';
+import 'widgets/shop_image.dart';
 
 /// Screen: review the cart before checkout.
 class CartScreen extends ConsumerWidget {
@@ -20,35 +19,40 @@ class CartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartControllerProvider);
     final notifier = ref.read(cartControllerProvider.notifier);
-    final gutter = somaGutter(context);
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            // The store's name, not "Your cart": a cart holds one store's
-            // items, and naming it is what makes the one-store rule legible
-            // before the dialog has to explain it.
-            ScreenHeader(title: cart.storeName ?? 'Your cart'),
+            const ScreenHeader(title: 'Your cart'),
             Expanded(
               child: cart.isEmpty
-                  ? EmptyState(
-                      icon: Icons.shopping_bag_outlined,
-                      title: 'Your cart is empty',
-                      body: 'Items you add from a store show up here, ready '
-                          'to send to your door.',
-                      actionLabel: 'Browse stores',
-                      onAction: () => context.go('/shop'),
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.shopping_bag_outlined,
+                              size: 44, color: context.soma.textMuted),
+                          const SizedBox(height: 12),
+                          Text('Your cart is empty', style: context.text.titleM),
+                        ],
+                      ),
                     )
                   : ListView(
-                      padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
+                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 16),
                       children: [
+                        if (cart.storeName != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(cart.storeName!,
+                                style: context.text.labelBold),
+                          ),
                         for (final line in cart.lines)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: _CartLineRow(
                               name: line.item.name,
-                              photoPath: line.item.photoPath,
+                              photoUrl: line.item.photoUrl,
                               unitPrice: line.item.price,
                               lineTotal: line.lineTotal,
                               quantity: line.quantity,
@@ -61,7 +65,7 @@ class CartScreen extends ConsumerWidget {
             ),
             if (!cart.isEmpty)
               Padding(
-                padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 16),
+                padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -69,7 +73,7 @@ class CartScreen extends ConsumerWidget {
                       children: [
                         Text('Subtotal', style: context.text.label),
                         const SizedBox(width: 12),
-                        // Flexible, because a large order at a large system
+                        // Expanded, because a large order at a large system
                         // font makes the amount the widest thing on screen.
                         Expanded(
                           child: Text(
@@ -84,8 +88,7 @@ class CartScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Delivery is priced by how far the rider has to ride, '
-                      'and added at checkout.',
+                      'Delivery is added at checkout, based on your address.',
                       style: context.text.caption,
                     ),
                     const SizedBox(height: 12),
@@ -105,15 +108,10 @@ class CartScreen extends ConsumerWidget {
 }
 
 /// One line of the cart: thumbnail, name, unit price, stepper, line total.
-///
-/// The stepper here and the one on the catalog were separate widgets differing
-/// by two logical pixels of count-box width. They are one widget now
-/// ([QuantityStepper]), which is also how both inherited the 48 dp targets and
-/// the screen-reader labels in a single change.
 class _CartLineRow extends StatelessWidget {
   const _CartLineRow({
     required this.name,
-    required this.photoPath,
+    required this.photoUrl,
     required this.unitPrice,
     required this.lineTotal,
     required this.quantity,
@@ -122,7 +120,7 @@ class _CartLineRow extends StatelessWidget {
   });
 
   final String name;
-  final String? photoPath;
+  final String? photoUrl;
   final double unitPrice;
   final double lineTotal;
   final int quantity;
@@ -139,11 +137,11 @@ class _CartLineRow extends StatelessWidget {
     // the thing it's the total of.
     return Row(
       children: [
-        RemoteThumb(
-          path: photoPath,
-          fallbackIcon: Icons.local_mall_outlined,
-          size: 48,
-          radius: 12,
+        ShopImage(
+          url: photoUrl,
+          width: 48,
+          height: 48,
+          icon: Icons.local_mall_outlined,
         ),
         const SizedBox(width: 12),
         Expanded(

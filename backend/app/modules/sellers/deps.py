@@ -16,6 +16,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.ratelimit import rate_limit
 from app.core.security import SCOPE_SELLER, DbSession, decode_token
+from app.core.storage import build_file_storage
 from app.modules.email.deps import EmailVerificationServiceDep
 from app.modules.sellers.models import SellerAccount
 from app.modules.sellers.repository import SellerAccountRepository
@@ -28,9 +29,15 @@ from app.modules.users.repository import UserRepository
 _bearer = HTTPBearer(auto_error=False, scheme_name="SellerSession")
 
 
-def get_store_service(session: DbSession) -> StoreService:
+def get_store_service(
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StoreService:
     return StoreService(
-        stores=StoreRepository(session), items=StoreItemRepository(session)
+        stores=StoreRepository(session),
+        items=StoreItemRepository(session),
+        storage=build_file_storage(settings),
+        max_upload_bytes=settings.max_upload_bytes,
     )
 
 
@@ -72,6 +79,8 @@ async def get_current_seller(
     if account is None:
         # The account was deleted while a session was still live.
         raise UnauthorizedError("This account no longer exists.")
+    if account.is_suspended:
+        raise UnauthorizedError("This account has been suspended.")
     return account
 
 

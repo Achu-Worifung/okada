@@ -10,6 +10,8 @@ palette and the plain-text footer are already decided.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from app.modules.email import layout as L
 from app.providers.email.base import EmailMessage
 
@@ -173,6 +175,63 @@ def developer_verified(*, to: str, company: str, console_url: str) -> EmailMessa
             title="You're verified",
             preheader="Mint a key, register billing, and your next request books "
             "a real delivery.",
+            content=content,
+        ),
+        text=text,
+    )
+
+
+def seller_new_order(
+    *,
+    to: str,
+    store_name: str,
+    lines: Sequence[tuple[str, int]],
+    total: float,
+    dropoff_address: str,
+    console_url: str,
+) -> EmailMessage:
+    """Sent the moment a customer's order is paid for.
+
+    A seller works the web dashboard, not the app, so they hold no push token —
+    this mail (and the SMS beside it) is how the order actually reaches them.
+    The item list is in the body on purpose: a seller reading it on a phone
+    should be able to start packing before they open anything.
+    """
+    item_count = sum(quantity for _, quantity in lines)
+    summary = "<br>".join(
+        f"{L.esc(name)} × {quantity}" for name, quantity in lines
+    )
+    content = (
+        L.heading("New order")
+        + L.paragraph(
+            f"{L.strong(store_name)} has an order for "
+            f"{L.strong(f'GH₵ {total:.2f}')}. Accept it in your dashboard and "
+            "we'll send a rider to collect it.",
+            top=14,
+        )
+        + L.panel(f"{summary}<br><br>Deliver to: {L.esc(dropoff_address)}")
+        + L.button("Open your dashboard", console_url)
+    )
+    text = L.text_document(
+        lines=[
+            "New order",
+            f"{store_name} has an order for GH₵ {total:.2f}. Accept it in your "
+            "dashboard and we'll send a rider to collect it.",
+            "\n".join(f"{name} x {quantity}" for name, quantity in lines),
+            f"Deliver to: {dropoff_address}",
+            f"Open your dashboard:\n{console_url}",
+        ]
+    )
+    plural = "item" if item_count == 1 else "items"
+    return EmailMessage(
+        to=to,
+        subject=f"New order · GH₵ {total:.2f}",
+        html=L.document(
+            title="New order",
+            preheader=(
+                f"{item_count} {plural} for {store_name}. Accept it and we'll "
+                "send a rider."
+            ),
             content=content,
         ),
         text=text,

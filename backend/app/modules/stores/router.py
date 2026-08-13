@@ -10,11 +10,15 @@ Two routers:
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, File, UploadFile, status
+from fastapi.responses import Response
 
 from app.core.deps import PaginationDep
+from app.core.images import sniff_media_type
 from app.core.security import CurrentUserId
+from app.modules.enums import StoreCategory
 from app.modules.sellers.deps import CurrentSeller, MayOpenStore, StoreServiceDep
 from app.modules.stores.schemas import (
     StoreItemCreate,
@@ -83,6 +87,49 @@ async def delete_item(
     await service.delete_item(account.id, item_id)
 
 
+# --- Seller-facing image uploads ------------------------------------------
+
+
+@seller_router.put("/store/logo", response_model=StoreRead)
+async def upload_store_logo(
+    account: CurrentSeller,
+    service: StoreServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> StoreRead:
+    """Upload (or replace) the store's square logo."""
+    store = await service.set_logo(
+        account.id, data=await file.read(), content_type=file.content_type
+    )
+    return StoreRead.model_validate(store)
+
+
+@seller_router.put("/store/banner", response_model=StoreRead)
+async def upload_store_banner(
+    account: CurrentSeller,
+    service: StoreServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> StoreRead:
+    """Upload (or replace) the store's wide cover banner."""
+    store = await service.set_banner(
+        account.id, data=await file.read(), content_type=file.content_type
+    )
+    return StoreRead.model_validate(store)
+
+
+@seller_router.put("/items/{item_id}/photo", response_model=StoreItemRead)
+async def upload_item_photo(
+    item_id: uuid.UUID,
+    account: CurrentSeller,
+    service: StoreServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> StoreItemRead:
+    """Upload (or replace) a catalog item's photo."""
+    item = await service.set_item_photo(
+        account.id, item_id, data=await file.read(), content_type=file.content_type
+    )
+    return StoreItemRead.model_validate(item)
+
+
 # --- Customer-facing browse -----------------------------------------------
 
 router = APIRouter(prefix="/stores", tags=["stores"])
@@ -94,10 +141,22 @@ async def list_stores(
     service: StoreServiceDep,
     pagination: PaginationDep,
     region_id: uuid.UUID | None = None,
+    category: StoreCategory | None = None,
+    lat: float | None = None,
+    lng: float | None = None,
 ) -> list[StoreRead]:
-    """Open, deliverable stores for the shop screen."""
+    """Open, deliverable stores for the shop screen.
+
+    Optionally filtered by ``category`` and, when both ``lat`` and ``lng`` are
+    given, sorted nearest-first instead of newest-first.
+    """
     stores = await service.list_open_stores(
-        region_id=region_id, limit=pagination.limit, offset=pagination.offset
+        region_id=region_id,
+        category=category,
+        lat=lat,
+        lng=lng,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
     return [StoreRead.model_validate(s) for s in stores]
 
@@ -121,3 +180,29 @@ async def list_store_items(
     await service.get_open_store(store_id)  # 404s a closed/unknown store
     items = await service.list_available_items(store_id)
     return [StoreItemRead.model_validate(i) for i in items]
+
+
+# --- Public image serving -------------------------------------------------
+#
+# Store logos, banners and item photos are public browse content, so these GET
+# routes take no session — that is what lets the mobile app's Image.network and
+# the web dashboard's <img> fetch them with no token. The bytes flow back
+# through the same storage seam that stored them (Spaces/Azure/local).
+
+
+@router.get("/{store_id}/logo")
+async def get_store_logo(store_id: uuid.UUID, service: StoreServiceDep) -> Response:
+    data = await service.load_store_logo(store_id)
+    return Response(content=data, media_type=sniff_media_type(data))
+
+
+@router.get("/{store_id}/banner")
+async def get_store_banner(store_id: uuid.UUID, service: StoreServiceDep) -> Response:
+    data = await service.load_store_banner(store_id)
+    return Response(content=data, media_type=sniff_media_type(data))
+
+
+@router.get("/items/{item_id}/photo")
+async def get_item_photo(item_id: uuid.UUID, service: StoreServiceDep) -> Response:
+    data = await service.load_item_photo(item_id)
+    return Response(content=data, media_type=sniff_media_type(data))
