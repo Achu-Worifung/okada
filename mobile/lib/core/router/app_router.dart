@@ -35,6 +35,7 @@ import '../../features/shop/presentation/cart_screen.dart';
 import '../../features/shop/presentation/checkout_screen.dart';
 import '../../features/shop/presentation/order_status_screen.dart';
 import '../../features/shop/presentation/orders_screen.dart';
+import '../../features/shop/presentation/search_screen.dart';
 import '../../features/shop/presentation/store_screen.dart';
 import '../../features/shop/presentation/stores_screen.dart';
 import '../../features/support/domain/legal_content.dart';
@@ -213,6 +214,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/book/confirm', builder: (_, __) => const ConfirmPayScreen()),
       // Shop / marketplace ordering.
       GoRoute(path: '/shop', builder: (_, __) => const StoresScreen()),
+      GoRoute(path: '/shop/search', builder: (_, __) => const SearchScreen()),
       GoRoute(path: '/shop/orders', builder: (_, __) => const OrdersScreen()),
       GoRoute(path: '/shop/cart', builder: (_, __) => const CartScreen()),
       GoRoute(path: '/shop/checkout', builder: (_, __) => const CheckoutScreen()),

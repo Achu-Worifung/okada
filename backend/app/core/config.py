@@ -165,6 +165,17 @@ class Settings(BaseSettings):
     # it is generous enough to cover a long delivery.
     call_session_ttl_s: int = 4 * 60 * 60  # 4 hours
 
+    # Transactional email (SMTP). Used to notify sellers of new orders. Like the
+    # Twilio settings, unset (or PROVIDERS_LIVE=false) selects the fake sender,
+    # which logs instead of sending — so dev/tests need no mail account.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = True
+    # The From address on outbound mail. Falls back to a no-reply on the site.
+    email_from: str = "OkadaDrop <no-reply@okadadrop.com>"
+
     google_maps_api_key: str | None = None
 
     # Maps can go live independently of PROVIDERS_LIVE: real geocoding costs

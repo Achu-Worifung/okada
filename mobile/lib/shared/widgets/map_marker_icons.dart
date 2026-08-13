@@ -18,6 +18,10 @@ enum SomaMapMark {
 
   /// Where this leg ends — a pin with a stem.
   destination,
+
+  /// A store the customer can open and browse — a pin carrying a shop glyph, so
+  /// it reads as a place to go rather than a delivery endpoint.
+  store,
 }
 
 /// The map's marks, painted from the palette instead of taken from the SDK.
@@ -43,23 +47,27 @@ class SomaMapIcons {
   const SomaMapIcons({
     required this.origin,
     required this.destination,
+    required this.store,
     required this.rider,
   });
 
   final BitmapDescriptor origin;
   final BitmapDescriptor destination;
+  final BitmapDescriptor store;
   final BitmapDescriptor rider;
 
   BitmapDescriptor of(SomaMapMark mark) => switch (mark) {
         SomaMapMark.origin => origin,
         SomaMapMark.destination => destination,
+        SomaMapMark.store => store,
       };
 
   /// Where a mark's art meets the point it marks: the dot sits on its centre,
-  /// the pin hangs from its tip.
+  /// the pins hang from their tip.
   static Offset anchorOf(SomaMapMark mark) => switch (mark) {
         SomaMapMark.origin => const Offset(0.5, 0.5),
         SomaMapMark.destination => const Offset(0.5, 1.0),
+        SomaMapMark.store => const Offset(0.5, 1.0),
       };
 
   /// Paints the set for [palette] at [pixelRatio].
@@ -74,12 +82,14 @@ class SomaMapIcons {
     final results = await Future.wait([
       _bitmap(const Size(26, 26), pixelRatio, (c) => _drawOrigin(c, palette)),
       _bitmap(const Size(28, 36), pixelRatio, (c) => _drawPin(c, palette)),
+      _bitmap(const Size(34, 42), pixelRatio, (c) => _drawStore(c, palette)),
       _bitmap(const Size(40, 40), pixelRatio, (c) => _drawRider(c, palette)),
     ]);
     return SomaMapIcons(
       origin: results[0],
       destination: results[1],
-      rider: results[2],
+      store: results[2],
+      rider: results[3],
     );
   }
 
@@ -120,6 +130,48 @@ class SomaMapIcons {
     canvas.drawPath(path.shift(const Offset(0, 1)), _lift);
     canvas.drawPath(path, Paint()..color = palette.ink);
     canvas.drawCircle(head, 3.6, Paint()..color = palette.surface);
+  }
+
+  static void _drawStore(Canvas canvas, SomaPalette palette) {
+    const head = Offset(17, 14);
+    const tip = Offset(17, 41);
+    const radius = 12.0;
+
+    final distance = tip.dy - head.dy;
+    final tangent = math.acos(radius / distance);
+    final path = Path()
+      ..arcTo(
+        Rect.fromCircle(center: head, radius: radius),
+        math.pi / 2 - tangent,
+        -(2 * math.pi - 2 * tangent),
+        true,
+      )
+      ..lineTo(tip.dx, tip.dy)
+      ..close();
+
+    canvas.drawPath(path.shift(const Offset(0, 1)), _lift);
+    canvas.drawPath(path, Paint()..color = palette.ink);
+
+    // A shopping-bag glyph in the surface colour, so the store pin reads as a
+    // place to shop rather than a delivery endpoint.
+    final surface = Paint()..color = palette.surface;
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: head.translate(0, 1.5), width: 12, height: 11),
+      const Radius.circular(2.2),
+    );
+    canvas.drawRRect(body, surface);
+    // The bag handle: an ink arc cut over the top of the body.
+    final handle = Paint()
+      ..color = palette.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    canvas.drawArc(
+      Rect.fromCircle(center: head.translate(0, -4), radius: 3.4),
+      math.pi,
+      math.pi,
+      false,
+      handle,
+    );
   }
 
   static void _drawRider(Canvas canvas, SomaPalette palette) {

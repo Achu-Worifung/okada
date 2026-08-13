@@ -488,8 +488,79 @@ export async function fetchDocumentObjectUrl(
   return URL.createObjectURL(await response.blob());
 }
 
+export type AdminSellerRow = {
+  id: string;
+  email: string;
+  phone: string | null;
+  is_suspended: boolean;
+  store_id: string | null;
+  store_name: string | null;
+  category: string | null;
+  is_open: boolean;
+  store_suspended: boolean;
+  rating_avg: number;
+  rating_count: number;
+  created_at: string;
+  last_login_at: string | null;
+};
+
+export type AdminSellerPage = { total: number; items: AdminSellerRow[] };
+
+export type AdminSellerOrder = {
+  id: string;
+  status: string;
+  total: number;
+  created_at: string;
+};
+
+export type AdminSellerDetail = AdminSellerRow & {
+  description: string | null;
+  address: string | null;
+  item_count: number;
+  recent_orders: AdminSellerOrder[];
+};
+
 export const adminApi = {
   overview: (key: string) => adminRequest<AdminOverview>(key, "/admin/overview"),
+
+  /** The seller roster. `query` matches email or store name server-side. */
+  sellers: (
+    key: string,
+    params: { query?: string; limit?: number; offset?: number },
+  ) => adminRequest<AdminSellerPage>(key, "/admin/sellers", { params }),
+
+  seller: (key: string, id: string) =>
+    adminRequest<AdminSellerDetail>(key, `/admin/sellers/${id}`),
+
+  changeSellerEmail: (key: string, id: string, email: string) =>
+    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/email`, {
+      method: "POST",
+      body: { email },
+    }),
+
+  suspendSeller: (key: string, id: string) =>
+    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/suspend`, {
+      method: "POST",
+      body: {},
+    }),
+
+  unsuspendSeller: (key: string, id: string) =>
+    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/unsuspend`, {
+      method: "POST",
+      body: {},
+    }),
+
+  suspendStore: (key: string, id: string) =>
+    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/store/suspend`, {
+      method: "POST",
+      body: {},
+    }),
+
+  unsuspendStore: (key: string, id: string) =>
+    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/store/unsuspend`, {
+      method: "POST",
+      body: {},
+    }),
 
   deliveries: (
     key: string,

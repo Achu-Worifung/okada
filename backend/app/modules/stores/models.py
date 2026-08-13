@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Boolean, Float, ForeignKey, String, Text
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base
+from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.modules.enums import StoreCategory
 
 
 class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -27,7 +28,17 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A small square avatar for the store; the banner is a wide cover image that
+    # heads the store screen. Both are backend-agnostic storage keys (see
+    # app.core.storage), served back through the store's image routes.
     logo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    banner_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # The marketplace taxonomy this store is filed under — powers browse filters
+    # and same-category recommendations. Optional until the seller picks one.
+    category: Mapped[StoreCategory | None] = mapped_column(
+        str_enum(StoreCategory, "store_category"), index=True, nullable=True
+    )
 
     # Pickup location an order's delivery starts from. Nullable until the seller
     # fills it in from the dashboard — a store cannot open (or take orders)
@@ -45,6 +56,15 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # A seller toggles this to start/stop appearing to customers. Only meaningful
     # once the store is deliverable (has a pickup location).
     is_open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Operator moderation: a suspended store stops appearing to customers and
+    # stops taking orders, regardless of is_open.
+    is_suspended: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Denormalized review aggregates, recomputed when a review is published, so
+    # browse/sort/recommendation reads never aggregate reviews live.
+    rating_avg: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    rating_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     items: Mapped[list[StoreItem]] = relationship(
         back_populates="store",
@@ -72,6 +92,11 @@ class StoreItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Price in GH₵. Float to match the rest of the money in this codebase.
     price: Mapped[float] = mapped_column(Float, nullable=False)
     photo_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # An optional per-item category, defaulting to the store's when unset, so the
+    # cross-store item feed and search can filter by category too.
+    category: Mapped[StoreCategory | None] = mapped_column(
+        str_enum(StoreCategory, "store_category"), index=True, nullable=True
+    )
     # A seller can hide an item without deleting it (out of stock today).
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

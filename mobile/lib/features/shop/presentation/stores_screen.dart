@@ -10,6 +10,7 @@ import '../../../shared/widgets/skeleton.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../domain/entities.dart';
 import 'shop_controller.dart';
+import 'widgets/shop_image.dart';
 
 /// Screen: browse the stores a customer can order from.
 class StoresScreen extends ConsumerWidget {
@@ -41,6 +42,30 @@ class StoresScreen extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                onTap: () => context.push('/shop/search'),
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: context.soma.surfaceRaised,
+                    borderRadius: BorderRadius.circular(SomaSpacing.radiusField),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.search, color: context.soma.textSlate),
+                      const SizedBox(width: 10),
+                      Text('Search food, groceries, anything…',
+                          style: context.text.body
+                              .copyWith(color: context.soma.textMuted)),
+                    ],
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -90,16 +115,7 @@ class _StoreCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: context.soma.surfaceRaised,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(Icons.storefront_outlined,
-                  color: context.soma.textSlate, size: 24),
-            ),
+            ShopImage(url: store.logoUrl, width: 48, height: 48),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -120,6 +136,20 @@ class _StoreCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.text.caption,
                   ),
+                  if (store.ratingCount > 0) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.star_rounded,
+                            size: 14, color: context.soma.primary),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${store.ratingAvg.toStringAsFixed(1)} · ${store.ratingCount}',
+                          style: context.text.caption,
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

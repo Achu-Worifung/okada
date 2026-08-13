@@ -9,6 +9,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/soma_back_button.dart';
 import '../../booking/presentation/confirm_pay_screen.dart' show money;
 import 'shop_controller.dart';
+import 'widgets/shop_image.dart';
 
 /// Screen: review the cart before checkout.
 class CartScreen extends ConsumerWidget {
@@ -60,6 +61,15 @@ class CartScreen extends ConsumerWidget {
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Row(
                               children: [
+                                if (line.item.photoUrl != null) ...[
+                                  ShopImage(
+                                    url: line.item.photoUrl,
+                                    width: 44,
+                                    height: 44,
+                                    icon: Icons.restaurant_menu,
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,

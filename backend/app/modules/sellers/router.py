@@ -15,8 +15,10 @@ from app.modules.sellers.deps import (
     seller_auth_rate_limit,
 )
 from app.modules.sellers.schemas import (
+    PasswordChange,
     SellerAuthResponse,
     SellerLoginRequest,
+    SellerProfileUpdate,
     SellerRead,
     SellerRegisterRequest,
 )
@@ -55,3 +57,24 @@ async def login(
 @router.get("/me", response_model=SellerRead)
 async def me(account: CurrentSeller) -> SellerRead:
     return SellerRead.model_validate(account)
+
+
+@router.put("/me", response_model=SellerRead)
+async def update_me(
+    payload: SellerProfileUpdate,
+    account: CurrentSeller,
+    service: SellerServiceDep,
+) -> SellerRead:
+    """Change your own email and/or SMS number."""
+    updated = await service.update_profile(account, payload)
+    return SellerRead.model_validate(updated)
+
+
+@router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_my_password(
+    payload: PasswordChange,
+    account: CurrentSeller,
+    service: SellerServiceDep,
+) -> None:
+    """Change your own password (requires the current one)."""
+    await service.change_password(account, payload)

@@ -30,6 +30,7 @@ from app.modules.enums import (
     PaymentStatus,
     VerificationMethod,
 )
+from app.modules.notifications.base import Notifier, NullNotifier
 from app.modules.orders.models import Order, OrderEvent, OrderItem
 from app.modules.orders.repository import OrderRepository
 from app.modules.orders.schemas import (
@@ -42,6 +43,8 @@ from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
+from app.modules.sellers.notify import SellerNotifier
+from app.modules.sellers.repository import SellerAccountRepository
 from app.modules.stores.models import Store, StoreItem
 from app.modules.stores.repository import StoreItemRepository, StoreRepository
 from app.modules.users.models import User
@@ -54,6 +57,15 @@ logger = get_logger(__name__)
 _DELIVERY_ACTIVE = frozenset(
     {DeliveryStatus.ACCEPTED, DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT}
 )
+
+# Customer-facing copy for the seller-driven order transitions worth a push. The
+# rider-driven tail (out for delivery / delivered) is notified by the delivery.
+_ORDER_STATUS_COPY: dict[OrderStatus, tuple[str, str]] = {
+    OrderStatus.ACCEPTED: ("Order accepted", "The store is getting your order ready."),
+    OrderStatus.PREPARING: ("Being prepared", "The store is preparing your order."),
+    OrderStatus.READY: ("Finding a rider", "Your order is ready — we're finding a rider."),
+    OrderStatus.CANCELLED: ("Order cancelled", "Your order was cancelled."),
+}
 
 
 def _payer_email(user: User) -> str:
@@ -76,6 +88,9 @@ class OrderService:
         payments: PaymentService,
         deliveries: DeliveryService,
         geo: GeoProvider,
+        accounts: SellerAccountRepository | None = None,
+        seller_notifier: SellerNotifier | None = None,
+        notifier: Notifier | None = None,
     ) -> None:
         self._orders = orders
         self._stores = stores
@@ -86,6 +101,9 @@ class OrderService:
         self._payments = payments
         self._deliveries = deliveries
         self._geo = geo
+        self._accounts = accounts
+        self._seller_notifier = seller_notifier
+        self._notifier = notifier or NullNotifier()
 
     # -- customer: quote + place -----------------------------------------
 
@@ -152,7 +170,19 @@ class OrderService:
             momo=momo,
         )
         order.payment_status = payment.status
+        await self._notify_seller_of_order(store, order)
         return order
+
+    async def _notify_seller_of_order(self, store: Store, order: Order) -> None:
+        """Email + SMS the store's seller that an order landed. Best-effort."""
+        if self._seller_notifier is None or self._accounts is None:
+            return
+        seller = await self._accounts.get(store.seller_id)
+        if seller is None:  # pragma: no cover - store FK guarantees a seller
+            return
+        await self._seller_notifier.notify_new_order(
+            email=seller.email, phone=seller.phone, order=order
+        )
 
     # -- customer: reads + cancel ----------------------------------------
 
@@ -203,7 +233,9 @@ class OrderService:
         """Move a seller's order forward (accept → preparing → ready) or cancel it."""
         order = await self.get_for_store(store_id, order_id)
         if target is OrderStatus.CANCELLED:
-            return await self._cancel(order)
+            order = await self._cancel(order)
+            await self._notify_customer_of_status(order, OrderStatus.CANCELLED)
+            return order
         if target not in ORDER_TRANSITIONS[order.status]:
             raise ConflictError(
                 f"An order that is {order.status.value} cannot move to {target.value}."
@@ -213,7 +245,22 @@ class OrderService:
         if target is OrderStatus.READY:
             await self._spawn_delivery(order)
         await self._orders.session.flush()  # populate the new event's created_at
+        await self._notify_customer_of_status(order, target)
         return order
+
+    async def _notify_customer_of_status(
+        self, order: Order, status: OrderStatus
+    ) -> None:
+        """Push + inbox the customer that the seller moved their order. The
+        rider-driven tail (out for delivery, delivered) is already covered by the
+        spawned delivery's own notifications, so only the seller states are here."""
+        copy = _ORDER_STATUS_COPY.get(status)
+        if copy is None:
+            return
+        title, body = copy
+        await self._notifier.notify_order_status(
+            order.customer_id, order, title=title, body=body
+        )
 
     # -- the delivery bridge ---------------------------------------------
 
@@ -289,7 +336,7 @@ class OrderService:
 
     async def _open_store(self, store_id: uuid.UUID) -> Store:
         store = await self._stores.get_with_items(store_id)
-        if store is None or not store.is_open:
+        if store is None or not store.is_open or store.is_suspended:
             raise NotFoundError("Store not found.")
         return store
 

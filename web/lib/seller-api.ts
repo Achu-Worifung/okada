@@ -7,9 +7,28 @@
  * and the page can be served as static HTML like the rest of the site.
  */
 
-import { API_BASE_URL, ApiError, apiRequest } from "@/lib/api";
+import { API_BASE_URL, ApiError, apiRequest, uploadRequest } from "@/lib/api";
 
 export { API_BASE_URL, ApiError };
+
+/** The fixed marketplace taxonomy — mirrors the backend's StoreCategory enum. */
+export const STORE_CATEGORIES = [
+  "restaurant",
+  "grocery",
+  "pharmacy",
+  "electronics",
+  "fashion",
+  "home",
+  "other",
+] as const;
+export type StoreCategory = (typeof STORE_CATEGORIES)[number];
+
+/** Public URL for a store's logo/banner (tokenless serve routes). */
+export const storeLogoUrl = (id: string) => `${API_BASE_URL}/stores/${id}/logo`;
+export const storeBannerUrl = (id: string) =>
+  `${API_BASE_URL}/stores/${id}/banner`;
+export const itemPhotoUrl = (id: string) =>
+  `${API_BASE_URL}/stores/items/${id}/photo`;
 
 /** Where the seller session token lives — its own key, separate from the
  *  developer portal's, so the two dashboards don't clobber each other. */
@@ -43,6 +62,7 @@ export function writeSellerToken(token: string | null): void {
 export type Seller = {
   id: string;
   email: string;
+  phone: string | null;
   created_at: string;
   last_login_at: string | null;
 };
@@ -59,6 +79,8 @@ export type Store = {
   name: string;
   description: string | null;
   logo_path: string | null;
+  banner_path: string | null;
+  category: StoreCategory | null;
   address: string | null;
   lat: number | null;
   lng: number | null;
@@ -71,6 +93,7 @@ export type Store = {
 export type StoreUpdate = {
   name?: string;
   description?: string | null;
+  category?: StoreCategory | null;
   address?: string | null;
   lat?: number | null;
   lng?: number | null;
@@ -84,6 +107,7 @@ export type StoreItem = {
   description: string | null;
   price: number;
   photo_path: string | null;
+  category: StoreCategory | null;
   is_available: boolean;
   created_at: string;
 };
@@ -92,6 +116,7 @@ export type StoreItemInput = {
   name: string;
   description?: string | null;
   price: number;
+  category?: StoreCategory | null;
   is_available?: boolean;
 };
 
@@ -165,10 +190,30 @@ export const sellerApi = {
 
   me: (token: string) => apiRequest<Seller>("/seller/me", { token }),
 
+  updateProfile: (
+    token: string,
+    body: { email?: string; phone?: string | null },
+  ) => apiRequest<Seller>("/seller/me", { method: "PUT", body, token }),
+
+  changePassword: (
+    token: string,
+    body: { current_password: string; new_password: string },
+  ) =>
+    apiRequest<void>("/seller/me/password", { method: "POST", body, token }),
+
   getStore: (token: string) => apiRequest<Store>("/seller/store", { token }),
 
   updateStore: (token: string, body: StoreUpdate) =>
     apiRequest<Store>("/seller/store", { method: "PUT", body, token }),
+
+  uploadStoreLogo: (token: string, file: File) =>
+    uploadRequest<Store>("/seller/store/logo", file, { token }),
+
+  uploadStoreBanner: (token: string, file: File) =>
+    uploadRequest<Store>("/seller/store/banner", file, { token }),
+
+  uploadItemPhoto: (token: string, id: string, file: File) =>
+    uploadRequest<StoreItem>(`/seller/items/${id}/photo`, file, { token }),
 
   listItems: (token: string) =>
     apiRequest<StoreItem[]>("/seller/items", { token }),

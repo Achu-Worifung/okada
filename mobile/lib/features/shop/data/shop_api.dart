@@ -12,10 +12,41 @@ class ShopApi {
 
   final Dio _dio;
 
-  Future<List<Store>> listStores() async {
-    final response = await _dio.get<List<dynamic>>('/stores');
+  Future<List<Store>> listStores({
+    String? category,
+    double? lat,
+    double? lng,
+  }) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/stores',
+      queryParameters: {
+        if (category != null) 'category': category,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+      },
+    );
     return (response.data ?? [])
         .map((e) => Store.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<SearchItem>> searchItems(String query, {String? category}) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/discovery/search',
+      queryParameters: {'q': query, if (category != null) 'category': category},
+    );
+    return (response.data ?? [])
+        .map((e) => SearchItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<SearchItem>> itemFeed({String? category}) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/discovery/feed',
+      queryParameters: {if (category != null) 'category': category},
+    );
+    return (response.data ?? [])
+        .map((e) => SearchItem.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
@@ -52,5 +83,25 @@ class ShopApi {
     final response =
         await _dio.post<Map<String, dynamic>>('/orders/$id/cancel');
     return ShopOrder.fromJson(response.data!);
+  }
+
+  Future<List<Review>> listReviews(String storeId) async {
+    final response =
+        await _dio.get<List<dynamic>>('/stores/$storeId/reviews');
+    return (response.data ?? [])
+        .map((e) => Review.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Review> createReview(
+    String storeId, {
+    required int rating,
+    String? comment,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/stores/$storeId/reviews',
+      data: {'rating': rating, if (comment != null) 'comment': comment},
+    );
+    return Review.fromJson(response.data!);
   }
 }
