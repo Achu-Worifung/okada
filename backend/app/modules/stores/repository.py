@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.repository import BaseRepository
 from app.modules.enums import StoreCategory
+
+# The module, not the function: see the note on the same import in models.py.
+from app.modules.stores import hours as opening_hours
 from app.modules.stores.models import (
     Store,
     StoreAttribute,
@@ -15,8 +20,37 @@ from app.modules.stores.models import (
     StoreItem,
     StoreItemImageSet,
     StoreItemVariant,
+    StoreOpeningHours,
 )
 from app.providers.maps.base import GeoPoint, haversine_km
+
+
+def open_now_clause(moment: datetime | None = None) -> ColumnElement[bool]:
+    """SQL for "this store is taking orders at ``moment``".
+
+    The row-by-row twin of :pyattr:`~app.modules.stores.models.Store.is_open_now`,
+    kept in SQL because browse and search page over stores and cannot afford to
+    load every one of them to ask. The two must agree; the tests hold them to
+    it.
+
+    Suspension is left out on purpose, as it is in the model property — callers
+    already add their own ``is_suspended`` filter.
+    """
+    moment = moment or opening_hours.local_now()
+    minute_of_day = moment.hour * 60 + moment.minute
+    return and_(
+        Store.is_open.is_(True),
+        or_(Store.closed_until.is_(None), Store.closed_until <= moment),
+        or_(
+            Store.hours_enabled.is_(False),
+            exists().where(
+                StoreOpeningHours.store_id == Store.id,
+                StoreOpeningHours.weekday == moment.weekday(),
+                StoreOpeningHours.opens_at <= minute_of_day,
+                StoreOpeningHours.closes_at > minute_of_day,
+            ),
+        ),
+    )
 
 
 class StoreRepository(BaseRepository[Store]):
@@ -47,7 +81,7 @@ class StoreRepository(BaseRepository[Store]):
     ):
         stmt = (
             select(Store)
-            .where(Store.is_open.is_(True))
+            .where(open_now_clause())
             .where(Store.is_suspended.is_(False))
             .where(Store.lat.is_not(None))
             .where(Store.lng.is_not(None))

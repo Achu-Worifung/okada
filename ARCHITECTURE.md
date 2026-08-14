@@ -168,7 +168,7 @@ Geo lat/lng are plain floats (no PostGIS) — proximity is answered by Redis GEO
 | `api_keys` | partner key issue/revoke, per-key rate limit, outbound webhooks |
 | `developers` | self-serve partner accounts (email+password) that own those keys |
 | `sellers` | self-serve store accounts (email+password, `scope=seller`) — the seller-dashboard login |
-| `stores` | store profile (with a pickup location) + `StoreItem` catalog; seller CRUD + customer browse |
+| `stores` | store profile (with a pickup location) + `StoreItem` catalog; seller CRUD + customer browse. Whether a store is trading is *derived*, never a job's output: `is_open` is the seller's master switch, `store_hours` the weekly schedule, and `Store.is_open_now` (with its SQL twin `open_now_clause`) narrows one by the other plus any `closed_until` pause |
 | `orders` | marketplace order aggregate (`OrderStatus`/`ORDER_TRANSITIONS`); checkout prices items + delivery fare and charges via `payments`; marking an order **ready** spawns a store→customer `Delivery` through the existing dispatch pipeline, so order tracking reuses live delivery tracking |
 
 Providers live in `backend/app/providers/` (`maps`, `payments_paystack`, `sms`), each a Protocol

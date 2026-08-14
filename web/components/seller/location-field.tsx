@@ -44,6 +44,23 @@ function outsideGhana(lat: number, lng: number): boolean {
 const mapLink = (lat: number, lng: number) =>
   `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
+/** "Check it on a map", at the height of every other control in the row.
+ *  Styled as {@link QuietButton} — it is an anchor because it opens a page, and
+ *  a button-shaped anchor is still an anchor to a screen reader. */
+function MapLink({ lat, lng }: { lat: number; lng: number }) {
+  return (
+    <a
+      href={mapLink(lat, lng)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex h-12 items-center justify-center gap-1.5 rounded-button px-3.5 text-small font-bold text-secondary transition-colors duration-150 hover:bg-soft hover:text-ink"
+    >
+      <Icon name="pin" size={15} strokeWidth={2.2} aria-hidden="true" />
+      Check it on a map
+    </a>
+  );
+}
+
 export function LocationField({
   value,
   onChange,
@@ -103,21 +120,18 @@ function ConfirmedLocation({
             <p className="text-small font-semibold text-ink">{value.address}</p>
             <p className="mt-0.5 text-micro text-muted">
               {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
-              {" · "}
-              <a
-                href={mapLink(value.lat, value.lng)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-secondary underline decoration-border underline-offset-2 transition-colors duration-150 hover:text-ink hover:decoration-slate"
-              >
-                Check it on a map
-              </a>
             </p>
           </div>
         </div>
-        <QuietButton onClick={onChange} disabled={disabled}>
-          Change
-        </QuietButton>
+        {/* Both controls sit at button height. Checking the pin was a 13px
+            inline link — about a third of a thumb — on the one affordance that
+            answers "will riders actually be sent to my shop?". */}
+        <div className="flex flex-wrap items-center gap-1">
+          <MapLink lat={value.lat} lng={value.lng} />
+          <QuietButton onClick={onChange} disabled={disabled}>
+            Change
+          </QuietButton>
+        </div>
       </div>
       {far && (
         <div className="mt-3">
@@ -178,7 +192,10 @@ function LocationPicker({
         .searchPlaces(trimmed, gps ?? near ?? undefined)
         .then((found) => {
           if (seq !== requestRef.current) return;
-          setResults(found);
+          // Capped where the list is *built*, not where it is drawn: arrow-key
+          // navigation walks `results`, so a rendered subset would let the
+          // cursor land on an option that isn't on screen.
+          setResults(found.slice(0, 6));
           setOpen(true);
           setActive(-1);
           setError(null);
@@ -287,25 +304,18 @@ function LocationPicker({
           Pickup location
         </p>
         <div className="mt-2 rounded-field border border-border bg-surface p-4">
-          <p className="flex items-start gap-2 text-small text-secondary">
-            <Icon
-              name="pin"
-              size={17}
-              strokeWidth={2.2}
-              className="mt-0.5 flex-none text-signal"
-            />
-            <span>
-              Pinned where you are now.{" "}
-              <a
-                href={mapLink(gps.lat, gps.lng)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-secondary underline decoration-border underline-offset-2 transition-colors duration-150 hover:text-ink hover:decoration-slate"
-              >
-                Check it on a map
-              </a>
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="flex items-start gap-2 text-small text-secondary">
+              <Icon
+                name="pin"
+                size={17}
+                strokeWidth={2.2}
+                className="mt-0.5 flex-none text-signal"
+              />
+              <span>Pinned where you are now.</span>
+            </p>
+            <MapLink lat={gps.lat} lng={gps.lng} />
+          </div>
 
           <label
             htmlFor={`${listId}-gps-label`}
@@ -418,7 +428,10 @@ function LocationPicker({
             id={`${listId}-list`}
             role="listbox"
             aria-label="Matching places"
-            className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-72 overflow-y-auto rounded-field border border-border bg-surface py-1"
+            // Capped at six and sized to fit them: `max-h-72` cut the fifth row
+            // through the middle, and half a row of an address reads as a
+            // rendering slip rather than as "there is more below".
+            className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[60vh] overflow-y-auto rounded-field border border-border bg-surface py-1"
           >
             {results.map((suggestion, index) => {
               const selected = index === active;

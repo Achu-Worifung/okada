@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.enums import StoreCategory
 from app.modules.orders.models import OrderItem
 from app.modules.stores.models import Store, StoreItem
+from app.modules.stores.repository import open_now_clause
 
 
 class DiscoveryRepository:
@@ -23,7 +24,7 @@ class DiscoveryRepository:
         stmt = (
             select(StoreItem, Store.name.label("store_name"))
             .join(Store, StoreItem.store_id == Store.id)
-            .where(Store.is_open.is_(True))
+            .where(open_now_clause())
             .where(Store.is_suspended.is_(False))
             .where(Store.lat.is_not(None))
             .where(Store.lng.is_not(None))
@@ -87,7 +88,7 @@ class DiscoveryRepository:
             select(StoreItem, Store.name.label("store_name"))
             .join(Store, StoreItem.store_id == Store.id)
             .join(OrderItem, OrderItem.store_item_id == StoreItem.id)
-            .where(Store.is_open.is_(True))
+            .where(open_now_clause())
             .where(Store.is_suspended.is_(False))
             .where(Store.lat.is_not(None))
             .where(Store.lng.is_not(None))

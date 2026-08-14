@@ -311,8 +311,10 @@ function SignedIn({
     <AppShell
       title={store.name}
       status={{
-        tone: store.is_open ? "live" : "neutral",
-        label: store.is_open ? "Open" : "Closed",
+        // is_open_now, not is_open: the chip answers "can a customer order
+        // from me this minute", which the hours and any pause also decide.
+        tone: store.is_open_now ? "live" : "neutral",
+        label: store.is_open_now ? "Open" : "Closed",
       }}
       email={seller.email}
       links={LINKS}

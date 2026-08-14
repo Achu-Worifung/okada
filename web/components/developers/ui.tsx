@@ -22,6 +22,66 @@ export function Spinner({ className = "" }: { className?: string }) {
   );
 }
 
+/**
+ * A panel's section marker, and a real `<h2>`.
+ *
+ * It exists because the alternative kept being a `<p class="font-bold">` at the
+ * exact size and weight of the field labels underneath it — so a section and
+ * one of its own fields read at the same rank, and a screen reader navigating
+ * by heading found a single `<h1>` for a page with four sections on it. A
+ * section is a step up in size from the things inside it, and it is a heading.
+ */
+export function SectionTitle({
+  children,
+  hint,
+  action,
+  id,
+}: {
+  children: React.ReactNode;
+  hint?: string;
+  /** A control belonging to the section as a whole, parked on the same line. */
+  action?: React.ReactNode;
+  id?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h2
+          id={id}
+          className="text-body font-extrabold tracking-[-0.02em] text-ink"
+        >
+          {children}
+        </h2>
+        {hint && <p className="mt-1 text-micro text-muted">{hint}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** How close to `maxLength` the count appears. Before that it is noise: a
+ *  counter pinned to a field nobody is near the end of just adds a number to
+ *  read on every row. */
+const COUNTER_WINDOW = 25;
+
+function CharacterCount({ value, max }: { value: string; max: number }) {
+  if (max - value.length > COUNTER_WINDOW) return null;
+  const left = max - value.length;
+  return (
+    // Visual only. The limit itself is in the field's description, where it is
+    // known *before* you start typing; a live count that re-announces on every
+    // keystroke is worse than useless to a screen reader.
+    <span
+      aria-hidden="true"
+      className={`ml-auto flex-none text-micro tabular-nums ${
+        left === 0 ? "font-bold text-ink" : "text-muted"
+      }`}
+    >
+      {left} left
+    </span>
+  );
+}
+
 export function Field({
   label,
   hint,
@@ -41,6 +101,8 @@ export function Field({
 >) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const limit = typeof rest.maxLength === "number" ? rest.maxLength : null;
+  const described = hint || limit !== null ? hintId : undefined;
   return (
     <div>
       <label
@@ -55,7 +117,7 @@ export function Field({
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-describedby={hint ? hintId : undefined}
+        aria-describedby={described}
         // 48px tall: the same target size as the app's fields, so this doesn't
         // read as a web form bolted onto a product built for thumbs.
         //
@@ -64,9 +126,15 @@ export function Field({
         // a nine-field form, so `focus-visible` keeps the global ring.
         className="mt-2 h-12 w-full rounded-field border border-border bg-surface px-4 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
-      {hint && (
-        <p id={hintId} className="mt-1.5 text-micro text-muted">
-          {hint}
+      {described && (
+        <p className="mt-1.5 flex items-baseline gap-3 text-micro text-muted">
+          <span id={hintId}>
+            {hint}
+            {limit !== null && (
+              <span className="sr-only"> Up to {limit} characters.</span>
+            )}
+          </span>
+          {limit !== null && <CharacterCount value={value} max={limit} />}
         </p>
       )}
     </div>
@@ -98,6 +166,8 @@ export function TextArea({
 >) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const limit = typeof rest.maxLength === "number" ? rest.maxLength : null;
+  const described = hint || limit !== null ? hintId : undefined;
   return (
     <div>
       <label
@@ -112,12 +182,18 @@ export function TextArea({
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-describedby={hint ? hintId : undefined}
+        aria-describedby={described}
         className="mt-2 w-full rounded-field border border-border bg-surface px-4 py-3 text-body text-ink transition-colors duration-150 placeholder:text-muted hover:border-slate focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
       />
-      {hint && (
-        <p id={hintId} className="mt-1.5 text-micro text-muted">
-          {hint}
+      {described && (
+        <p className="mt-1.5 flex items-baseline gap-3 text-micro text-muted">
+          <span id={hintId}>
+            {hint}
+            {limit !== null && (
+              <span className="sr-only"> Up to {limit} characters.</span>
+            )}
+          </span>
+          {limit !== null && <CharacterCount value={value} max={limit} />}
         </p>
       )}
     </div>

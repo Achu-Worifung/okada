@@ -94,6 +94,16 @@ export type SellerAuthResponse = {
   seller: Seller;
 };
 
+/** One stretch of a weekday the store trades in. Times are `HH:MM`; `24:00` is
+ *  the midnight that ends the day. Sent back normalized — never overlapping,
+ *  never crossing midnight (a late night arrives as two windows). */
+export type OpeningHours = {
+  /** 0 = Monday, 6 = Sunday. */
+  weekday: number;
+  opens_at: string;
+  closes_at: string;
+};
+
 export type Store = {
   id: string;
   seller_id: string;
@@ -106,10 +116,54 @@ export type Store = {
   lat: number | null;
   lng: number | null;
   region_id: string | null;
+  /** The master switch the seller flips to start (or stop) trading at all. */
   is_open: boolean;
+  /** Whether a customer can order *right now* — the switch narrowed by the
+   *  opening hours and any pause. This is what "Open"/"Closed" means. */
+  is_open_now: boolean;
   is_deliverable: boolean;
+  /** Whether the weekly hours below decide when the store trades. */
+  hours_enabled: boolean;
+  hours: OpeningHours[];
+  /** A pause that expires by itself, as an ISO instant. */
+  closed_until: string | null;
+  /** When trading next starts / stops. Null when it doesn't apply — see the
+   *  backend's `opens_next` / `closes_next`. */
+  opens_next: string | null;
+  closes_next: string | null;
   created_at: string;
 };
+
+/**
+ * Fill in the fields an older API doesn't send yet.
+ *
+ * The dashboard is a static export: it is built once, served from a CDN, and
+ * talks to whatever version of the API is deployed at the time. So the two
+ * ship independently, and the browser holding a build that is newer than the
+ * API is a normal Tuesday rather than an exotic failure — a cached page, a
+ * rolling deploy, or a developer whose local API is behind the branch.
+ *
+ * Before this, one absent field took the whole Store tab down: `hours` came
+ * back `undefined`, `for (const w of undefined)` threw inside a `useState`
+ * initialiser, and React unmounted the tree to a runtime error overlay. A
+ * seller whose API is a version behind should see a store page without a
+ * schedule on it, not a blank screen.
+ *
+ * Every default is the "feature is off" reading, never an invented state: no
+ * hours, not following a schedule, not paused. `is_open_now` falls back to the
+ * master switch, which is exactly what "open now" meant before hours existed.
+ */
+function asStore(store: Store): Store {
+  return {
+    ...store,
+    hours: Array.isArray(store.hours) ? store.hours : [],
+    hours_enabled: store.hours_enabled ?? false,
+    is_open_now: store.is_open_now ?? store.is_open,
+    closed_until: store.closed_until ?? null,
+    opens_next: store.opens_next ?? null,
+    closes_next: store.closes_next ?? null,
+  };
+}
 
 export type StoreUpdate = {
   name?: string;
@@ -119,6 +173,9 @@ export type StoreUpdate = {
   lat?: number | null;
   lng?: number | null;
   is_open?: boolean;
+  hours_enabled?: boolean;
+  /** Replaces the whole week — always send the full schedule. */
+  hours?: OpeningHours[];
 };
 
 /** A reusable option set the store's items can vary by — "Size", "Colour". */
@@ -351,16 +408,43 @@ export const sellerApi = {
   ) =>
     apiRequest<void>("/seller/me/password", { method: "POST", body, token }),
 
-  getStore: (token: string) => apiRequest<Store>("/seller/store", { token }),
+  getStore: (token: string) =>
+    apiRequest<Store>("/seller/store", { token }).then(asStore),
 
   updateStore: (token: string, body: StoreUpdate) =>
-    apiRequest<Store>("/seller/store", { method: "PUT", body, token }),
+    apiRequest<Store>("/seller/store", { method: "PUT", body, token }).then(
+      asStore,
+    ),
+
+  /** Stop taking orders for a while. Omit `until` to come back at the next
+   *  opening the schedule has — which needs opening hours switched on. */
+  pauseStore: (token: string, until?: string) =>
+    apiRequest<Store>("/seller/store/pause", {
+      method: "POST",
+      body: { until: until ?? null },
+      token,
+    }).then(asStore),
+
+  resumeStore: (token: string) =>
+    apiRequest<Store>("/seller/store/resume", { method: "POST", token }).then(
+      asStore,
+    ),
 
   uploadStoreLogo: (token: string, file: File) =>
-    uploadRequest<Store>("/seller/store/logo", file, { token }),
+    uploadRequest<Store>("/seller/store/logo", file, { token }).then(asStore),
 
   uploadStoreBanner: (token: string, file: File) =>
-    uploadRequest<Store>("/seller/store/banner", file, { token }),
+    uploadRequest<Store>("/seller/store/banner", file, { token }).then(asStore),
+
+  deleteStoreLogo: (token: string) =>
+    apiRequest<Store>("/seller/store/logo", { method: "DELETE", token }).then(
+      asStore,
+    ),
+
+  deleteStoreBanner: (token: string) =>
+    apiRequest<Store>("/seller/store/banner", { method: "DELETE", token }).then(
+      asStore,
+    ),
 
   uploadItemPhoto: (token: string, id: string, file: File) =>
     uploadRequest<StoreItem>(`/seller/items/${id}/photo`, file, { token }),

@@ -328,6 +328,47 @@
   }
 }
 
+/* --------------------------------------------------------------------------
+   Going live
+
+   The seller console's one moment worth marking: the tap that puts a store in
+   front of customers. Signal Tint arrives across the status block rather than
+   appearing, so the colour reads as the state changing rather than as a
+   repaint — the tint is where the block rests when open, so this animates the
+   arrival of a value it keeps, never a decoration laid over it.
+
+   Both land on their final frame, so the global reduced-motion rule above
+   (0.01ms durations) shows the opened state instantly with nothing missing.
+   -------------------------------------------------------------------------- */
+
+@keyframes soma-tint-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes soma-mark-in {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility tint-wipe {
+  animation: soma-tint-wipe 520ms var(--ease-out-quart) both;
+}
+
+@utility mark-in {
+  animation: soma-mark-in 420ms 160ms var(--ease-out-quart) both;
+}
+
 /* ==========================================================================
    Rendered app screens
 

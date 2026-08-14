@@ -17,6 +17,10 @@ from app.core.exceptions import (
 from app.core.images import check_upload_size, image_extension
 from app.core.storage import FileStorage
 from app.modules.enums import StoreCategory
+
+# The module, not its functions: see the note on the same import in models.py.
+from app.modules.stores import hours as opening_hours
+from app.modules.stores.hours import Window, normalize
 from app.modules.stores.models import (
     Store,
     StoreAttribute,
@@ -25,6 +29,7 @@ from app.modules.stores.models import (
     StoreItemImage,
     StoreItemImageSet,
     StoreItemVariant,
+    StoreOpeningHours,
 )
 from app.modules.stores.repository import (
     StoreAttributeGroupRepository,
@@ -40,11 +45,18 @@ from app.modules.stores.schemas import (
     AttributeUpdate,
     AttributeWrite,
     ItemImageSetWrite,
+    OpeningHoursWrite,
     StoreItemCreate,
     StoreItemUpdate,
+    StorePause,
     StoreUpdate,
     VariantWrite,
 )
+
+#: The longest a "back soon" pause may run. Past this it is not a pause, it is
+#: a closed store — and the seller should say so with the open switch rather
+#: than leave customers reading a promise to return.
+MAX_PAUSE_DAYS = 30
 
 
 class StoreService:
@@ -99,6 +111,15 @@ class StoreService:
         for field in ("name", "description", "category", "address", "lat", "lng", "region_id"):
             if field in data:
                 setattr(store, field, data[field])
+        if payload.hours is not None:
+            self._replace_hours(store, payload.hours)
+        if "hours_enabled" in data:
+            if data["hours_enabled"] and not store.hours:
+                raise ValidationError(
+                    "Add the times you're open before letting the schedule "
+                    "decide — with nothing in it, the store would never open."
+                )
+            store.hours_enabled = data["hours_enabled"]
         if data.get("is_open"):
             if not may_open:
                 raise ForbiddenError(
@@ -110,8 +131,70 @@ class StoreService:
                     "Add your store's pickup location before opening for orders."
                 )
             store.is_open = True
+            # Opening by hand is the clearest possible "I'm back", so it ends a
+            # pause rather than being silently overruled by one.
+            store.closed_until = None
         elif "is_open" in data:
             store.is_open = data["is_open"]
+        return store
+
+    def _replace_hours(self, store: Store, windows: list[OpeningHoursWrite]) -> None:
+        """Swap the store's whole week for ``windows``, tidied.
+
+        Normalizing on the way in (see :mod:`app.modules.stores.hours`) is what
+        keeps every reader simple: what is stored never overlaps and never
+        crosses midnight, so "open now?" is one comparison per row.
+        """
+        tidy = normalize([Window(w.weekday, *w.minutes) for w in windows])
+        store.hours = [
+            StoreOpeningHours(
+                weekday=w.weekday, opens_at=w.opens_at, closes_at=w.closes_at
+            )
+            for w in tidy
+        ]
+
+    async def pause_for_seller(self, seller_id: uuid.UUID, payload: StorePause) -> Store:
+        """Stop taking orders for a while — sold out, short-staffed, a wedding.
+
+        Unlike closing the store, this expires on its own, which is the whole
+        point: the seller cannot forget to switch it back on.
+        """
+        store = await self.get_for_seller(seller_id)
+        if not store.is_open:
+            raise ValidationError("Your store is already closed to customers.")
+
+        now = opening_hours.local_now()
+        until = payload.until
+        if until is None:
+            if not store.hours_enabled:
+                raise ValidationError(
+                    "Say when you'll be back, or set your opening hours so the "
+                    "store can reopen itself."
+                )
+            # Skip past the rest of today's service, then reopen at the next
+            # opening the schedule has — usually tomorrow morning.
+            anchor = opening_hours.next_close_at(store.schedule, now) or now
+            until = opening_hours.next_open_at(store.schedule, anchor)
+            if until is None:
+                raise ValidationError(
+                    "Your opening hours are empty, so there is nothing to "
+                    "reopen at. Add them first, or say when you'll be back."
+                )
+        if until <= now:
+            raise ValidationError("Pick a time in the future to reopen.")
+        if (until - now).days >= MAX_PAUSE_DAYS:
+            raise ValidationError(
+                f"A pause can run for up to {MAX_PAUSE_DAYS} days. To stop for "
+                "longer, close the store instead."
+            )
+
+        store.closed_until = until
+        return store
+
+    async def resume_for_seller(self, seller_id: uuid.UUID) -> Store:
+        """End a pause early — back sooner than expected."""
+        store = await self.get_for_seller(seller_id)
+        store.closed_until = None
         return store
 
     # -- seller: catalog --------------------------------------------------
@@ -426,6 +509,23 @@ class StoreService:
         )
         return store
 
+    async def clear_logo(self, seller_id: uuid.UUID) -> Store:
+        """Take the logo off the storefront.
+
+        The stored blob is left where it is, the same way `delete_item_image`
+        leaves a retired photo behind: detaching the reference is what the
+        seller asked for, and the serve route already 404s on a null path.
+        """
+        store = await self.get_for_seller(seller_id)
+        store.logo_path = None
+        return store
+
+    async def clear_banner(self, seller_id: uuid.UUID) -> Store:
+        """Take the cover image off the storefront. See `clear_logo`."""
+        store = await self.get_for_seller(seller_id)
+        store.banner_path = None
+        return store
+
     async def set_item_photo(
         self,
         seller_id: uuid.UUID,
@@ -578,7 +678,7 @@ class StoreService:
 
     async def get_open_store(self, store_id: uuid.UUID) -> Store:
         store = await self._stores.get_with_items(store_id)
-        if store is None or not store.is_open or store.is_suspended:
+        if store is None or not store.is_open_now or store.is_suspended:
             raise NotFoundError("Store not found.")
         return store
 

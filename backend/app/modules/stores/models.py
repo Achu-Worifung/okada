@@ -15,13 +15,16 @@ back to the item's own.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
+    DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -31,6 +34,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.modules.enums import AttributeType, StoreCategory
+
+# Imported as a module, not as names: "what time is it?" has to be one function
+# for the model property and the SQL browse filter alike, so that a test (or a
+# future timezone) can move both at once.
+from app.modules.stores import hours as opening_hours
+from app.modules.stores.hours import Window
 
 
 class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -70,9 +79,23 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("regions.id", ondelete="SET NULL"), index=True, nullable=True
     )
 
-    # A seller toggles this to start/stop appearing to customers. Only meaningful
-    # once the store is deliverable (has a pickup location).
+    # The master switch: a seller flips this once to start trading and again to
+    # stop for good (a holiday, closing down). Only meaningful once the store is
+    # deliverable (has a pickup location). Whether customers can order *right
+    # now* is :pyattr:`is_open_now`, which narrows this by the opening hours.
     is_open: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # Whether the weekly opening hours below decide when the store trades. Off
+    # by default, so a store that has never set hours behaves exactly as it did
+    # before they existed: open whenever ``is_open`` says so.
+    hours_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    # A temporary shut-down that expires by itself — "sold out, back tomorrow".
+    # The point of an expiring pause is that the seller cannot forget to undo
+    # it: at this instant the schedule takes over again.
+    closed_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Operator moderation: a suspended store stops appearing to customers and
     # stops taking orders, regardless of is_open.
@@ -98,11 +121,104 @@ class Store(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         order_by="StoreAttributeGroup.name",
     )
+    # Eager, for the same reason as StoreItem.variants: every serialization of a
+    # store now answers "open right now?", and that question reads the hours.
+    hours: Mapped[list[StoreOpeningHours]] = relationship(
+        back_populates="store",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="StoreOpeningHours.weekday, StoreOpeningHours.opens_at",
+    )
 
     @property
     def is_deliverable(self) -> bool:
         """Whether the store has a pickup location an order can be dispatched from."""
         return self.address is not None and self.lat is not None and self.lng is not None
+
+    @property
+    def schedule(self) -> list[Window]:
+        """The weekly opening hours as plain time windows."""
+        return [Window(row.weekday, row.opens_at, row.closes_at) for row in self.hours]
+
+    def is_open_at(self, moment: datetime) -> bool:
+        """Whether customers could order at ``moment``, hours and pause included.
+
+        Suspension is *not* checked here — that is an operator decision the
+        callers already guard separately, and mixing the two would let a
+        moderation state look like a scheduling one.
+        """
+        if not self.is_open:
+            return False
+        if self.closed_until is not None:
+            if moment < opening_hours.as_utc(self.closed_until):
+                return False
+        if not self.hours_enabled:
+            return True
+        return opening_hours.covers(self.schedule, moment)
+
+    @property
+    def is_open_now(self) -> bool:
+        """Whether customers can order right now. What every "Open"/"Closed"
+        badge means, and what browse filters on."""
+        return self.is_open_at(opening_hours.local_now())
+
+    @property
+    def opens_next(self) -> datetime | None:
+        """When the store next takes orders, or ``None`` if that is now (or
+        unknowable: no schedule to read it from)."""
+        if self.is_open_now or not self.is_open:
+            return None
+        now = opening_hours.local_now()
+        resumes = (
+            opening_hours.as_utc(self.closed_until)
+            if self.closed_until is not None
+            else None
+        )
+        if resumes is not None and now < resumes:
+            # Paused. It comes back at the pause's end, or at the first opening
+            # after it if the schedule has it shut then.
+            if not self.hours_enabled:
+                return resumes
+            if opening_hours.covers(self.schedule, resumes):
+                return resumes
+            return opening_hours.next_open_at(self.schedule, resumes)
+        if not self.hours_enabled:
+            return None
+        return opening_hours.next_open_at(self.schedule, now)
+
+    @property
+    def closes_next(self) -> datetime | None:
+        """When the store stops taking orders, or ``None`` while it is shut (or
+        trading with no schedule to close it)."""
+        if not self.is_open_now or not self.hours_enabled:
+            return None
+        return opening_hours.next_close_at(self.schedule, opening_hours.local_now())
+
+
+class StoreOpeningHours(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One stretch of one weekday a store trades in.
+
+    A day can have several — lunch and dinner service is two rows, not one long
+    one — and a night that runs past midnight is stored as two rows either side
+    of it, so a lookup never has to reason about wrapping. See
+    :mod:`app.modules.stores.hours`, which owns that normalization.
+    """
+
+    __tablename__ = "store_hours"
+    # Browse asks "open at this minute today?" of every store it lists, which
+    # is a lookup by (store, weekday).
+    __table_args__ = (Index("ix_store_hours_store_weekday", "store_id", "weekday"),)
+
+    store_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stores.id", ondelete="CASCADE"), nullable=False
+    )
+    #: 0 = Monday, matching ``datetime.weekday()``.
+    weekday: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: Minutes since midnight. ``closes_at`` may be 1440 (midnight, day's end).
+    opens_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    closes_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    store: Mapped[Store] = relationship(back_populates="hours")
 
 
 class StoreItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):

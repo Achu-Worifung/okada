@@ -150,7 +150,10 @@ class AdminSellerService:
             store_id=store.id if store else None,
             store_name=store.name if store else None,
             category=store.category if store else None,
-            is_open=store.is_open if store else False,
+            # What the operator wants from this column is "can a customer order
+            # from them right now", so it follows the opening hours rather than
+            # the seller's master switch.
+            is_open=store.is_open_now if store else False,
             store_suspended=store.is_suspended if store else False,
             rating_avg=store.rating_avg if store else 0.0,
             rating_count=store.rating_count if store else 0,

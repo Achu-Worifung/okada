@@ -46,6 +46,56 @@ async def test_store_logo_and_banner_round_trip(client: AsyncClient) -> None:
     assert served_banner.content == _PNG
 
 
+async def test_store_logo_and_banner_can_be_taken_down(client: AsyncClient) -> None:
+    """A wrong photo needs a way out that isn't "upload a different one"."""
+    seller = await register_seller(client)
+    await open_store(client, seller)
+
+    await client.put("/api/v1/seller/store/logo", files=_file(), headers=seller)
+    await client.put("/api/v1/seller/store/banner", files=_file(), headers=seller)
+
+    cleared = await client.delete("/api/v1/seller/store/logo", headers=seller)
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["logo_path"] is None
+    # Taking the logo down leaves the banner alone.
+    assert cleared.json()["banner_path"] is not None
+
+    store_id = cleared.json()["id"]
+    assert (await client.get(f"/api/v1/stores/{store_id}/logo")).status_code == 404
+
+    cleared_banner = await client.delete(
+        "/api/v1/seller/store/banner", headers=seller
+    )
+    assert cleared_banner.status_code == 200, cleared_banner.text
+    assert cleared_banner.json()["banner_path"] is None
+
+    # Idempotent: removing what is already gone is not an error.
+    again = await client.delete("/api/v1/seller/store/logo", headers=seller)
+    assert again.status_code == 200, again.text
+    assert again.json()["logo_path"] is None
+
+
+async def test_removing_an_image_needs_the_owning_seller(client: AsyncClient) -> None:
+    owner = await register_seller(client)
+    await open_store(client, owner)
+    await client.put("/api/v1/seller/store/logo", files=_file(), headers=owner)
+
+    assert (await client.delete("/api/v1/seller/store/logo")).status_code == 401
+
+    stranger = await register_seller(
+        client, email="kofi@shop.gh", store_name="Kofi's Electricals"
+    )
+    await open_store(client, stranger)
+    # The stranger's own store is untouched by the owner's logo, and clearing
+    # theirs must not reach across accounts.
+    mine = await client.delete("/api/v1/seller/store/logo", headers=stranger)
+    assert mine.status_code == 200
+    assert mine.json()["logo_path"] is None
+
+    still_there = await client.get("/api/v1/seller/store", headers=owner)
+    assert still_there.json()["logo_path"] is not None
+
+
 async def test_item_photo_round_trip(client: AsyncClient) -> None:
     seller = await register_seller(client)
     await open_store(client, seller)

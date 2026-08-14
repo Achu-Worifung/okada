@@ -4,9 +4,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.enums import AttributeType, StoreCategory
+from app.modules.stores.hours import as_utc, format_hhmm, parse_hhmm
 
 
 def _clean_options(values: list[str]) -> list[str]:
@@ -198,6 +199,83 @@ class ItemAttributeSelection(BaseModel):
         return _clean_options(value)
 
 
+# --- Opening hours ---------------------------------------------------------
+
+
+class OpeningHoursWrite(BaseModel):
+    """One stretch of a weekday the store trades in, as the seller wrote it.
+
+    Times are ``HH:MM`` on a 24-hour clock. A closing time at or before the
+    opening one means the window runs past midnight (``"18:00"`` → ``"02:00"``
+    is Friday evening into Saturday), and ``"24:00"`` is the end of the day.
+    """
+
+    weekday: int = Field(ge=0, le=6, description="0 = Monday, 6 = Sunday.")
+    opens_at: str
+    closes_at: str
+
+    @field_validator("opens_at", "closes_at")
+    @classmethod
+    def _valid_time(cls, value: str) -> str:
+        parse_hhmm(value)  # raises with a readable message when it isn't one
+        return value.strip()
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> OpeningHoursWrite:
+        if parse_hhmm(self.opens_at) == parse_hhmm(self.closes_at):
+            raise ValueError(
+                "An opening that starts and ends at the same time is empty — "
+                'use 00:00 to 24:00 for a day you never close.'
+            )
+        return self
+
+    @property
+    def minutes(self) -> tuple[int, int]:
+        """``(opens_at, closes_at)`` as minutes since midnight."""
+        return parse_hhmm(self.opens_at), parse_hhmm(self.closes_at)
+
+
+class OpeningHoursRead(BaseModel):
+    """A stored window, normalized: inside one day, no overlaps."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    weekday: int
+    opens_at: str
+    closes_at: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_minutes(cls, data: object) -> object:
+        """Render the ORM row's minutes-since-midnight back as ``HH:MM``."""
+        opens = getattr(data, "opens_at", None)
+        if isinstance(opens, int):
+            return {
+                "weekday": data.weekday,
+                "opens_at": format_hhmm(opens),
+                "closes_at": format_hhmm(data.closes_at),
+            }
+        return data
+
+
+class StorePause(BaseModel):
+    """Shut the store for a while without touching its hours.
+
+    ``until`` empty means "until the next time the schedule opens me" — the
+    common case (sold out for today), and the one where a seller would
+    otherwise have to remember to reopen in the morning.
+    """
+
+    until: datetime | None = None
+
+    @field_validator("until")
+    @classmethod
+    def _aware(cls, value: datetime | None) -> datetime | None:
+        """A time sent without an offset is read as UTC, not rejected — the
+        clock a seller means is the one on the wall."""
+        return None if value is None else as_utc(value)
+
+
 class StoreUpdate(BaseModel):
     """Seller edits to their store profile. All fields optional — only the ones
     supplied are changed (a partial update).
@@ -215,6 +293,12 @@ class StoreUpdate(BaseModel):
     lng: float | None = None
     region_id: uuid.UUID | None = None
     is_open: bool | None = None
+    hours_enabled: bool | None = None
+    # Supplying this *replaces* the whole week, the way variants replace an
+    # item's matrix: the editor always sends the full schedule it is showing,
+    # and merging half a week into the other half is not something a seller
+    # could predict. Omit it to leave the hours alone.
+    hours: list[OpeningHoursWrite] | None = Field(default=None, max_length=70)
 
 
 class StoreItemCreate(BaseModel):
@@ -288,8 +372,20 @@ class StoreRead(BaseModel):
     lat: float | None
     lng: float | None
     region_id: uuid.UUID | None
+    # The seller's master switch. Whether an order can be placed *right now* is
+    # ``is_open_now``, which narrows this by the opening hours and any pause —
+    # that is the one to show as "Open"/"Closed".
     is_open: bool
+    is_open_now: bool
     is_deliverable: bool
+    hours_enabled: bool
+    hours: list[OpeningHoursRead] = []
+    closed_until: datetime | None = None
+    # When trading next starts/stops, so a client can say "Opens Monday 08:00"
+    # or "Closing at 21:00" without re-deriving the schedule. Either is None
+    # when it does not apply — see the properties they come from.
+    opens_next: datetime | None = None
+    closes_next: datetime | None = None
     rating_avg: float
     rating_count: int
     created_at: datetime

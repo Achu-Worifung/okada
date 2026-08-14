@@ -30,6 +30,7 @@ from app.modules.stores.schemas import (
     StoreItemCreate,
     StoreItemRead,
     StoreItemUpdate,
+    StorePause,
     StoreRead,
     StoreUpdate,
     StoreWithItemsRead,
@@ -54,6 +55,24 @@ async def update_store(
     may_open: MayOpenStore,
 ) -> StoreRead:
     store = await service.update_for_seller(account.id, payload, may_open=may_open)
+    return StoreRead.model_validate(store)
+
+
+@seller_router.post("/store/pause", response_model=StoreRead)
+async def pause_store(
+    payload: StorePause, account: CurrentSeller, service: StoreServiceDep
+) -> StoreRead:
+    """Stop taking orders until a time — by default, the next scheduled opening."""
+    store = await service.pause_for_seller(account.id, payload)
+    return StoreRead.model_validate(store)
+
+
+@seller_router.post("/store/resume", response_model=StoreRead)
+async def resume_store(
+    account: CurrentSeller, service: StoreServiceDep
+) -> StoreRead:
+    """End a pause early, handing the schedule back the decision."""
+    store = await service.resume_for_seller(account.id)
     return StoreRead.model_validate(store)
 
 
@@ -205,6 +224,24 @@ async def upload_store_banner(
     store = await service.set_banner(
         account.id, data=await file.read(), content_type=file.content_type
     )
+    return StoreRead.model_validate(store)
+
+
+@seller_router.delete("/store/logo", response_model=StoreRead)
+async def delete_store_logo(
+    account: CurrentSeller, service: StoreServiceDep
+) -> StoreRead:
+    """Take the store's logo down. Idempotent — a store with no logo is fine."""
+    store = await service.clear_logo(account.id)
+    return StoreRead.model_validate(store)
+
+
+@seller_router.delete("/store/banner", response_model=StoreRead)
+async def delete_store_banner(
+    account: CurrentSeller, service: StoreServiceDep
+) -> StoreRead:
+    """Take the store's cover image down. Idempotent, like the logo."""
+    store = await service.clear_banner(account.id)
     return StoreRead.model_validate(store)
 
 

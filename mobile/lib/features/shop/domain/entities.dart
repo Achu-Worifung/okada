@@ -33,6 +33,10 @@ class Store {
   final String? address;
   final double? lat;
   final double? lng;
+  /// Whether the store is taking orders *right now*. A seller can leave their
+  /// store open and let weekly opening hours decide the rest, so this is the
+  /// backend's `is_open_now` — the switch narrowed by those hours — not the
+  /// switch itself.
   final bool isOpen;
   final bool isDeliverable;
   final double ratingAvg;
@@ -57,7 +61,9 @@ class Store {
         address: json['address'] as String?,
         lat: (json['lat'] as num?)?.toDouble(),
         lng: (json['lng'] as num?)?.toDouble(),
-        isOpen: json['is_open'] as bool? ?? false,
+        // Falls back to `is_open` so a client running against an older backend
+        // (one without opening hours) still reads the field it does send.
+        isOpen: json['is_open_now'] as bool? ?? json['is_open'] as bool? ?? false,
         isDeliverable: json['is_deliverable'] as bool? ?? false,
         ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0,
         ratingCount: json['rating_count'] as int? ?? 0,
