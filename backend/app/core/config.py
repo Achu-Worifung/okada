@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     # would point at a stranger's address to mailbomb it.
     email_verify_send_limit: int = 5
     email_verify_send_window_s: int = 900  # 5 sends / 15 min
+    # Marketing-site waitlist. The only write endpoint open to a stranger, so
+    # it is limited — but loosely, because a shared office NAT is one IP and a
+    # genuine second signup (switching buyer → seller) must still go through.
+    waitlist_join_limit: int = 12
+    waitlist_join_window_s: int = 3600  # 12 signups / hour per IP
 
     # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
     # Raising it is safe: each stored hash records the count it was made with,

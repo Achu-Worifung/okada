@@ -1,17 +1,17 @@
-import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
 import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { developers, tracking } from "@/content/developers";
 import { site } from "@/content/site";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Tracking a delivery",
   description:
     "Show your customer where their parcel is: status-only from the webhook you already receive, or the rider's live position from one open endpoint you can plot on your own map.",
-  alternates: { canonical: "/developers/tracking" },
-};
+  path: "/developers/tracking",
+});
 
 const STATUS_CURL = `# The webhook already told you this:
 # { "event": "delivery.in_transit", "status": "in_transit", … }

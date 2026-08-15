@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import { ScrollReveal } from "@/components/scroll-reveal";
-import { faq, site } from "@/content/site";
+import { footer, site } from "@/content/site";
 import "./globals.css";
 
 /**
@@ -59,8 +59,25 @@ export const viewport: Viewport = {
 };
 
 /**
- * Structured data. The FAQ entries are generated from the same source as the
- * rendered accordion, so the two can never drift apart.
+ * Profile links, for the Organization's `sameAs`.
+ *
+ * The footer ships placeholder socials until the accounts exist — `x.com/` with
+ * no handle, `instagram.com/` with no handle. Handing those to a search engine
+ * as "this is us" is a claim about a page that isn't ours, so only links with
+ * an actual path survive. Fill in a real handle in content/site.ts and it
+ * starts appearing here on its own, with nothing to remember.
+ */
+const profiles = footer.socials
+  .map((social) => social.href)
+  .filter((href) => new URL(href).pathname.length > 1);
+
+/**
+ * Site-wide structured data.
+ *
+ * Only what is true on every page belongs here — page-specific types (the FAQ
+ * on the homepage, the docs breadcrumbs) are emitted by those pages, because
+ * Google requires the markup to describe content actually visible on the page
+ * carrying it.
  */
 const jsonLd = {
   "@context": "https://schema.org",
@@ -72,11 +89,35 @@ const jsonLd = {
       url: site.url,
       description: site.description,
       email: site.contactEmail,
+      telephone: site.phone,
+      // The favicon is the only mark that exists as a file. It is a square SVG
+      // of the logo, which is what a logo property is meant to point at.
+      logo: `${site.url}/icon.svg`,
+      ...(profiles.length > 0 && { sameAs: profiles }),
       address: {
         "@type": "PostalAddress",
+        streetAddress: "Osu",
         addressLocality: "Accra",
         addressCountry: "GH",
       },
+      contactPoint: [
+        {
+          "@type": "ContactPoint",
+          contactType: "customer support",
+          email: site.supportEmail,
+          areaServed: "GH",
+          availableLanguage: "en",
+        },
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${site.url}/#website`,
+      name: site.name,
+      url: site.url,
+      description: site.description,
+      publisher: { "@id": `${site.url}/#organization` },
+      inLanguage: "en-GH",
     },
     {
       "@type": "MobileApplication",
@@ -93,14 +134,6 @@ const jsonLd = {
         description: "Free to download. You pay per delivery.",
       },
       areaServed: { "@type": "City", name: "Accra", addressCountry: "GH" },
-    },
-    {
-      "@type": "FAQPage",
-      mainEntity: faq.items.map((item) => ({
-        "@type": "Question",
-        name: item.q,
-        acceptedAnswer: { "@type": "Answer", text: item.a },
-      })),
     },
   ],
 };

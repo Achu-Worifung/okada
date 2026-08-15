@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
 import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout } from "@/components/docs/primitives";
 import { Icon } from "@/components/icons";
 import { developers, overview } from "@/content/developers";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Developers",
   description:
     "Book and track okada deliveries across Accra from your own systems. REST API, API keys, signed webhooks — and a dashboard you can sign up for yourself.",
-  alternates: { canonical: "/developers" },
-};
+  path: "/developers",
+});
 
 const QUICKSTART = `# 1. Price the route (optional — booking prices it anyway)
 curl -X POST ${developers.apiBase}/partner/quotes \\

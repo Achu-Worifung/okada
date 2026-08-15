@@ -27,6 +27,7 @@ from app.modules.sellers.models import SellerAccount
 from app.modules.stores.models import Store, StoreItem
 from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
+from app.modules.waitlist.models import WaitlistEntry
 
 __all__ = [
     "Base",
@@ -60,4 +61,5 @@ __all__ = [
     "RiderDocument",
     "CallSession",
     "CallEvent",
+    "WaitlistEntry",
 ]

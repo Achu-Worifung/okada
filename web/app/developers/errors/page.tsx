@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { errors } from "@/content/developers";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Errors",
   description:
     "The OkadaDrop API error envelope, every code it returns, and which failures are worth retrying.",
-  alternates: { canonical: "/developers/errors" },
-};
+  path: "/developers/errors",
+});
 
 const ENVELOPE = `{
   "error": {

@@ -2,6 +2,7 @@ import { Icon } from "@/components/icons";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { docsConsole, docsNav } from "@/content/developers";
+import { site } from "@/content/site";
 
 /**
  * Shell for the reading pages under /developers. The dashboard is a signed-in
@@ -29,6 +30,31 @@ export function DocsShell({
 }) {
   const index = docsNav.findIndex((item) => item.href === current);
   const next = index >= 0 ? docsNav[index + 1] : undefined;
+
+  // Breadcrumbs, for the trail Google shows under a docs result in place of a
+  // bare URL. Every reading page is exactly two levels deep, and the labels are
+  // the ones in the nav beside it, so the trail matches what a reader sees.
+  // The overview *is* the second level, so it stops there rather than
+  // listing itself twice.
+  const crumbs = [
+    { name: "Developers", href: "/developers" },
+    ...(current === "/developers" || index < 0
+      ? []
+      : [{ name: docsNav[index].label, href: current }]),
+  ];
+
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: crumb.name,
+      // trailingSlash is on, so this is the URL actually served — and the one
+      // the page's own canonical points at.
+      item: `${site.url}${crumb.href}/`,
+    })),
+  };
 
   return (
     <>
@@ -76,6 +102,10 @@ export function DocsShell({
         </div>
       </main>
       <SiteFooter />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
     </>
   );
 }

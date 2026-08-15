@@ -146,6 +146,20 @@ class ReviewStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class WaitlistRole(StrEnum):
+    """Which side of the marketplace a pre-launch signup is here for.
+
+    The three audiences the product actually serves. It is the one field that
+    decides what a launch invite says — a rider is told where to bring their
+    bike, a seller how to get their shop live, a buyer that the app is open —
+    so it is collected up front rather than inferred later.
+    """
+
+    BUYER = "buyer"
+    SELLER = "seller"
+    RIDER = "rider"
+
+
 class StopStatus(StrEnum):
     """State of a single drop-off within a multi-stop delivery.
 

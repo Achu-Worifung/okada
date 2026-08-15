@@ -1,17 +1,17 @@
-import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
 import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { Icon } from "@/components/icons";
 import { developers, payments } from "@/content/developers";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Paying for deliveries",
   description:
     "How an OkadaDrop partner delivery is paid for: cash collected by the rider, or a debit from a Mobile Money account you register on your account.",
-  alternates: { canonical: "/developers/payments" },
-};
+  path: "/developers/payments",
+});
 
 const REGISTER = `curl -X POST ${developers.apiBase}/partner/payment-methods \\
   -H "Authorization: Bearer $SOMA_API_KEY" \\

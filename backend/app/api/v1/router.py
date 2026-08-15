@@ -34,6 +34,7 @@ from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
 from app.modules.verification.router import admin_router as verification_admin_router
 from app.modules.verification.router import router as verification_router
+from app.modules.waitlist.router import router as waitlist_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
@@ -69,3 +70,5 @@ api_router.include_router(orders_router)
 api_router.include_router(discovery_router)
 api_router.include_router(reviews_router)
 api_router.include_router(reviews_admin_router)
+# Public, unauthenticated: the marketing site's pre-launch signup form.
+api_router.include_router(waitlist_router)

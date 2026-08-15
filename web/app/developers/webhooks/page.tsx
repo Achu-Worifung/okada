@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
 import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { developers, webhooks } from "@/content/developers";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Webhooks",
   description:
     "Receive signed delivery status callbacks from OkadaDrop, verify the HMAC signature, and handle retries idempotently.",
-  alternates: { canonical: "/developers/webhooks" },
-};
+  path: "/developers/webhooks",
+});
 
 const SET_URL = `curl -X PUT ${developers.apiBase}/partner/webhook \\
   -H "Authorization: Bearer $SOMA_API_KEY" \\

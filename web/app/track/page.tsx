@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TrackView } from "@/components/tracking/track-view";
 import { site } from "@/content/site";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Track a package",
   description: `Follow a ${site.name} delivery across Accra from your browser — live status, the rider, and every step to the door. No app or sign-in needed.`,
-  alternates: { canonical: "/track" },
-};
+  path: "/track",
+});
 
 export default function TrackPage() {
   return (

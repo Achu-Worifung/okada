@@ -15,6 +15,16 @@ export const site = {
     "OkadaDrop puts your package on the back of a verified okada in minutes. Fixed price before you book, live status the whole way, and payment by cash or Mobile Money.",
   /** Replace with the real store listings once the apps are published. */
   stores: {
+    /**
+     * THE PRE-LAUNCH SWITCH. While this is false the store badges read "Coming
+     * soon" and are not links — a badge that says "Download on the App Store"
+     * and lands you on Apple's front page is a promise the site can't keep, and
+     * it competes with the waitlist for the same click.
+     *
+     * Set to true on the day the apps are actually published, in the same edit
+     * that replaces the two placeholder URLs below with the real listings.
+     */
+    published: false,
     appStore: "https://apps.apple.com/",
     googlePlay: "https://play.google.com/store/apps",
   },
@@ -205,40 +215,99 @@ export const benefits = {
 } as const;
 
 /**
- * PLACEHOLDER TESTIMONIALS — written to be realistic, not real.
- * Replace with permissioned quotes from actual customers before launch.
- * Avatars are generated from `name`; no image files needed.
+ * The pre-launch waitlist.
+ *
+ * OkadaDrop serves three different people and they are not waiting for the same
+ * thing — a buyer wants the app open, a seller wants their shop live, a rider
+ * wants work on day one. So the role isn't a dropdown appended to a form: it
+ * picks the promise the section makes, and it is the first thing asked.
+ *
+ * THESE PERKS ARE COMMITMENTS. Every line below is something a real person will
+ * hold us to on launch day. Check each one with whoever owns the budget and the
+ * rider ops before this goes live, and delete any we can't keep.
  */
-export const testimonials = {
-  heading: "What senders say",
-  lead: "Early users across Accra, on what changed for them.",
-  featured: {
-    quote:
-      "I sell fabric online and I used to spend half my morning arranging riders on WhatsApp. Now I book, send the tracking to the customer, and get on with cutting. They stop calling me to ask where it is, because they can see it.",
-    name: "Ama Boateng",
-    role: "Fabric seller, Makola",
-  },
-  quotes: [
+export const waitlist = {
+  heading: "Be first when we go live",
+  note: "Takes 30 seconds. No spam — only your launch invite.",
+  fine_print: "Your details stay private and are never shared or sold.",
+  submit: "Reserve my spot",
+  roles: [
     {
-      quote:
-        "Left my laptop charger at home before a client meeting. It was at the office in twenty-six minutes and I paid with MoMo without leaving my desk.",
-      name: "Kwabena Mensah",
-      role: "Architect, Airport Residential",
+      id: "buyer",
+      label: "I'll be buying",
+      tab: "Buyer",
+      lead: "Shop from stores across Accra and have it on a bike the same hour. Join the waitlist and you're in before the app opens to everyone.",
+      perks: [
+        {
+          strong: "GHS 20 delivery credit",
+          rest: "waiting in your wallet on launch day",
+        },
+        {
+          strong: "First through the door",
+          rest: "— your account works before public launch",
+        },
+        {
+          strong: "Every rider verified",
+          rest: "with a Ghana Card, licence and plate before your first order",
+        },
+        {
+          strong: "A WhatsApp message",
+          rest: "the moment we open. Nothing else, ever",
+        },
+      ],
     },
     {
-      quote:
-        "The price doesn't move. That's the part I trust. I know what it costs to send documents to Tema before I press anything.",
-      name: "Naa Adjeley Quartey",
-      role: "Office manager, Tema",
+      id: "seller",
+      label: "I'll be selling",
+      tab: "Seller",
+      lead: "Set your shop up now and open with customers already there. No more arranging riders on WhatsApp and chasing them for a delivery you can't see.",
+      perks: [
+        {
+          strong: "Your shop live on day one",
+          rest: "— we help you load your catalogue before launch",
+        },
+        {
+          strong: "Founding seller placement",
+          rest: "in browse and search while the marketplace is small",
+        },
+        {
+          strong: "Delivery you don't arrange",
+          rest: "— mark an order ready and a verified rider comes for it",
+        },
+        {
+          strong: "Shape the product",
+          rest: "— early sellers talk to the team directly",
+        },
+      ],
     },
     {
-      quote:
-        "My mother can use it, and she doesn't use apps. Two taps and she can see the bike coming with her medicine on it.",
-      name: "Selorm Agbeko",
-      role: "Pharmacy owner, Madina",
+      id: "rider",
+      label: "I'll be riding",
+      tab: "Rider",
+      lead: "Bring your bike and your licence. Jobs come to your phone with the fare and the distance shown up front, and you get paid to Mobile Money.",
+      perks: [
+        {
+          strong: "First pick of your zone",
+          rest: "— early riders choose where they run",
+        },
+        {
+          strong: "Verification done early",
+          rest: "so you're earning the day we open, not filling in forms",
+        },
+        {
+          strong: "The fare before you accept",
+          rest: "— distance, pickup and pay, on every offer",
+        },
+        {
+          strong: "Paid to Mobile Money",
+          rest: "— MTN, Telecel or AirtelTigo",
+        },
+      ],
     },
   ],
 } as const;
+
+export type WaitlistRole = (typeof waitlist.roles)[number]["id"];
 
 export const faq = {
   heading: "Questions, answered",
@@ -278,7 +347,9 @@ export const faq = {
 export const downloadCta = {
   heading: "Your next delivery is about a minute away",
   lead: "Download OkadaDrop, set two addresses, and watch it go. Free to download, and you only pay for what you send.",
-  note: "Available on iPhone and Android. Ghana only, for now.",
+  // Sits directly under the store badges, so it has to agree with them. Put
+  // "Available on iPhone and Android" back when `site.stores.published` is true.
+  note: "Coming to iPhone and Android. Ghana first.",
 } as const;
 
 export const footer = {

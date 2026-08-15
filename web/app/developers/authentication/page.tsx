@@ -1,16 +1,16 @@
-import type { Metadata } from "next";
 import { CodeBlock } from "@/components/docs/code-block";
 import { CodeTabs } from "@/components/docs/code-tabs";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { Callout, RefTable } from "@/components/docs/primitives";
 import { authentication, developers } from "@/content/developers";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Authentication",
   description:
     "How OkadaDrop Partner API keys work: sending them, storing them, rotating them, and the per-key rate limit.",
-  alternates: { canonical: "/developers/authentication" },
-};
+  path: "/developers/authentication",
+});
 
 const HEADER = `Authorization: Bearer sk_live_a1b2c3d4e5f6g7h8i9j0
 Content-Type: application/json`;
