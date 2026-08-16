@@ -354,3 +354,148 @@ async def test_a_sold_out_option_is_still_listed_and_says_so(
     assert sold_out["is_active"] is True, "still listed, just empty"
     # Regular is untouched, so the item itself is still orderable.
     assert _variant(jollof, "REG")["in_stock"] is True
+
+
+# --- flat items that count their stock -------------------------------------
+
+
+async def _counted_flat_item(client: AsyncClient, stock: int = 3) -> tuple[dict, dict]:
+    """An open store selling one counted thing with no options at all."""
+    headers = await register_seller(client)
+    await open_store(client, headers)
+    created = await client.post(
+        "/api/v1/seller/items",
+        json={"name": "Rice cooker", "price": 400.0, "stock": stock, "low_stock_at": 2},
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    return headers, created.json()
+
+
+async def test_a_counted_flat_item_is_ordered_without_choosing_anything(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """The counter resolves implicitly.
+
+    A cart line that names only the item is what every client sends for a flat
+    item — including one built before the seller started counting — and it has
+    to keep working, and keep decrementing.
+    """
+    seller, item = await _counted_flat_item(client)
+    store_id = await _store_id(client, auth_headers)
+
+    placed = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], None, 2),
+        headers=auth_headers,
+    )
+    assert placed.status_code == 201, placed.text
+    line = placed.json()["items"][0]
+    assert line["unit_price"] == 400.0
+    assert line["option_values"] == {}
+
+    catalog = await client.get("/api/v1/seller/items", headers=seller)
+    assert catalog.json()[0]["total_stock"] == 1  # 3 − 2
+
+
+async def test_naming_the_counter_explicitly_works_too(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """The mobile cart carries the variant so its stepper can cap on the count."""
+    seller, item = await _counted_flat_item(client)
+    store_id = await _store_id(client, auth_headers)
+
+    placed = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], item["variants"][0]["id"], 1),
+        headers=auth_headers,
+    )
+    assert placed.status_code == 201, placed.text
+    catalog = await client.get("/api/v1/seller/items", headers=seller)
+    assert catalog.json()[0]["total_stock"] == 2
+
+
+async def test_a_counted_flat_item_refuses_a_variant_from_elsewhere(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    seller, item = await _counted_flat_item(client)
+    store_id = await _store_id(client, auth_headers)
+    other = await client.post(
+        "/api/v1/seller/items",
+        json={
+            "name": "Jollof",
+            "price": 35.0,
+            "variants": [
+                {"sku": "LRG", "option_values": {"Portion": "Large"}, "price": 50.0}
+            ],
+        },
+        headers=seller,
+    )
+    assert other.status_code == 201, other.text
+
+    denied = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], other.json()["variants"][0]["id"], 1),
+        headers=auth_headers,
+    )
+    assert denied.status_code == 422, denied.text
+    assert "doesn't come in options" in denied.text
+
+
+async def test_running_out_of_a_flat_item_says_so_without_a_dangling_option(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """The counter has no label, so the item's own name is the whole name."""
+    _, item = await _counted_flat_item(client, stock=1)
+    store_id = await _store_id(client, auth_headers)
+
+    denied = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], None, 2),
+        headers=auth_headers,
+    )
+    assert denied.status_code == 422, denied.text
+    assert "Only 1 left of “Rice cooker”" in denied.text
+    assert "Rice cooker · " not in denied.text
+
+
+async def test_cancelling_puts_a_flat_items_stock_back(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    seller, item = await _counted_flat_item(client)
+    store_id = await _store_id(client, auth_headers)
+
+    placed = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], None, 3),
+        headers=auth_headers,
+    )
+    assert placed.status_code == 201, placed.text
+    cancelled = await client.post(
+        f"/api/v1/orders/{placed.json()['id']}/cancel", headers=auth_headers
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    catalog = await client.get("/api/v1/seller/items", headers=seller)
+    assert catalog.json()[0]["total_stock"] == 3
+
+
+async def test_a_sold_out_flat_item_reads_as_sold_out_to_a_customer(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """What greys the row out in the app: no options, and nothing left."""
+    _, item = await _counted_flat_item(client, stock=1)
+    store_id = await _store_id(client, auth_headers)
+
+    placed = await client.post(
+        "/api/v1/orders",
+        json=_order(store_id, item["id"], None, 1),
+        headers=auth_headers,
+    )
+    assert placed.status_code == 201, placed.text
+
+    detail = await client.get(f"/api/v1/stores/{store_id}", headers=auth_headers)
+    cooker = next(i for i in detail.json()["items"] if i["name"] == "Rice cooker")
+    assert cooker["has_options"] is False
+    assert cooker["total_stock"] == 0
+    assert cooker["variants"][0]["in_stock"] is False

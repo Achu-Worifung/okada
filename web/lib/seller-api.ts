@@ -241,6 +241,9 @@ export type Variant = {
   /** "black · M" — the combination named the way it was ticked. */
   label: string;
   in_stock: boolean;
+  /** True for the counter a flat item materializes to hold its stock. Not an
+   *  option anyone picks, and never shown as one. */
+  is_default: boolean;
 };
 
 export type VariantInput = {
@@ -267,8 +270,12 @@ export type StoreItem = {
   attribute_selection: ItemAttributeSelection[];
   variants: Variant[];
   image_sets: ItemImageSet[];
-  /** null when nothing is counted. */
+  /** null when nothing is counted. For a flat item that does count, this is
+   *  the count — there is one row holding it. */
   total_stock: number | null;
+  /** Whether a customer has a choice to make. False for a flat item even when
+   *  it carries a stock counter, which is a variant but not an option. */
+  has_options: boolean;
 };
 
 export type StoreItemInput = {
@@ -278,6 +285,10 @@ export type StoreItemInput = {
   category?: StoreCategory | null;
   is_available?: boolean;
   low_stock_at?: number;
+  /** How many of a flat item are on the shelf; null to stop counting. Only for
+   *  items with no options — one that has them is counted per option, and the
+   *  API refuses both at once. Omitting it leaves the count alone. */
+  stock?: number | null;
   /** Sending either replaces the whole set — the editor always sends the full
    *  matrix it is showing. Omit both for the quick inline edits. */
   attribute_selection?: ItemAttributeSelection[];

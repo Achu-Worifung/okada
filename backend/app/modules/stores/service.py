@@ -207,7 +207,7 @@ class StoreService:
         self, seller_id: uuid.UUID, payload: StoreItemCreate
     ) -> StoreItem:
         store = await self.get_for_seller(seller_id)
-        data = payload.model_dump(exclude={"attribute_selection", "variants"})
+        data = payload.model_dump(exclude={"attribute_selection", "variants", "stock"})
         # The empty collections are not decoration: they mark the relationships
         # *loaded* on a brand-new row. Without them the flush inside add() makes
         # the item persistent with nothing loaded, and the first read of
@@ -225,6 +225,8 @@ class StoreService:
         )
         if payload.variants:
             self._apply_variants(item, payload.variants)
+        if payload.stock is not None:
+            self._set_flat_stock(item, payload.stock)
         return await self._items.add(item)
 
     async def update_item(
@@ -233,7 +235,7 @@ class StoreService:
         item = await self._owned_item(seller_id, item_id)
         data = payload.model_dump(
             exclude_unset=True,
-            exclude={"attribute_selection", "variants", "image_sets"},
+            exclude={"attribute_selection", "variants", "image_sets", "stock"},
         )
         for field, value in data.items():
             setattr(item, field, value)
@@ -249,12 +251,59 @@ class StoreService:
             ]
         if payload.variants is not None:
             self._apply_variants(item, payload.variants)
+        # Read from the fields *set* rather than the value: an explicit null here
+        # means "stop counting", which is a different request from omitting it.
+        if "stock" in payload.model_fields_set:
+            self._set_flat_stock(item, payload.stock)
+        elif item.stock_variant is not None:
+            # A plain re-price of a flat item still has to move the counter's
+            # price, since that is the one anyone is actually charged.
+            item.stock_variant.price = item.price
+        if payload.variants is not None or "stock" in payload.model_fields_set:
             # Flush so rows added just now carry the ids the response returns —
             # the editor matches what it sent against them.
             await self._items.session.flush()
         return item
 
     # -- seller: the variant matrix ---------------------------------------
+
+    #: SKU for the row a flat item's stock is counted on. Fixed, because there
+    #: is only ever one and no seller types it — it is not on a packing list
+    #: next to real SKUs, it is the item itself.
+    _STOCK_SKU = "__stock__"
+
+    def _set_flat_stock(self, item: StoreItem, stock: int | None) -> None:
+        """Start, change or stop counting a flat item's stock.
+
+        Counting materializes the single optionless variant described in
+        :mod:`~app.modules.stores.models`; stopping deletes it again, which is
+        safe because an order's ``variant_id`` is ``SET NULL`` and restocking
+        already tolerates a variant that has gone.
+
+        The counter's price mirrors the item's, so the one number the seller
+        edits is the one a customer is charged.
+        """
+        if item.has_options:
+            raise ValidationError(
+                "This item is counted per option. Set the stock on each one "
+                "instead of on the item."
+            )
+
+        existing = item.stock_variant
+        if stock is None:
+            if existing is not None:
+                item.variants.remove(existing)
+            return
+        if existing is None:
+            # Appended rather than given an item_id, for the same reason as in
+            # _apply_variants: it works while the item is still unsaved.
+            existing = StoreItemVariant(
+                sku=self._STOCK_SKU, option_values={}, is_default=True, position=0
+            )
+            item.variants.append(existing)
+        existing.price = item.price
+        existing.stock = stock
+        existing.is_active = True
 
     def _apply_variants(
         self, item: StoreItem, wanted: list[VariantWrite]
@@ -266,6 +315,12 @@ class StoreService:
         would hand every surviving combination a new id — orphaning the orders
         that reference them and resetting stock counts that were never edited.
         Matching on the SKU keeps a row that still exists the same row.
+
+        A flat item's stock counter is not part of the matrix and is left to
+        :meth:`_set_flat_stock`, which is why an empty matrix — what the editor
+        sends on every save of a flat item — leaves it standing. An item that
+        has just gained real options has nothing to count on it, so those do
+        take it away.
         """
         skus = [variant.sku for variant in wanted]
         duplicate = next(
@@ -282,6 +337,10 @@ class StoreService:
         # gets ids back from the photo upload before it assigns any variant to a
         # set anyway.
         set_ids = {image_set.id for image_set in item.image_sets if image_set.id}
+        # The stock counter is in here too. It is not part of the matrix, but a
+        # row arriving on its SKU has to *become* that row rather than race it:
+        # a delete and an insert in one flush are ordered insert-first and trip
+        # the (item, sku) unique constraint.
         existing = {variant.sku: variant for variant in item.variants}
 
         for position, incoming in enumerate(wanted):
@@ -300,6 +359,9 @@ class StoreService:
             variant.price = incoming.price
             variant.stock = incoming.stock
             variant.is_active = incoming.is_active
+            # Everything the matrix carries is a real combination, including a
+            # row that used to be the flat counter and matched by SKU.
+            variant.is_default = False
             variant.image_set_id = incoming.image_set_id
             variant.position = position
 
@@ -308,8 +370,15 @@ class StoreService:
         # because it was just proven unique across the incoming matrix.
         wanted_skus = set(skus)
         for variant in list(item.variants):
-            if variant.sku not in wanted_skus:
-                item.variants.remove(variant)
+            if variant.sku in wanted_skus:
+                continue
+            # A stock counter survives the empty matrix the editor sends on
+            # every save of a flat item — recreating it would hand it a new id
+            # and cut every past order's line loose from it. Real options leave
+            # it with nothing to count, so those do take it away.
+            if variant.is_default and not wanted:
+                continue
+            item.variants.remove(variant)
 
     def _apply_image_sets(
         self, item: StoreItem, wanted: list[ItemImageSetWrite]

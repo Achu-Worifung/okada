@@ -146,6 +146,7 @@ class ItemVariant {
     required this.stock,
     required this.isActive,
     required this.inStock,
+    this.isDefault = false,
   });
 
   final String id;
@@ -161,6 +162,12 @@ class ItemVariant {
   final int? stock;
   final bool isActive;
   final bool inStock;
+
+  /// True for the row a flat item carries purely to count its shelf — a phone
+  /// shop tracking handsets, not a portion anyone picks. It has no option
+  /// values, is never offered as a choice, and exists so that a flat item's
+  /// stock has somewhere to live. See [StoreItem.hasOptions].
+  final bool isDefault;
 
   /// How the combination is named to a customer.
   String get label =>
@@ -190,6 +197,12 @@ class ItemVariant {
         // hiding a sellable item is the worse mistake.
         inStock: json['in_stock'] as bool? ??
             ((json['stock'] as num?)?.toInt() ?? 1) > 0,
+        // Falls back to the shape the flag describes: a variant with nothing to
+        // choose between is a counter whatever the server called it.
+        isDefault: json['is_default'] as bool? ??
+            (json['option_values'] as Map? ?? const {}).values.every(
+                  (v) => '$v'.isEmpty,
+                ),
       );
 
   Map<String, dynamic> toJson() => {
@@ -200,6 +213,7 @@ class ItemVariant {
         'stock': stock,
         'is_active': isActive,
         'in_stock': inStock,
+        'is_default': isDefault,
       };
 }
 
@@ -264,7 +278,23 @@ class StoreItem {
   List<ItemVariant> get sellableVariants =>
       [for (final v in variants) if (v.isActive) v];
 
-  bool get hasOptions => sellableVariants.isNotEmpty;
+  /// The row this item's stock is counted on when it has no options — see
+  /// [ItemVariant.isDefault]. Null for the rest of the catalog, including
+  /// items that count per option.
+  ItemVariant? get stockVariant {
+    for (final v in sellableVariants) {
+      if (v.isDefault) return v;
+    }
+    return null;
+  }
+
+  /// Whether to make the customer choose something before adding to a cart.
+  ///
+  /// Not "has variants": a flat item that counts its shelf carries one variant
+  /// with nothing in it to pick, and opening a chooser over that would ask the
+  /// customer to confirm the only thing on offer.
+  bool get hasOptions =>
+      sellableVariants.any((v) => !v.isDefault);
 
   /// The cheapest thing on offer — what a "from GH₵ 35" line quotes.
   double get displayPrice {
@@ -284,8 +314,13 @@ class StoreItem {
   /// Whether anything here can be bought at all. An item with options where
   /// every option is out of stock is sold out, even though `is_available` says
   /// the seller still lists it.
+  ///
+  /// Keyed off the variants rather than [hasOptions], because a flat item's
+  /// stock counter is a variant that can run out: the last handset selling has
+  /// to grey the row out the same way the last Large does.
   bool get canOrder =>
-      isAvailable && (!hasOptions || sellableVariants.any((v) => v.inStock));
+      isAvailable &&
+      (sellableVariants.isEmpty || sellableVariants.any((v) => v.inStock));
 
   /// The one variant matching a full set of choices, or null when the seller
   /// never priced that combination.

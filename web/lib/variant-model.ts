@@ -126,9 +126,13 @@ export function reconcileMatrix(
   });
 }
 
-/** Turn a saved item's variants back into editable rows. */
+/** Turn a saved item's variants back into editable rows.
+ *
+ *  A stock counter is not one of them: it has no option values to show against,
+ *  and loading it into the matrix would present the seller with a nameless row
+ *  to price. The flat Stock field owns that number instead. */
 export function draftsFromItem(item: StoreItem): DraftVariant[] {
-  return item.variants.map((variant) => ({
+  return optionVariants(item.variants).map((variant) => ({
     sku: variant.sku,
     option_values: variant.option_values,
     price: String(variant.price),
@@ -189,8 +193,19 @@ export function matrixProblem(drafts: DraftVariant[]): string | null {
   return null;
 }
 
-/** The lowest price on offer — what a "from GH₵ 120" line quotes. */
+/** The lowest price on offer — what a "from GH₵ 120" line quotes.
+ *
+ *  Stock counters are skipped: a flat item that counts its shelf has one
+ *  variant priced exactly like the item, and quoting it as "from" would hedge a
+ *  price that never varies. */
 export function priceFrom(variants: Variant[]): number | null {
-  const live = variants.filter((variant) => variant.is_active);
+  const live = variants.filter(
+    (variant) => variant.is_active && !variant.is_default,
+  );
   return live.length === 0 ? null : Math.min(...live.map((v) => v.price));
+}
+
+/** The options a customer picks between — every variant but a stock counter. */
+export function optionVariants(variants: Variant[]): Variant[] {
+  return variants.filter((variant) => !variant.is_default);
 }

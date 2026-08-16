@@ -23,8 +23,12 @@ class CartLine {
   double get lineTotal => unitPrice * quantity;
 
   /// What to call this line. "Jollof rice · Large".
-  String get name =>
-      variant == null ? item.name : '${item.name} · ${variant!.label}';
+  ///
+  /// A stock counter has no label, so a flat item is named by itself — reading
+  /// "Fridge · " on a receipt would look like a rendering fault.
+  String get name => variant == null || variant!.label.isEmpty
+      ? item.name
+      : '${item.name} · ${variant!.label}';
 
   /// How many of this line the store could actually hand over, or null when
   /// nothing is being counted.
@@ -33,7 +37,14 @@ class CartLine {
   /// Identity within a cart. For a flat item this is just the item id, which
   /// is what it always was — so a cart saved before options existed still
   /// reads back with its lines intact.
-  String get key => variant == null ? item.id : '${item.id}/${variant!.id}';
+  ///
+  /// A stock counter keeps that flat key rather than qualifying it. The item
+  /// still has exactly one line, and the screens that address it by item id —
+  /// the catalog stepper's plus and minus — go on working when a seller starts
+  /// counting stock, which is not a change a customer should be able to feel.
+  String get key => variant == null || variant!.isDefault
+      ? item.id
+      : '${item.id}/${variant!.id}';
 
   CartLine copyWith({int? quantity}) => CartLine(
         item: item,

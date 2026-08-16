@@ -11,6 +11,13 @@ comes in, and the dashboard generates one :class:`StoreItemVariant` per
 combination, each with its own SKU, price and stock. Flat items keep working
 untouched: they simply have no variants, and everything that reads a price falls
 back to the item's own.
+
+Stock is counted on the variant and nowhere else, which left a flat item — a
+fridge, a phone — with nowhere to put a number. So a flat item that opts into
+counting gets a single *stock variant*: one row, no option values, holding the
+count. It is not a choice and is never offered as one (see
+:pyattr:`StoreItem.has_options`); it exists so that reserving, restocking and
+the low-stock list keep the one code path they already have.
 """
 from __future__ import annotations
 
@@ -300,6 +307,26 @@ class StoreItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         return [v for v in self.variants if v.is_active]
 
     @property
+    def stock_variant(self) -> StoreItemVariant | None:
+        """The row a flat item's stock is counted on, if it counts any.
+
+        There is at most one, and an item that has it has nothing else: a stock
+        variant and a real combination are mutually exclusive, which the write
+        path enforces.
+        """
+        return next((v for v in self.variants if v.is_default), None)
+
+    @property
+    def has_options(self) -> bool:
+        """Whether a customer has a choice to make before ordering this.
+
+        Not the same as "has variants": a stock variant is a counter, not a
+        choice, and asking someone to pick their one and only option is the
+        kind of dialog that makes an app feel broken.
+        """
+        return any(not v.is_default for v in self.sellable_variants)
+
+    @property
     def display_price(self) -> float:
         """What to quote for this item.
 
@@ -462,6 +489,11 @@ class StoreItemVariant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     price: Mapped[float] = mapped_column(Float, nullable=False)
     # None = not counted. Distinct from 0 (sold out) — see StoreItem.total_stock.
     stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A flat item's stock counter rather than a combination anyone chooses (see
+    # this module's docstring). A column and not "option_values == {}" because
+    # every query that has to tell the two apart — the catalog's option count,
+    # the customer payload — would otherwise be introspecting JSON in SQL.
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # A seller can retire one combination (the black M) without touching the
     # rest, the way is_available hides a whole item.
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

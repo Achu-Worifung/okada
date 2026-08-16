@@ -404,6 +404,20 @@ class OrderService:
                 )
             return None
 
+        # A flat item that counts its stock has one variant with nothing to
+        # choose (see the stores models docstring). It resolves implicitly, so a
+        # cart line that names only the item — every client built before the
+        # seller started counting — still checks out, and still decrements.
+        counter = item.stock_variant
+        if counter is not None:
+            if line.variant_id not in (None, counter.id):
+                raise ValidationError(
+                    f"“{item.name}” doesn't come in options.",
+                    details={"item_id": str(item.id)},
+                )
+            self._check_stock(item, counter, line.quantity)
+            return counter
+
         if line.variant_id is None:
             raise ValidationError(
                 f"Choose an option for “{item.name}”.",
@@ -415,16 +429,28 @@ class OrderService:
                 "One of the options is no longer available. Refresh your cart.",
                 details={"item_id": str(item.id)},
             )
-        if variant.stock is not None and variant.stock < line.quantity:
-            # Says the number, because "out of stock" when two are left and
-            # three were asked for sends the customer away from a sale.
-            raise ValidationError(
-                f"Only {variant.stock} left of “{item.name} · {variant.label}”."
-                if variant.stock
-                else f"“{item.name} · {variant.label}” is sold out.",
-                details={"item_id": str(item.id), "variant_id": str(variant.id)},
-            )
+        self._check_stock(item, variant, line.quantity)
         return variant
+
+    def _check_stock(
+        self, item: StoreItem, variant: StoreItemVariant, quantity: int
+    ) -> None:
+        """Refuse a line asking for more than is left, saying how many that is.
+
+        "Out of stock" when two are left and three were asked for sends the
+        customer away from a sale they would have taken.
+        """
+        if variant.stock is None or variant.stock >= quantity:
+            return
+        # The stock counter has no label, so naming it would read as "“Fridge ·
+        # ” is sold out" — for a flat item the item's own name is the whole name.
+        what = f"{item.name} · {variant.label}" if variant.label else item.name
+        raise ValidationError(
+            f"Only {variant.stock} left of “{what}”."
+            if variant.stock
+            else f"“{what}” is sold out.",
+            details={"item_id": str(item.id), "variant_id": str(variant.id)},
+        )
 
     async def _delivery_fare(
         self, store: Store, dropoff_lat: float, dropoff_lng: float

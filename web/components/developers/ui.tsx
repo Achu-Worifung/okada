@@ -481,6 +481,48 @@ export function formatRelative(iso: string): string {
   return formatDate(iso);
 }
 
+/**
+ * A weekday and time a seller can read at a glance — "Monday at 18:00", or
+ * "today at 21:00" when it's near enough not to need naming.
+ *
+ * Rendered in UTC rather than the browser's timezone, because that is the
+ * clock a store's opening hours are written on: Ghana keeps GMT year-round,
+ * and the backend reads the schedule the same way. Formatting these instants
+ * locally would have a dashboard opened abroad report a closing time that
+ * contradicts the 21:00 the seller typed two inches higher.
+ *
+ * Lives here rather than beside the hours editor because the store panel's top
+ * block answers "when do I start taking orders again?" with the same string,
+ * and two formatters for one instant is how the two blocks drift apart.
+ */
+export function formatWhen(iso: string): string {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return "—";
+  const clock = moment.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+  });
+  const days = Math.round(
+    (dayStartUtc(moment) - dayStartUtc(new Date())) / 86_400_000,
+  );
+  if (days === 0) return `today at ${clock}`;
+  if (days === 1) return `tomorrow at ${clock}`;
+  const weekday = moment.toLocaleDateString(undefined, {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+  return `${weekday} at ${clock}`;
+}
+
+function dayStartUtc(moment: Date): number {
+  return Date.UTC(
+    moment.getUTCFullYear(),
+    moment.getUTCMonth(),
+    moment.getUTCDate(),
+  );
+}
+
 /** The exact moment, for the `title` behind a relative time. */
 export function formatClock(iso: string): string {
   const date = new Date(iso);

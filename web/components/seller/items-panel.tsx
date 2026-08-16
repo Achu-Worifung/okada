@@ -20,6 +20,7 @@ import {
 import {
   draftsFromItem,
   matrixProblem,
+  optionVariants,
   priceFrom,
   toVariantInput,
   type DraftVariant,
@@ -57,6 +58,18 @@ function priceProblem(raw: string): string | null {
   if (Number.isNaN(value)) return "Use numbers only, like 35 or 35.50.";
   if (value <= 0) return "A price has to be more than GH₵ 0.";
   if (value > 100000) return "That price looks wrong — check it.";
+  return null;
+}
+
+/** A flat item's shelf count. Blank is valid and means "don't count this" —
+ *  the same rule the variant matrix applies to each of its rows. */
+function stockProblem(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const value = Number(trimmed);
+  if (!Number.isInteger(value) || value < 0) {
+    return "Stock has to be a whole number, or blank if you don't count it.";
+  }
   return null;
 }
 
@@ -228,12 +241,22 @@ function ItemForm({
   const [lowStockAt, setLowStockAt] = useState(
     String(initial?.low_stock_at ?? 5),
   );
+  // A flat item's shelf count, blank when the seller doesn't count it — the
+  // jollof case, and the reason this is not a required field. An item with
+  // options is counted per option in the matrix below instead.
+  const [stock, setStock] = useState(
+    initial && !initial.has_options && initial.total_stock !== null
+      ? String(initial.total_stock)
+      : "",
+  );
   // Options stay folded away until asked for. Most of this marketplace sells
   // one thing at one price, and a variant matrix unfurled above the Save button
   // makes the simple case look like the complicated one.
-  const [showOptions, setShowOptions] = useState(
-    (initial?.attribute_selection.length ?? 0) > 0,
-  );
+  //
+  // Keyed off has_options rather than the ticked attributes: an item can carry
+  // variants the editor never generated (posted straight to the API), and
+  // opening those in flat mode would offer to overwrite them with one number.
+  const [showOptions, setShowOptions] = useState(initial?.has_options ?? false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -248,9 +271,12 @@ function ItemForm({
       setProblem(bad);
       return;
     }
-    const matrixBad = matrixProblem(variants);
-    if (matrixBad) {
-      setProblem(matrixBad);
+    // Each mode validates only the field it is about to send. A matrix left
+    // behind in state by a seller who folded the options away is not something
+    // to block the save on — it isn't going anywhere.
+    const modeBad = showOptions ? matrixProblem(variants) : stockProblem(stock);
+    if (modeBad) {
+      setProblem(modeBad);
       return;
     }
     setProblem(null);
@@ -264,7 +290,16 @@ function ItemForm({
       // Always sent on an edit — including as empty lists, which is how a
       // seller removes the options from an item that no longer has any.
       attribute_selection: selection,
-      variants: toVariantInput(variants),
+      // Empty in flat mode, which is how a seller takes the options back off an
+      // item — and what leaves the stock counter as the only variant.
+      variants: showOptions ? toVariantInput(variants) : [],
+      // Only in the flat case. With options the count belongs to each one, and
+      // the API refuses an item-level count alongside them — including a null,
+      // which would read as "stop counting" for a matrix that isn't the flat
+      // counter. The variants above already clear it on the way in.
+      ...(showOptions
+        ? {}
+        : { stock: stock.trim() === "" ? null : Number(stock.trim()) }),
     });
     setBusy(false);
     if (ok && !initial) {
@@ -274,6 +309,7 @@ function ItemForm({
       setCategory("");
       setSelection([]);
       setVariants([]);
+      setStock("");
       setShowOptions(false);
     }
   }
@@ -356,10 +392,36 @@ function ItemForm({
             )}
           </>
         ) : (
-          <QuietButton onClick={() => setShowOptions(true)}>
-            <Icon name="plus" size={17} strokeWidth={2.4} />
-            Sell this in sizes, colours or portions
-          </QuietButton>
+          <div className="flex flex-col gap-5">
+            {/* Counting is opt-in, and blank is the default for a reason: a
+                kitchen doesn't count plates of jollof, a phone shop counts
+                every handset. Neither should be made to work the other's way. */}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="Stock"
+                hint="Leave blank if you don't count it."
+                value={stock}
+                onChange={setStock}
+                inputMode="numeric"
+                placeholder="—"
+              />
+              {stock.trim() !== "" && (
+                <Field
+                  label="Warn me at"
+                  hint="Flagged on the overview at or below this."
+                  value={lowStockAt}
+                  onChange={setLowStockAt}
+                  inputMode="numeric"
+                />
+              )}
+            </div>
+            <div>
+              <QuietButton onClick={() => setShowOptions(true)}>
+                <Icon name="plus" size={17} strokeWidth={2.4} />
+                Sell this in sizes, colours or portions
+              </QuietButton>
+            </div>
+          </div>
         )}
       </div>
 
@@ -511,15 +573,15 @@ function ItemRow({
           <span className="flex-none text-body font-bold text-ink tabular-nums">
             {/* With options the prices differ, so the one number shown is the
                 cheapest — the same "from" price the shop screen quotes. */}
-            {item.variants.length > 0 && priceFrom(item.variants) !== null
+            {item.has_options && priceFrom(item.variants) !== null
               ? `from ${money(priceFrom(item.variants)!)}`
               : money(item.price)}
           </span>
         </div>
-        {item.variants.length > 0 && (
+        {(item.has_options || item.total_stock !== null) && (
           <p className="mt-1">
             <VariantSummary
-              count={item.variants.length}
+              count={optionVariants(item.variants).length}
               stock={item.total_stock}
             />
           </p>

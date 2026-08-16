@@ -356,7 +356,11 @@ function Cell({
   );
 }
 
-/** The plain-language summary a collapsed item shows: "3 sizes · 12 in stock". */
+/** The plain-language summary a collapsed item shows: "3 options · 12 in stock".
+ *
+ *  A flat item that counts its shelf has a stock line and no options, so the
+ *  count is omitted rather than reported as "1 option" — the seller never made
+ *  an option, and being told they have one reads as a bug. */
 export function VariantSummary({
   count,
   stock,
@@ -364,11 +368,12 @@ export function VariantSummary({
   count: number;
   stock: number | null;
 }) {
-  if (count === 0) return null;
+  if (count === 0 && stock === null) return null;
   return (
     <span className="text-small font-semibold text-muted">
-      {count} option{count === 1 ? "" : "s"}
-      {stock !== null && ` · ${stock} in stock`}
+      {count > 0 && `${count} option${count === 1 ? "" : "s"}`}
+      {count > 0 && stock !== null && " · "}
+      {stock !== null && `${stock} in stock`}
     </span>
   );
 }

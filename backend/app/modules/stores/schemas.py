@@ -183,6 +183,10 @@ class VariantRead(BaseModel):
     image_set_id: uuid.UUID | None
     label: str
     in_stock: bool
+    # True for a flat item's stock counter — a row to count, not an option to
+    # offer. A client that renders a chooser must skip it; ``has_options`` on
+    # the item is the pre-answered version of that question.
+    is_default: bool
 
 
 class ItemAttributeSelection(BaseModel):
@@ -310,6 +314,11 @@ class StoreItemCreate(BaseModel):
     category: StoreCategory | None = None
     is_available: bool = True
     low_stock_at: int = Field(default=5, ge=0, le=10000)
+    # How many of a *flat* item are on the shelf, or None to not count them —
+    # the jollof seller leaves it out, the electronics seller fills it in. Only
+    # for items with no variants: one that has them counts per combination, and
+    # sending both is refused rather than silently resolved.
+    stock: int | None = Field(default=None, ge=0)
     # Both optional: an item with neither is the flat item this API has always
     # taken, and the dashboard's "just a name and a price" path still posts
     # exactly that.
@@ -326,6 +335,10 @@ class StoreItemUpdate(BaseModel):
     category: StoreCategory | None = None
     is_available: bool | None = None
     low_stock_at: int | None = Field(default=None, ge=0, le=10000)
+    # A flat item's shelf count. Unlike the fields above, an explicit null is
+    # meaningful here — it means "stop counting" — so the service reads
+    # ``model_fields_set`` rather than the value to tell that from "leave it".
+    stock: int | None = Field(default=None, ge=0)
     # Supplying either one *replaces* the whole set — the editor always sends
     # the full matrix it is showing, and a partial merge of a cartesian product
     # is not something a seller could predict. Omit them to leave both alone,
@@ -354,8 +367,13 @@ class StoreItemRead(BaseModel):
     attribute_selection: list[ItemAttributeSelection] = []
     variants: list[VariantRead] = []
     image_sets: list[ItemImageSetRead] = []
-    # None when nothing is counted — see StoreItem.total_stock.
+    # None when nothing is counted — see StoreItem.total_stock. For a flat item
+    # that counts, this is the whole answer: its one stock variant's count.
     total_stock: int | None = None
+    # Whether to make the customer choose before adding to a cart. Answered here
+    # rather than left to each client to infer from the variant list, which a
+    # flat item's stock counter would otherwise make look like an option.
+    has_options: bool = False
 
 
 class StoreRead(BaseModel):

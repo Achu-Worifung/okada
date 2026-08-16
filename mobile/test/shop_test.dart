@@ -83,6 +83,31 @@ ItemVariant _variant(
       inStock: stock == null || stock > 0,
     );
 
+/// A flat item carrying the one optionless variant its stock is counted on —
+/// no attributes, nothing to pick, just a number on a shelf.
+StoreItem _countedFlatItem({required int stock}) => StoreItem(
+      id: 'i-cooker',
+      storeId: _store.id,
+      name: 'Rice cooker',
+      description: null,
+      price: 400,
+      photoPath: null,
+      category: null,
+      isAvailable: true,
+      variants: [
+        ItemVariant(
+          id: 'v-stock',
+          sku: '__stock__',
+          optionValues: const {},
+          price: 400,
+          stock: stock,
+          isActive: true,
+          inStock: stock > 0,
+          isDefault: true,
+        ),
+      ],
+    );
+
 StoreItem _optionItem({
   List<ItemVariant>? variants,
   List<ItemOption>? options,
@@ -266,6 +291,39 @@ void main() {
       expect(flat.displayPrice, 12.5);
       expect(flat.priceVaries, isFalse);
       expect(flat.canOrder, isTrue);
+    });
+
+    test('a flat item that counts its stock is still not a choice', () {
+      // A phone shop tracking handsets. The variant exists to hold the number,
+      // and putting a chooser over it would ask the customer to confirm the
+      // only thing on the shelf.
+      final counted = _countedFlatItem(stock: 4);
+      expect(counted.hasOptions, isFalse);
+      expect(counted.stockVariant?.id, 'v-stock');
+      expect(counted.displayPrice, 400);
+      expect(counted.priceVaries, isFalse,
+          reason: 'one price, so the row must not hedge with "from"');
+      expect(counted.canOrder, isTrue);
+    });
+
+    test('a flat item sells out when its counter empties', () {
+      // `is_available` still says the seller lists it — the row greys out
+      // because the count reached zero, exactly as a Large would.
+      final counted = _countedFlatItem(stock: 0);
+      expect(counted.hasOptions, isFalse);
+      expect(counted.canOrder, isFalse);
+    });
+
+    test("a counter's line is keyed and named like the flat item it is", () {
+      // The catalog stepper addresses a line by item id, so a seller switching
+      // stock counting on must not be something a customer can feel.
+      final counted = _countedFlatItem(stock: 4);
+      final line =
+          CartLine(item: counted, variant: counted.stockVariant, quantity: 2);
+      expect(line.key, counted.id);
+      expect(line.name, 'Rice cooker', reason: 'no dangling " · "');
+      expect(line.unitPrice, 400);
+      expect(line.available, 4, reason: 'the stepper caps on what is left');
     });
 
     test('values the seller has since deleted are not offered', () {

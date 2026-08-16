@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Button,
   Field,
+  formatWhen,
   Notice,
   QuietButton,
   SectionTitle,
@@ -95,6 +96,14 @@ function readDraft(storeId: string): Draft | null {
  *    line of copy about opening are read off it. Deriving them separately is
  *    how the panel came to say "Saved. You can open for orders now." beside a
  *    dead button on an unconfirmed account.
+ *  - **Two states, two vocabularies.** `is_open` is the switch the seller
+ *    flipped; `is_open_now` is whether an order can actually land, which the
+ *    opening hours and any pause also decide. The switch is *open / closed*
+ *    ("Open for orders", "Close store"); the moment is *taking orders / not*.
+ *    Spending the word "open" on both is what had a green block reading
+ *    "You're open" beside a header chip reading "Closed" — so the green, the
+ *    chip and {@link TradingLine} all read the moment, and nothing on this
+ *    panel says "you're open" bare.
  *  - **Typing is never lost.** The form is a draft in `sessionStorage`, not
  *    component state, so switching to Orders and back — which unmounts this
  *    panel — returns the seller to what they wrote. They are on a phone,
@@ -137,6 +146,11 @@ export function StorePanel({
   const [toggling, setToggling] = useState(false);
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [justOpened, setJustOpened] = useState(false);
+  // Reported up by {@link OpeningHoursEditor}. The schedule is a second form
+  // with its own Save, and `blockers` could not see it: a seller could write
+  // out a week, leave it unsaved, scroll up and open the store — which trades
+  // on the schedule the *server* holds, not the one they were looking at.
+  const [hoursDirty, setHoursDirty] = useState(false);
 
   const dirty = !same(draft, saved);
 
@@ -194,9 +208,14 @@ export function StorePanel({
     // Unsaved edits block *opening* but not closing: opening publishes what the
     // server has, so going live with edits still in the form would put the old
     // address in front of customers. Closing publishes nothing.
-    if (dirty) list.unshift("save your changes first");
+    //
+    // Both forms on this panel, not just this one. Named apart rather than as
+    // one "save your changes", because the two Saves are a screen from each
+    // other and the seller has to be told which one they haven't pressed.
+    if (hoursDirty) list.unshift("save your opening hours");
+    if (dirty) list.unshift("save your store details");
     return list;
-  }, [remaining, dirty]);
+  }, [remaining, dirty, hoursDirty]);
 
   const canOpen = blockers.length === 0;
   const blockerId = "store-open-blockers";
@@ -252,7 +271,12 @@ export function StorePanel({
       });
       onChanged(updated);
       setConfirmingClose(false);
-      setJustOpened(updated.is_open && !store.is_open);
+      // Keyed to the moment, not the switch: the wipe marks "customers can
+      // order from you now", which is what the tint it paints means. Opening a
+      // store outside its own hours changes the switch and nothing else, and
+      // celebrating that would be the panel's old habit of congratulating the
+      // seller for something that hasn't happened.
+      setJustOpened(updated.is_open_now && !store.is_open_now);
       // No success notice: the block this button sits in *is* the answer, and
       // it rewrites itself. Saying it a second time two inches lower is how
       // the open state came to state the same sentence three times on one
@@ -284,13 +308,27 @@ export function StorePanel({
               : undefined
           }
         >
-          {remaining.length > 0 ? "Before you open" : "Open for orders"}
+          {/* Once the store is open the heading reads the *moment*, same as the
+              header chip and the line below it — a section titled "Taking
+              orders" above a block explaining that you aren't is the same
+              contradiction one size smaller. While it's closed the heading is
+              the goal instead, because the button under it is the way there. */}
+          {remaining.length > 0
+            ? "Before you open"
+            : !store.is_open
+              ? "Open for orders"
+              : store.is_open_now
+                ? "Taking orders"
+                : "Not taking orders"}
         </SectionTitle>
 
+        {/* Signal Tint means go/active/live, so it follows `is_open_now` — a
+            store the schedule has shut is not live, whatever the switch says.
+            Keyed to the same fact, so the block remounts when it changes. */}
         <div
-          key={store.is_open ? "open" : "closed"}
+          key={store.is_open_now ? "trading" : "not-trading"}
           className={`relative mt-3 overflow-hidden rounded-card border p-5 ${
-            store.is_open
+            store.is_open_now
               ? "border-tint-border bg-tint"
               : "border-border bg-surface"
           }`}
@@ -299,7 +337,7 @@ export function StorePanel({
               store — the one moment on this panel worth marking. It animates a
               colour the block keeps, so a reduced-motion or headless render
               simply shows it already there. */}
-          {justOpened && store.is_open && (
+          {justOpened && store.is_open_now && (
             <span
               aria-hidden="true"
               className="tint-wipe pointer-events-none absolute inset-0 bg-tint"
@@ -362,7 +400,8 @@ export function StorePanel({
                       Close the store? Customers can&rsquo;t place new orders
                       until you open again. Orders already placed still need
                       finishing.
-                      {dirty && " Your unsaved changes stay where they are."}
+                      {(dirty || hoursDirty) &&
+                        " Your unsaved changes stay where they are."}
                     </p>
                     <Button
                       type="button"
@@ -530,6 +569,7 @@ export function StorePanel({
           token={token}
           store={store}
           onChanged={onChanged}
+          onDirtyChange={setHoursDirty}
           onAuthError={onAuthError}
         />
       </section>
@@ -580,32 +620,65 @@ export function StorePanel({
 
 /* ----------------------------------------------------------------- pieces --- */
 
-/** What a fully set-up store's top block says instead of the checklist. */
+/**
+ * What a fully set-up store's top block says instead of the checklist.
+ *
+ * Every branch answers one question — *can a customer order from me right now,
+ * and if not, when?* — and answers it in full. The second half used to be
+ * missing: the block reported a state and left the seller to find `opens_next`
+ * three sections lower, in the one place they had no reason to look while
+ * reading the block that had just told them they were shut.
+ */
 function TradingLine({ store }: { store: Store }) {
   if (!store.is_open) {
     return (
       <p className="text-small text-secondary">
-        You&rsquo;re set up. Open whenever you&rsquo;re ready to take orders.
+        Customers can&rsquo;t order from you while you&rsquo;re closed. Open
+        whenever you&rsquo;re ready.
       </p>
     );
   }
+
   if (store.is_open_now) {
     return (
-      <p className="inline-flex items-center gap-2 text-small font-semibold text-tint-ink">
-        <Icon
-          name="check"
-          size={16}
-          strokeWidth={2.6}
-          className="mark-in flex-none"
-        />
-        Customers can order from you right now.
-      </p>
+      <div>
+        <p className="inline-flex items-center gap-2 text-small font-semibold text-tint-ink">
+          <Icon
+            name="check"
+            size={16}
+            strokeWidth={2.6}
+            className="mark-in flex-none"
+          />
+          Customers can order from you right now.
+        </p>
+        {store.closes_next && (
+          // Tint Ink rather than a neutral gray: the Darker-Hue Rule holds for
+          // the quiet line on a tinted surface too.
+          <p className="mt-1 text-micro text-tint-ink">
+            You stop taking orders {formatWhen(store.closes_next)}.
+          </p>
+        )}
+      </div>
     );
   }
+
+  // Open, but not trading: paused, or outside the hours. Both are recoverable
+  // and both have a time attached, so both say when.
+  const resumes = store.opens_next ? formatWhen(store.opens_next) : null;
+
   return (
-    <p className="text-small text-tint-ink">
-      You&rsquo;re open — your opening hours have you shut at the moment.
-    </p>
+    <div>
+      <p className="text-small font-semibold text-ink">
+        {store.closed_until
+          ? "You’re paused — customers can’t order right now."
+          : "Your opening hours have you closed right now."}
+      </p>
+      <p className="mt-1 text-micro text-muted">
+        {resumes !== null
+          ? `You start taking orders again ${resumes}.`
+          : "Nothing in your opening hours starts you again — check them below."}
+      </p>
+    </div>
   );
 }
 

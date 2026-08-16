@@ -322,7 +322,12 @@ class SellerStatsService:
         variants = await self._session.execute(
             select(func.count(StoreItemVariant.id))
             .join(StoreItem, StoreItem.id == StoreItemVariant.item_id)
-            .where(StoreItem.store_id == store_id)
+            # Options the seller offers, so not the stock counters: a flat item
+            # that started counting has not grown an option to choose from.
+            .where(
+                StoreItem.store_id == store_id,
+                StoreItemVariant.is_default.is_(False),
+            )
         )
         return CatalogSummary(
             items=int(total or 0),

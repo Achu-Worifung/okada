@@ -482,3 +482,225 @@ async def test_untracked_stock_is_not_zero_stock(client: AsyncClient) -> None:
     assert body["total_stock"] is None
     # Nothing counted means everything is orderable.
     assert all(v["in_stock"] for v in body["variants"])
+
+
+# --- flat items that count their stock -------------------------------------
+#
+# Stock lives on the variant, so a flat item — a fridge, a phone — had nowhere
+# to put a number. It now materializes one optionless variant to hold it. The
+# thing these tests pin is that the counter never surfaces as an *option*:
+# sellers didn't create one, and customers must not be asked to pick it.
+
+
+async def test_a_flat_item_can_count_its_stock(client: AsyncClient) -> None:
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": 'Samsung 43" TV', "price": 2400.0, "stock": 4},
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+
+    assert body["total_stock"] == 4
+    # Counted, but still not something anyone chooses between.
+    assert body["has_options"] is False
+    assert len(body["variants"]) == 1
+    counter = body["variants"][0]
+    assert counter["is_default"] is True
+    assert counter["option_values"] == {}
+    assert counter["label"] == ""
+    # Priced like the item, because that is the price anyone pays.
+    assert counter["price"] == 2400.0
+
+
+async def test_a_flat_item_counts_nothing_by_default(client: AsyncClient) -> None:
+    """The jollof case. Omitting stock must not invent a counter."""
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Jollof", "price": 35.0},
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["variants"] == []
+    assert created.json()["total_stock"] is None
+    assert created.json()["has_options"] is False
+
+
+async def test_the_counter_keeps_its_id_when_the_item_is_re_saved(
+    client: AsyncClient,
+) -> None:
+    """The editor re-sends an empty matrix on every save of a flat item.
+
+    Recreating the counter each time would hand it a new id and cut every past
+    order's line loose from it, so the row has to survive.
+    """
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Kettle", "price": 180.0, "stock": 9},
+        headers=headers,
+    )
+    first = created.json()["variants"][0]["id"]
+
+    saved = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={
+            "name": "Electric kettle",
+            "price": 190.0,
+            "attribute_selection": [],
+            "variants": [],
+            "stock": 7,
+        },
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert len(body["variants"]) == 1
+    assert body["variants"][0]["id"] == first, "same row, re-counted"
+    assert body["total_stock"] == 7
+    # The counter's price follows the item's — it is what a customer is charged.
+    assert body["variants"][0]["price"] == 190.0
+
+
+async def test_a_re_priced_flat_item_re_prices_its_counter(
+    client: AsyncClient,
+) -> None:
+    """A quick inline edit sends the price and nothing else."""
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Fan", "price": 260.0, "stock": 3},
+        headers=headers,
+    )
+    saved = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={"price": 300.0},
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["variants"][0]["price"] == 300.0
+    assert saved.json()["total_stock"] == 3, "untouched by a re-price"
+
+
+async def test_a_seller_can_stop_counting(client: AsyncClient) -> None:
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Blender", "price": 320.0, "stock": 6},
+        headers=headers,
+    )
+    stopped = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={"stock": None},
+        headers=headers,
+    )
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["variants"] == []
+    assert stopped.json()["total_stock"] is None
+
+
+async def test_omitting_stock_leaves_the_count_alone(client: AsyncClient) -> None:
+    """Null means "stop counting"; absent means "don't touch it"."""
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Iron", "price": 140.0, "stock": 5},
+        headers=headers,
+    )
+    renamed = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={"name": "Steam iron"},
+        headers=headers,
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["total_stock"] == 5
+
+
+async def test_giving_a_counted_item_real_options_retires_the_counter(
+    client: AsyncClient,
+) -> None:
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Tee", "price": 60.0, "stock": 12},
+        headers=headers,
+    )
+    grown = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={
+            "attribute_selection": [
+                {"name": "Size", "type": "select", "selected": ["S", "M"]}
+            ],
+            "variants": [
+                {"sku": "S", "option_values": {"Size": "S"}, "price": 60.0, "stock": 4},
+                {"sku": "M", "option_values": {"Size": "M"}, "price": 60.0, "stock": 8},
+            ],
+        },
+        headers=headers,
+    )
+    assert grown.status_code == 200, grown.text
+    body = grown.json()
+    assert {v["sku"] for v in body["variants"]} == {"S", "M"}
+    assert body["has_options"] is True
+    assert body["total_stock"] == 12  # 4 + 8, counted per option now
+
+
+async def test_counting_an_item_that_has_options_is_refused(
+    client: AsyncClient,
+) -> None:
+    """Silently ignoring it would leave the seller thinking they set a number."""
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={
+            "name": "Jollof",
+            "price": 35.0,
+            "variants": [
+                {"sku": "REG", "option_values": {"Portion": "Regular"}, "price": 35.0}
+            ],
+        },
+        headers=headers,
+    )
+    denied = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={"stock": 10},
+        headers=headers,
+    )
+    assert denied.status_code == 422, denied.text
+    assert "counted per option" in denied.text
+
+
+async def test_the_counter_cannot_be_hijacked_into_an_option(
+    client: AsyncClient,
+) -> None:
+    """A matrix row that lands on the counter's SKU is a real option.
+
+    The reserved SKU is an implementation detail, not a back door: anything the
+    editor sends is a combination customers choose between.
+    """
+    headers = await register_seller(client)
+    created = await client.post(
+        f"{_API}/items",
+        json={"name": "Mug", "price": 25.0, "stock": 5},
+        headers=headers,
+    )
+    saved = await client.put(
+        f"{_API}/items/{created.json()['id']}",
+        json={
+            "variants": [
+                {
+                    "sku": "__stock__",
+                    "option_values": {"Colour": "blue"},
+                    "price": 25.0,
+                }
+            ]
+        },
+        headers=headers,
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert len(body["variants"]) == 1
+    assert body["variants"][0]["is_default"] is False
+    assert body["has_options"] is True

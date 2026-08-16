@@ -313,8 +313,13 @@ function SignedIn({
       status={{
         // is_open_now, not is_open: the chip answers "can a customer order
         // from me this minute", which the hours and any pause also decide.
+        //
+        // And it says *taking orders*, not *open*. "Open" is the switch on the
+        // Store tab; this is the moment. One word for both had the chip reading
+        // "Closed" beside a block reading "You're open" — see StorePanel, which
+        // owns the same distinction from the other side.
         tone: store.is_open_now ? "live" : "neutral",
-        label: store.is_open_now ? "Open" : "Closed",
+        label: store.is_open_now ? "Taking orders" : "Closed",
       }}
       email={seller.email}
       links={LINKS}

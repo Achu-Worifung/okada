@@ -342,7 +342,9 @@ class _ItemRow extends ConsumerWidget {
 
     // Asked *after* the cart-replacement question, so a customer who backs out
     // of that one is never made to pick a size for an item they then lose.
-    ItemVariant? variant;
+    // A flat item that counts its stock resolves to its counter without asking
+    // anything: carrying it makes the line cap at what is actually left.
+    ItemVariant? variant = item.stockVariant;
     if (item.hasOptions) {
       if (!context.mounted) return;
       variant = await chooseOptions(context, item);
@@ -439,8 +441,9 @@ class _ItemRow extends ConsumerWidget {
           QuantityStepper(
             quantity: quantity,
             itemName: item.name,
-            onAdd: () =>
-                ref.read(cartControllerProvider.notifier).add(item, store),
+            onAdd: () => ref
+                .read(cartControllerProvider.notifier)
+                .add(item, store, variant: item.stockVariant),
             onRemove: () =>
                 ref.read(cartControllerProvider.notifier).decrement(item.id),
           ),
