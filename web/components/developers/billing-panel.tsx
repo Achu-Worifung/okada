@@ -52,7 +52,7 @@ export function BillingPanel({
   if (methods === null) {
     return (
       <section>
-        <h2 className="text-h3 text-ink">Billing</h2>
+        <h2 className="text-heading text-ink">Billing</h2>
         <div className="mt-5">
           <Notice tone="error">
             Could not load your billing accounts, so this panel can&rsquo;t tell
@@ -68,7 +68,7 @@ export function BillingPanel({
   return (
     <section>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-h3 text-ink">Billing</h2>
+        <h2 className="text-heading text-ink">Billing</h2>
         {methods.length > 0 && (
           <p className="text-small text-muted">
             {methods.length} account{methods.length === 1 ? "" : "s"}

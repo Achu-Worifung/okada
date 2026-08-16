@@ -56,6 +56,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#0d2317",
   colorScheme: "light",
+  // The console's bottom tab bar pads itself with env(safe-area-inset-bottom)
+  // so it clears the home indicator. Without `cover` that inset resolves to 0
+  // on every device, so the padding was decorative and the bar sat under the
+  // indicator. `page` below takes the insets on the sides to match.
+  viewportFit: "cover",
 };
 
 /**

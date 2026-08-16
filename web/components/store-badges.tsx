@@ -54,7 +54,7 @@ function Badge({
         <span className="text-[0.625rem] font-medium tracking-[0.04em] opacity-80">
           {site.stores.published ? eyebrow : soonEyebrow}
         </span>
-        <span className="mt-[3px] text-[1.0625rem] font-bold tracking-[-0.01em]">
+        <span className="mt-[3px] text-[1.0625rem] font-bold tracking-label">
           {wordmark}
         </span>
       </span>

@@ -16,7 +16,11 @@ import {
   type ShellTab,
 } from "@/components/app-shell";
 import { ConsoleShell } from "@/components/developers/console-shell";
-import { Notice, QuietButton } from "@/components/developers/ui";
+import {
+  Notice,
+  QuietButton,
+  scrollBehavior,
+} from "@/components/developers/ui";
 import { VerifyEmailBanner } from "@/components/verify-banner";
 import {
   ApiError,
@@ -49,6 +53,7 @@ type Tab = (typeof TABS)[number]["id"];
 
 const isTab = (value: string): value is Tab =>
   TABS.some((tab) => tab.id === value);
+
 
 /**
  * The seller dashboard.
@@ -157,13 +162,40 @@ export function SellerConsole() {
     return () => window.removeEventListener("hashchange", apply);
   }, []);
 
-  const selectTab = useCallback((next: Tab) => {
-    setTab(next);
-    window.history.replaceState(null, "", `#${next}`);
-    // Landing halfway down the previous panel is disorienting when the panels
-    // are different lengths.
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+  const selectTab = useCallback(
+    (next: Tab, { toTop = true }: { toTop?: boolean } = {}) => {
+      setTab(next);
+      window.history.replaceState(null, "", `#${next}`);
+      // Landing halfway down the previous panel is disorienting when the panels
+      // are different lengths — unless the caller is on its way to something
+      // further down, in which case scrolling to the top first is a fight.
+      if (toTop) window.scrollTo({ top: 0, behavior: scrollBehavior() });
+    },
+    [],
+  );
+
+  /**
+   * Open the queue at one particular order.
+   *
+   * The card does not exist at the moment of the click — the tab switch has to
+   * commit and the queue has to render first. So the id is only recorded here,
+   * and {@link OrdersPanel} does the scrolling from its own effect, which by
+   * definition runs after its cards are in the document. Waiting on animation
+   * frames instead was both a guess and a trap: `requestAnimationFrame` does
+   * not fire in a backgrounded tab, so a seller who tapped an order and glanced
+   * at another app came back to a queue that had never moved.
+   */
+  const [pendingOrder, setPendingOrder] = useState<string | null>(null);
+
+  const openOrder = useCallback(
+    (orderId: string) => {
+      selectTab("orders", { toTop: false });
+      setPendingOrder(orderId);
+    },
+    [selectTab],
+  );
+
+  const clearPendingOrder = useCallback(() => setPendingOrder(null), []);
 
   // The confirmation link opens in the mail client's tab, not this one. Re-ask
   // on the way back, and only while the answer can still change — otherwise a
@@ -252,6 +284,9 @@ export function SellerConsole() {
       items={items}
       tab={tab}
       onSelectTab={selectTab}
+      onOpenOrder={openOrder}
+      pendingOrder={pendingOrder}
+      onPendingOrderHandled={clearPendingOrder}
       onStoreChanged={setStore}
       onSellerChanged={setSeller}
       onItemsChanged={refreshItems}
@@ -271,6 +306,9 @@ function SignedIn({
   items,
   tab,
   onSelectTab,
+  onOpenOrder,
+  pendingOrder,
+  onPendingOrderHandled,
   onStoreChanged,
   onSellerChanged,
   onItemsChanged,
@@ -284,6 +322,10 @@ function SignedIn({
   items: StoreItem[];
   tab: Tab;
   onSelectTab: (tab: Tab) => void;
+  onOpenOrder: (orderId: string) => void;
+  /** An order the queue should scroll to and focus once it has rendered. */
+  pendingOrder: string | null;
+  onPendingOrderHandled: () => void;
   onStoreChanged: (store: Store) => void;
   onSellerChanged: (seller: Seller) => void;
   onItemsChanged: () => void;
@@ -357,12 +399,15 @@ function SignedIn({
           storeName={store.name}
           orders={orders.orders}
           onSelectTab={onSelectTab}
+          onOpenOrder={onOpenOrder}
           onAuthError={onSignOut}
         />
       )}
       {tab === "orders" && (
         <OrdersPanel
           token={token}
+          focusOrder={pendingOrder}
+          onFocusOrderHandled={onPendingOrderHandled}
           orders={orders.orders}
           loading={orders.loading}
           error={orders.error}

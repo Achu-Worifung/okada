@@ -214,7 +214,9 @@ export function AppShell<Id extends string>({
         <nav
           role="tablist"
           aria-label="Dashboard sections"
-          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-divider bg-surface pb-[env(safe-area-inset-bottom)]"
+          // Full-bleed, so it takes the insets on three sides itself: the
+          // bottom for the home indicator, the sides for a landscape notch.
+          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-divider bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
         >
           {tabs.map((tab, index) => {
             const selected = tab.id === current;

@@ -316,7 +316,7 @@ function RolePicker({
   const name = useId();
   return (
     <fieldset className="mt-6" disabled={disabled}>
-      <legend className="text-small font-bold tracking-[-0.01em] text-on-field">
+      <legend className="text-small font-bold tracking-label text-on-field">
         I&rsquo;m joining as
       </legend>
       <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-field border border-field-line bg-field-raise p-1">
@@ -378,7 +378,7 @@ function TextField({
     <div>
       <label
         htmlFor={id}
-        className="block text-micro font-bold tracking-[-0.01em] text-on-field-secondary"
+        className="block text-micro font-bold tracking-label text-on-field-secondary"
       >
         {label}
       </label>

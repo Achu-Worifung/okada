@@ -37,7 +37,7 @@ export function SiteFooter() {
           <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {footer.columns.map((column) => (
               <div key={column.title}>
-                <h2 className="text-small font-extrabold tracking-[-0.01em] text-on-field">
+                <h2 className="text-small font-extrabold tracking-label text-on-field">
                   {column.title}
                 </h2>
                 {/* py-3 on the anchors, not gaps between them: the hit area

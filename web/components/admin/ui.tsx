@@ -39,9 +39,9 @@ export function StatCard({
         </p>
         <Icon name={icon} size={18} strokeWidth={2} className={accent} />
       </div>
-      <p className="mt-3 text-h3 font-extrabold tracking-[-0.02em] text-ink">
-        {value}
-      </p>
+      {/* The same role as the seller dashboard's stat tile, so the same step:
+          a figure, not a heading. Tracking comes with it. */}
+      <p className="mt-3 text-title font-extrabold text-ink">{value}</p>
       {sub && <p className="mt-1 text-micro text-secondary">{sub}</p>}
     </div>
   );
@@ -522,7 +522,7 @@ export function Panel({
           {/* One heading scale across the console: this matches the Overview
               section headings rather than sitting at body size beside its own
               description. */}
-          <h2 className="text-h3 text-ink">{title}</h2>
+          <h2 className="text-heading text-ink">{title}</h2>
           {description && (
             <p className="measure mt-1.5 text-small text-secondary">{description}</p>
           )}

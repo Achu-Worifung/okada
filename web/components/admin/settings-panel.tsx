@@ -342,7 +342,7 @@ function FieldInput({
     <div className={changed ? "border-l-2 border-signal pl-4 -ml-[18px]" : undefined}>
       <label
         htmlFor={id}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         {field.label}
       </label>

@@ -176,7 +176,7 @@ export function AuthPanel({
                   hidden from assistive tech so the field isn't announced twice. */}
               <span
                 aria-hidden="true"
-                className="text-small font-bold tracking-[-0.01em] text-ink"
+                className="text-small font-bold tracking-label text-ink"
               >
                 Password
               </span>

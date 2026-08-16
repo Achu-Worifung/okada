@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * The three chart forms the seller's overview needs, drawn by hand.
@@ -28,6 +28,31 @@ import { useState } from "react";
 const money = (value: number) =>
   `GH₵ ${value.toLocaleString("en-GH", { maximumFractionDigits: 0 })}`;
 
+/**
+ * Which point the reader is asking about.
+ *
+ * Hover is a question only a mouse can ask. These sellers are on phones, and a
+ * chart whose figures exist only on hover has no figures at all on the device
+ * most of them own — so the same answer is reachable by tap and by drag, and a
+ * tap anywhere else puts it away again. Kept in one hook because two charts
+ * holding this state separately is two places for the two to drift.
+ */
+function useActivePoint() {
+  const [active, setActive] = useState<number | null>(null);
+  const frame = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (active === null) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!frame.current?.contains(event.target as Node)) setActive(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [active]);
+
+  return { active, setActive, frame };
+}
+
 /* ------------------------------------------------------------- area --- */
 
 export type Point = { label: string; value: number; caption?: string };
@@ -48,7 +73,7 @@ export function AreaChart({
   format?: (value: number) => string;
   height?: number;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  const { active, setActive, frame } = useActivePoint();
 
   const max = Math.max(...points.map((p) => p.value), 1);
   // A little headroom, so the tallest month doesn't touch the top edge.
@@ -63,7 +88,7 @@ export function AreaChart({
 
   return (
     <figure className="m-0">
-      <div className="relative">
+      <div className="relative" ref={frame}>
         <svg
           viewBox="0 0 100 40"
           preserveAspectRatio="none"
@@ -135,7 +160,7 @@ export function AreaChart({
 
         {shown && (
           <Tooltip
-            left={`${active! * step}%`}
+            at={points.length > 1 ? active! / (points.length - 1) : 0.5}
             title={shown.caption ?? shown.label}
             value={format(shown.value)}
           />
@@ -161,15 +186,15 @@ export function ColumnChart({
   format?: (value: number) => string;
   height?: number;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  const { active, setActive, frame } = useActivePoint();
   const max = Math.max(...points.map((p) => p.value), 1);
   const shown = active === null ? null : points[active];
 
   return (
     <figure className="m-0">
-      <div className="relative">
+      <div className="relative" ref={frame}>
         <div
-          className="flex items-end gap-[2px]"
+          className="flex items-end gap-0.5"
           style={{ height }}
           role="img"
           aria-label={`${points.length} days, busiest ${format(max)}`}
@@ -198,7 +223,7 @@ export function ColumnChart({
         />
         {shown && (
           <Tooltip
-            left={`${((active! + 0.5) / points.length) * 100}%`}
+            at={(active! + 0.5) / points.length}
             title={shown.caption ?? shown.label}
             value={format(shown.value)}
           />
@@ -273,9 +298,14 @@ export function BarList({
  * An invisible row of hit targets over a plot.
  *
  * Separate from the marks because a 2px line and a 4px-wide bar are impossible
- * to hover on a phone: the target is the whole column, full height, whatever
- * the mark inside it looks like. Focusable too, so the same numbers are
- * reachable from a keyboard.
+ * to hit on a phone: the target is the whole column, full height, whatever the
+ * mark inside it looks like.
+ *
+ * The pointer is read on the *row*, not on each column, so one set of handlers
+ * covers all three input methods: a mouse hovering, a finger tapping, and a
+ * thumb dragging across to scrub. `touch-action: pan-y` is what makes the last
+ * one safe — a sideways drag scrubs the chart, a downward one still scrolls the
+ * page, and the browser decides which is which rather than us guessing.
  */
 function HitRow({
   count,
@@ -286,10 +316,31 @@ function HitRow({
   onActive: (index: number | null) => void;
   label: (index: number) => string;
 }) {
+  const pick = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const { left, width } = event.currentTarget.getBoundingClientRect();
+      if (width === 0) return;
+      const ratio = (event.clientX - left) / width;
+      onActive(Math.min(count - 1, Math.max(0, Math.floor(ratio * count))));
+    },
+    [count, onActive],
+  );
+
   return (
     <div
-      className="absolute inset-0 flex"
-      onMouseLeave={() => onActive(null)}
+      // The tap highlight is a grey flash the width of the whole column on
+      // Android; the marker and the tooltip are the feedback here.
+      className="absolute inset-0 flex touch-pan-y [-webkit-tap-highlight-color:transparent]"
+      onPointerDown={pick}
+      // Fires on hover for a mouse and only while held for a finger, which is
+      // exactly the difference we want between the two.
+      onPointerMove={pick}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") onActive(null);
+      }}
+      // The browser took the gesture over to scroll the page; the reader is no
+      // longer asking about a point.
+      onPointerCancel={() => onActive(null)}
     >
       {Array.from({ length: count }, (_, index) => (
         <button
@@ -298,7 +349,6 @@ function HitRow({
           tabIndex={-1}
           aria-label={label(index)}
           className="h-full flex-1 cursor-default focus:outline-none"
-          onMouseEnter={() => onActive(index)}
           onFocus={() => onActive(index)}
           onBlur={() => onActive(null)}
         />
@@ -307,22 +357,33 @@ function HitRow({
   );
 }
 
+/**
+ * @param at Where along the plot the point sits, 0 to 1.
+ */
 function Tooltip({
-  left,
+  at,
   title,
   value,
 }: {
-  left: string;
+  at: number;
   title: string;
   value: string;
 }) {
+  // Centred on the point in the middle of the plot, anchored to the edge near
+  // either end. Centring everywhere put half the first month's tooltip outside
+  // the card, which on a phone is half of it outside the screen.
+  const position: React.CSSProperties =
+    at <= 0.12
+      ? { left: 0 }
+      : at >= 0.88
+        ? { right: 0 }
+        : { left: `${at * 100}%`, transform: "translateX(-50%)" };
+
   return (
     <div
       role="status"
-      // -translate-x-1/2 centres it on the point; the clamp keeps the first and
-      // last one from hanging off the panel.
-      className="pointer-events-none absolute bottom-full z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-field border border-border bg-surface px-2.5 py-1.5 shadow-[0_8px_20px_rgba(10,10,10,0.10)]"
-      style={{ left, maxWidth: "100%" }}
+      className="pointer-events-none absolute bottom-full z-10 mb-2 max-w-full whitespace-nowrap rounded-field border border-border bg-surface px-2.5 py-1.5 shadow-[0_8px_20px_rgba(10,10,10,0.10)]"
+      style={position}
     >
       <span className="block text-micro font-semibold text-muted">{title}</span>
       <span className="block text-small font-bold tabular-nums text-ink">

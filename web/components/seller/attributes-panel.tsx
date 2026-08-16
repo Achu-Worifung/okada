@@ -474,7 +474,7 @@ function AttributeRow({
           <span className="text-body font-semibold text-ink">
             {attribute.name}
           </span>
-          <span className="text-micro font-bold uppercase tracking-[0.04em] text-muted">
+          <span className="text-micro font-bold uppercase tracking-[0.06em] text-muted">
             {ATTRIBUTE_TYPES.find((t) => t.value === attribute.type)?.label}
           </span>
         </span>

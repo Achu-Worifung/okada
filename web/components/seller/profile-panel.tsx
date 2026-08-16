@@ -87,7 +87,7 @@ export function ProfilePanel({
     <div className="flex flex-col gap-10">
       <form onSubmit={saveContact} className="flex flex-col gap-5">
         <div>
-          <h2 className="text-h3 text-ink">Contact & alerts</h2>
+          <h2 className="text-heading text-ink">Contact & alerts</h2>
           <p className="mt-1.5 text-small text-secondary">
             We email — and, if you add a number, text — you when an order comes in.
           </p>
@@ -110,7 +110,7 @@ export function ProfilePanel({
       </form>
 
       <form onSubmit={savePassword} className="flex flex-col gap-5">
-        <h2 className="text-h3 text-ink">Password</h2>
+        <h2 className="text-heading text-ink">Password</h2>
         <Field
           label="Current password"
           type="password"

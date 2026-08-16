@@ -143,7 +143,7 @@ export function OverviewPanel({
       </section>
 
       <section className="mt-10" aria-label="Orders by status">
-        <h2 className="text-h3 text-ink">Orders by status</h2>
+        <h2 className="text-heading text-ink">Orders by status</h2>
         <p className="mt-1 text-small text-secondary">
           Every order on the platform, by the state it&rsquo;s in right now.
         </p>

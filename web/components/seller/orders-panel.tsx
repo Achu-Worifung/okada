@@ -8,6 +8,7 @@ import {
   StatusChip,
   formatClock,
   formatRelative,
+  scrollBehavior,
 } from "@/components/developers/ui";
 import { Icon } from "@/components/icons";
 import {
@@ -74,6 +75,8 @@ export function OrdersPanel({
   error,
   lastUpdated,
   refreshing,
+  focusOrder,
+  onFocusOrderHandled,
   onRefresh,
   onAuthError,
   onActionError,
@@ -84,6 +87,10 @@ export function OrdersPanel({
   error: string | null;
   lastUpdated: number | null;
   refreshing: boolean;
+  /** An order the overview asked to open. Scrolled to and focused once its
+   *  card is on screen; the panel says when it's done with it. */
+  focusOrder?: string | null;
+  onFocusOrderHandled?: () => void;
   onRefresh: () => void;
   onAuthError: () => void;
   onActionError: (message: string) => void;
@@ -122,6 +129,31 @@ export function OrdersPanel({
     const timer = window.setTimeout(() => setArrived(new Set()), 12000);
     return () => window.clearTimeout(timer);
   }, [orders, loading]);
+
+  // Arriving from the overview's queue list. This runs from the panel that owns
+  // the cards, so by the time it runs the card is in the document — no waiting,
+  // no polling. If the order is old enough to still be behind "Show more", the
+  // history is opened a step and the next render finds it.
+  useEffect(() => {
+    if (!focusOrder) return;
+    const card = document.getElementById(`order-${focusOrder}`);
+    if (!card) {
+      const known = orders.some((order) => order.id === focusOrder);
+      if (known && historyShown < orders.length) {
+        setHistoryShown((shown) => shown + HISTORY_STEP);
+        return;
+      }
+      // Not in this queue at all — it was delivered or cancelled out from
+      // under the tap. Stop looking rather than hold the request open.
+      onFocusOrderHandled?.();
+      return;
+    }
+    card.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    // Focus follows the scroll, so a keyboard carries on from the card it asked
+    // for rather than from the top of the queue.
+    card.focus({ preventScroll: true });
+    onFocusOrderHandled?.();
+  }, [focusOrder, orders, historyShown, onFocusOrderHandled]);
 
   if (loading) {
     return <OrdersSkeleton />;
@@ -335,7 +367,11 @@ function OrderCard({
 
   return (
     <article
-      className={`rounded-card border p-5 transition-colors duration-300 ${
+      // The overview's queue list scrolls here and moves focus here, so the
+      // card needs a name to be found by and clearance from the sticky bar.
+      id={`order-${order.id}`}
+      tabIndex={-1}
+      className={`scroll-mt-24 rounded-card border p-5 transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${
         finished ? "border-divider" : "border-border"
       } ${
         isNew

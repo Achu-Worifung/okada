@@ -108,7 +108,7 @@ function ConfirmedLocation({
   const far = outsideGhana(value.lat, value.lng);
   return (
     <div>
-      <p className="text-small font-bold tracking-[-0.01em] text-ink">
+      <p className="text-small font-bold tracking-label text-ink">
         Pickup location
       </p>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 rounded-field border border-border bg-surface p-4">
@@ -300,7 +300,7 @@ function LocationPicker({
     const far = outsideGhana(gps.lat, gps.lng);
     return (
       <div>
-        <p className="text-small font-bold tracking-[-0.01em] text-ink">
+        <p className="text-small font-bold tracking-label text-ink">
           Pickup location
         </p>
         <div className="mt-2 rounded-field border border-border bg-surface p-4">
@@ -319,7 +319,7 @@ function LocationPicker({
 
           <label
             htmlFor={`${listId}-gps-label`}
-            className="mt-4 block text-small font-bold tracking-[-0.01em] text-ink"
+            className="mt-4 block text-small font-bold tracking-label text-ink"
           >
             What should riders look for?
           </label>
@@ -380,7 +380,7 @@ function LocationPicker({
     <div>
       <label
         htmlFor={`${listId}-input`}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         Pickup location
       </label>

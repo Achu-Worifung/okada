@@ -131,7 +131,7 @@ export function ImageUploadField({
     <div role="group" aria-labelledby={titleId}>
       <p
         id={titleId}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         {label}
       </p>

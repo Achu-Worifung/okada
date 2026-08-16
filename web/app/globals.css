@@ -76,6 +76,29 @@
   --text-lead: clamp(1.0625rem, 1.01rem + 0.28vw, 1.25rem);
   --text-lead--line-height: 1.55;
 
+  /* --- Console steps. Fixed rem, deliberately not fluid.
+     The ramp above is the marketing site's, where a heading is the page and
+     should breathe with the window. A dashboard is the opposite: it is read at
+     one distance, in a grid of tiles whose height is set by the figure inside
+     them, and a size that slides with the viewport makes that grid twitch. Two
+     steps, because the console needs exactly two things the marketing ramp
+     doesn't have — a figure, and a heading smaller than `h3`. --- */
+
+  /* The number on a stat tile. The largest thing on a dashboard should be the
+     data, which it was not: this step exists because `text-title` was used and
+     never defined, so four headline figures rendered at body size. */
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.1;
+  /* Gentler than the display ramp's: tabular figures set too tight stop
+     reading as separate digits. */
+  --text-title--letter-spacing: -0.015em;
+
+  /* A section heading inside a console panel. `h3` (up to 26px) is a marketing
+     heading and outranked the figures it sat above. */
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.25;
+  --text-heading--letter-spacing: -0.015em;
+
   --text-body: 1rem;
   --text-body--line-height: 1.6;
 
@@ -84,6 +107,12 @@
 
   --text-micro: 0.8125rem;
   --text-micro--line-height: 1.45;
+
+  /* The small bold label that sits over a field, a fieldset, a footer column.
+     One value, repeated by hand in sixteen places across the site before it had
+     a name. Headings take their tracking from their own step; this is the one
+     piece of tracking that belongs to a role rather than to a size. */
+  --tracking-label: -0.01em;
 
   /* --- Motion. Exponential ease-out only; no bounce, no elastic. --- */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
@@ -175,7 +204,11 @@
   width: 100%;
   max-width: var(--width-page);
   margin-inline: auto;
-  padding-inline: var(--space-gutter);
+  /* With viewport-fit=cover the page runs under a landscape notch, where the
+     inset is wider than the gutter. The gutter is whichever is larger, so text
+     never sits under the cutout and nothing changes on a device without one. */
+  padding-inline-start: max(var(--space-gutter), env(safe-area-inset-left));
+  padding-inline-end: max(var(--space-gutter), env(safe-area-inset-right));
 }
 
 @utility section-y {

@@ -61,7 +61,7 @@ export function Benefits() {
                   <th
                     key={col}
                     scope="col"
-                    className={`pb-4 text-center text-small font-extrabold tracking-[-0.01em] ${
+                    className={`pb-4 text-center text-small font-extrabold tracking-label ${
                       i === 0 ? "text-signal-bright" : "text-on-field-muted"
                     }`}
                   >

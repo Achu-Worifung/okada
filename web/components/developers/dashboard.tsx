@@ -415,7 +415,7 @@ function KeysPanel({
   return (
     <section>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-h3 text-ink">API keys</h2>
+        <h2 className="text-heading text-ink">API keys</h2>
         <p className="text-small text-muted">
           {active.length} active
           {keys.length > active.length &&
@@ -638,7 +638,7 @@ function NewKeyReveal({
 function DeliveriesPanel({ deliveries }: { deliveries: Delivery[] }) {
   return (
     <section>
-      <h2 className="text-h3 text-ink">Recent deliveries</h2>
+      <h2 className="text-heading text-ink">Recent deliveries</h2>
       <p className="measure mt-1.5 text-small text-secondary">
         Everything booked on this account, across every key. The ten most recent.
       </p>

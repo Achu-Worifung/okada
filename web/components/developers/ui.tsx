@@ -107,7 +107,7 @@ export function Field({
     <div>
       <label
         htmlFor={id}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         {label}
       </label>
@@ -172,7 +172,7 @@ export function TextArea({
     <div>
       <label
         htmlFor={id}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         {label}
       </label>
@@ -220,7 +220,7 @@ export function Select<T extends string>({
     <div>
       <label
         htmlFor={id}
-        className="block text-small font-bold tracking-[-0.01em] text-ink"
+        className="block text-small font-bold tracking-label text-ink"
       >
         {label}
       </label>
@@ -443,6 +443,21 @@ export function StatusChip({
       {children}
     </span>
   );
+}
+
+/**
+ * How a console is allowed to move the page.
+ *
+ * `scrollIntoView({behavior:"smooth"})` and its CSS twin both ignore
+ * `prefers-reduced-motion`: the preference has to be read and honoured by hand,
+ * or someone who asked for less motion gets a thousand-pixel animated slide
+ * every time they open a record.
+ */
+export function scrollBehavior(): ScrollBehavior {
+  return typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "instant"
+    : "smooth";
 }
 
 /** Dates in the dashboard: short, local, and never a raw ISO string. */

@@ -177,7 +177,7 @@ export function SellerAuthPanel({
                   hidden from assistive tech so the field isn't announced twice. */}
               <span
                 aria-hidden="true"
-                className="text-small font-bold tracking-[-0.01em] text-ink"
+                className="text-small font-bold tracking-label text-ink"
               >
                 Password
               </span>
@@ -227,7 +227,7 @@ export function SellerAuthPanel({
           </Button>
         </form>
 
-        <p className="mt-5 text-micro leading-[1.6] text-muted">
+        <p className="mt-5 text-micro leading-relaxed text-muted">
           {signup ? (
             <>
               By creating a store you agree to our{" "}
