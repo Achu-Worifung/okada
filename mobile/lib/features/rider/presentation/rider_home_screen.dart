@@ -9,6 +9,7 @@ import '../../../shared/widgets/soma_map.dart';
 import '../../verification/domain/verification.dart';
 import '../../verification/presentation/verification_controller.dart';
 import '../domain/rider_offer.dart';
+import 'demand_controller.dart';
 import 'rider_controller.dart';
 import 'rider_offer_sheet.dart';
 import '../../../core/theme/palette.dart';
@@ -252,60 +253,237 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           Positioned.fill(
             child: SomaMap(
               center: rider.location,
-              // Clears the Earnings pill, which already owns this corner.
-              recenterPadding: const EdgeInsets.only(top: 64, right: 18),
+              // Where the platform's history says the work is. Empty while it
+              // loads, when the rider switches the layer off, or in a place
+              // with too little history to say anything.
+              heatCells: ref.watch(demandHeatCellsProvider),
+              // Clears the two pill rows, which already own this corner.
+              recenterPadding: const EdgeInsets.only(top: 112, right: 18),
             ),
           ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _PillButton(
-                    icon: Icons.swap_horiz,
-                    label: 'Sender mode',
-                    // Locked while a delivery is in play (or one is still being
-                    // resolved for resume) so a stray tap can't pull the rider
-                    // out of an active job.
-                    enabled: !_onDelivery,
-                    onTap: _switchToSenderMode,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _PillButton(
+                        icon: Icons.swap_horiz,
+                        label: 'Sender mode',
+                        // Locked while a delivery is in play (or one is still
+                        // being resolved for resume) so a stray tap can't pull
+                        // the rider out of an active job.
+                        enabled: !_onDelivery,
+                        onTap: _switchToSenderMode,
+                      ),
+                      _PillButton(
+                        icon: Icons.payments_outlined,
+                        label: 'Earnings',
+                        onTap: () => context.push('/rider/earnings'),
+                      ),
+                    ],
                   ),
-                  _PillButton(
-                    icon: Icons.payments_outlined,
-                    label: 'Earnings',
-                    onTap: () => context.push('/rider/earnings'),
-                  ),
+                  const SizedBox(height: 10),
+                  const _DemandControls(),
                 ],
               ),
             ),
           ),
           Align(
             alignment: Alignment.bottomCenter,
-            child: _AvailabilityCard(
-              online: rider.online,
-              busy: rider.busy,
-              error: rider.error,
-              // The go-online gate is fail-closed: the card only offers "Go
-              // online" once this check confirms the rider is approved. The
-              // backend enforces the same rule, but never showing a control
-              // that would just bounce off a 403 is the honest version of it.
-              verification: ref.watch(verificationProvider),
-              // A banned rider is stopped ahead of everything else: the backend
-              // refuses to put them online, so the card says why rather than
-              // offering a control that can't work.
-              banned: user?.isBanned ?? false,
-              banReason: user?.banReason,
-              onToggle: () =>
-                  ref.read(riderControllerProvider.notifier).setOnline(!rider.online),
-              onGetVerified: () => context.push('/rider/verification'),
-              onRetryVerification: () => ref.invalidate(verificationProvider),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _DemandLegend(),
+                _AvailabilityCard(
+                  online: rider.online,
+                  busy: rider.busy,
+                  error: rider.error,
+                  // The go-online gate is fail-closed: the card only offers "Go
+                  // online" once this check confirms the rider is approved. The
+                  // backend enforces the same rule, but never showing a control
+                  // that would just bounce off a 403 is the honest version of it.
+                  verification: ref.watch(verificationProvider),
+                  // A banned rider is stopped ahead of everything else: the
+                  // backend refuses to put them online, so the card says why
+                  // rather than offering a control that can't work.
+                  banned: user?.isBanned ?? false,
+                  banReason: user?.banReason,
+                  onToggle: () => ref
+                      .read(riderControllerProvider.notifier)
+                      .setOnline(!rider.online),
+                  onGetVerified: () => context.push('/rider/verification'),
+                  onRetryVerification: () => ref.invalidate(verificationProvider),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// The busy-areas controls: turn the overlay on or off, and choose which hour
+/// it describes.
+///
+/// The hour selector is the half that answers "where should I be *later*". A
+/// rider halfway through a drop-off doesn't need to know where the work is this
+/// minute — they need to know where it will be when they're free.
+class _DemandControls extends ConsumerWidget {
+  const _DemandControls();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(demandOverlayEnabledProvider);
+    final horizon = ref.watch(demandHorizonProvider);
+
+    return Row(
+      children: [
+        _PillButton(
+          icon: enabled ? Icons.local_fire_department : Icons.local_fire_department_outlined,
+          label: 'Busy areas',
+          selected: enabled,
+          onTap: () => ref
+              .read(demandOverlayEnabledProvider.notifier)
+              .update((on) => !on),
+        ),
+        // The hour chips only mean anything while something is drawn.
+        if (enabled) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: _HorizonChips(
+              value: horizon,
+              onChanged: (hours) =>
+                  ref.read(demandHorizonProvider.notifier).state = hours,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Now / +1h / +2h, as one segmented control in the app's floating-chrome style.
+class _HorizonChips extends StatelessWidget {
+  const _HorizonChips({required this.value, required this.onChanged});
+
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  static const _options = <int, String>{0: 'Now', 1: '+1h', 2: '+2h'};
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.soma;
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(30),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in _options.entries)
+              Semantics(
+                button: true,
+                selected: entry.key == value,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(30),
+                  onTap: () => onChanged(entry.key),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: entry.key == value
+                          ? palette.primaryTint
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Text(
+                      entry.value,
+                      style: context.text.labelBold.copyWith(
+                        color: entry.key == value
+                            ? palette.primaryTextOnTint
+                            : palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Explains the shading, and says which hour it is for.
+///
+/// Also carries the empty case, which is the one that would otherwise look like
+/// a bug: a new city has no history for months, and an overlay that silently
+/// draws nothing is indistinguishable from an overlay that is broken.
+class _DemandLegend extends ConsumerWidget {
+  const _DemandLegend();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(demandOverlayEnabledProvider)) {
+      return const SizedBox.shrink();
+    }
+    final heatmap = ref.watch(demandHeatmapProvider).valueOrNull;
+    // Nothing at all yet — the first fetch is still in flight. Say nothing
+    // rather than flashing "no history" at a rider who has plenty.
+    if (heatmap == null) return const SizedBox.shrink();
+
+    final palette = context.soma;
+    final horizon = ref.watch(demandHorizonProvider);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10, left: 18, right: 18),
+      child: Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(30),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: heatmap.isEmpty
+              ? Text(
+                  'Not enough history for this hour yet.',
+                  style: context.text.small.copyWith(color: palette.textSecondary),
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      horizon == 0
+                          ? 'Busy now'
+                          : 'Busy at ${_hourLabel(heatmap.slotAt)}',
+                      style: context.text.labelBold,
+                    ),
+                    const SizedBox(width: 10),
+                    // Quiet → busy, in the same tint the map paints with.
+                    for (final alpha in const [0.12, 0.27, 0.42])
+                      Container(
+                        width: 16,
+                        height: 10,
+                        margin: const EdgeInsets.only(right: 3),
+                        decoration: BoxDecoration(
+                          color: palette.primary.withValues(alpha: alpha),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// The slot's hour on the clock the rider reads, e.g. "18:00".
+  static String _hourLabel(DateTime at) =>
+      '${at.hour.toString().padLeft(2, '0')}:00';
 }
 
 /// What the go-online area should offer an offline rider, resolved from the
@@ -509,6 +687,7 @@ class _PillButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.enabled = true,
+    this.selected = false,
   });
 
   final IconData icon;
@@ -516,13 +695,23 @@ class _PillButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool enabled;
 
+  /// Whether this pill toggles something that is currently *on*. Tints the fill
+  /// and the content, so the busy-areas switch reads as a state rather than as
+  /// one more thing to tap.
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
-    final contentColor = enabled ? context.soma.ink : context.soma.textSlate;
+    final palette = context.soma;
+    final contentColor = !enabled
+        ? palette.textSlate
+        : selected
+            ? palette.primaryTextOnTint
+            : palette.ink;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: Material(
-        color: context.soma.surface,
+        color: selected ? palette.primaryTint : palette.surface,
         borderRadius: BorderRadius.circular(30),
         child: InkWell(
           borderRadius: BorderRadius.circular(30),

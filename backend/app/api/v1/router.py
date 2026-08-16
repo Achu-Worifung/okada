@@ -9,6 +9,7 @@ from app.modules.api_keys.partner_router import router as partner_router
 from app.modules.auth.router import router as auth_router
 from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
+from app.modules.demand.router import router as demand_router
 from app.modules.developers.router import router as developers_router
 from app.modules.discovery.router import router as discovery_router
 from app.modules.disputes.router import router as disputes_router
@@ -49,6 +50,7 @@ api_router.include_router(payment_methods_router)
 api_router.include_router(payments_webhook_router)
 api_router.include_router(riders_router)
 api_router.include_router(regions_router)
+api_router.include_router(demand_router)
 api_router.include_router(payouts_router)
 api_router.include_router(tracking_router)
 api_router.include_router(notifications_router)

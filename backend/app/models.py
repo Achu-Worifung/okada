@@ -10,6 +10,7 @@ from app.core.database import Base
 from app.modules.api_keys.models import ApiKey
 from app.modules.calls.models import CallEvent, CallSession
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
+from app.modules.demand.models import DemandCell
 from app.modules.developers.models import DeveloperAccount
 from app.modules.disputes.models import RiderDispute
 from app.modules.email.models import EmailVerification
@@ -41,6 +42,7 @@ __all__ = [
     "Delivery",
     "DeliveryEvent",
     "DeliveryStop",
+    "DemandCell",
     "PlatformSettings",
     "Region",
     "Rider",

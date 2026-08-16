@@ -107,6 +107,16 @@ class Settings(BaseSettings):
                                             # keeps receiving offer pushes (which wake them) for a
                                             # grace window instead of dropping offline in ~15s
 
+    # Demand history → the rider heatmap. Bookings are bucketed by geohash cell
+    # and hour-of-week, rebuilt nightly from a rolling window.
+    demand_geohash_precision: int = 6       # ~1.2 km x 0.6 km cells
+    demand_window_weeks: int = 12           # how much history a rebuild reads
+    demand_half_life_days: int = 28         # a booking decays to half weight over this
+    demand_unmet_weight: float = 1.5        # deliveries that found no rider count for more —
+                                            # they mark exactly where a rider was missing
+    demand_min_samples: int = 3             # cells below this are dropped: too few to be a
+                                            # pattern, and few enough to be one address
+
     # Firebase Cloud Messaging (push). Point at a service-account JSON file, or
     # leave unset to disable push (offers/updates still flow over WebSockets).
     fcm_credentials_file: str | None = None

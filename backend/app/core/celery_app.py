@@ -29,6 +29,7 @@ celery_app = Celery(
         "app.modules.api_keys.tasks",
         "app.modules.verification.tasks",
         "app.modules.riders.tasks",
+        "app.modules.demand.tasks",
     ],
 )
 
@@ -58,6 +59,13 @@ celery_app.conf.update(
         "waitlist-inactive-riders": {
             "task": "riders.waitlist_inactive_riders",
             "schedule": crontab(hour=3, minute=0),
+        },
+        # Nightly, rebuild the demand heatmap riders navigate by from the last
+        # few weeks of bookings (02:30 UTC — quiet hours, and clear of the
+        # inactive-rider sweep half an hour later).
+        "rebuild-demand-cells": {
+            "task": "demand.rebuild_demand_cells",
+            "schedule": crontab(hour=2, minute=30),
         },
     },
 )

@@ -15,6 +15,27 @@ import 'map_marker_icons.dart';
 /// for the marker artwork directly.
 export 'map_marker_icons.dart' show SomaMapMark;
 
+/// One shaded box on the map, and how strongly to shade it.
+///
+/// Deliberately geometry-and-a-number, not a domain type: the map is handed
+/// bounds and an intensity the same way it's handed `nearbyRiders` as bare
+/// `LatLng`s. What the shading *means* — busy areas, this hour — is the caller's
+/// business, and keeping it there is what stops the map growing a demand model.
+class MapHeatCell {
+  const MapHeatCell({required this.bounds, required this.intensity});
+
+  final LatLngBounds bounds;
+
+  /// 0 (barely there) to 1 (the busiest cell on screen).
+  final double intensity;
+
+  /// Identifies the polygon across rebuilds, so a refresh redraws in place
+  /// rather than tearing every box down and building it again.
+  String get id =>
+      '${bounds.southwest.latitude},${bounds.southwest.longitude},'
+      '${bounds.northeast.latitude},${bounds.northeast.longitude}';
+}
+
 /// Real map rendered with the Google Maps SDK (key supplied via `MAP_SDK_API`).
 /// Shows the user's live location (blue dot) and optional pickup/dropoff pins,
 /// fitting the camera to the route when both are set.
@@ -28,6 +49,7 @@ class SomaMap extends ConsumerStatefulWidget {
     this.riderProgress,
     this.riderLocation,
     this.nearbyRiders = const {},
+    this.heatCells = const [],
     this.stores = const {},
     this.onStoreTap,
     this.interactive = true,
@@ -67,6 +89,11 @@ class SomaMap extends ConsumerStatefulWidget {
   /// Ambient online riders to scatter on the map, keyed by a stable id so each
   /// marker glides to its next position instead of jumping. Empty hides them.
   final Map<String, LatLng> nearbyRiders;
+
+  /// Boxes to shade, each with its own intensity — the rider's busy-areas
+  /// overlay. Drawn as polygons, which the SDK paints *under* every marker, so
+  /// rider dots and store pins stay readable on top. Empty hides the layer.
+  final List<MapHeatCell> heatCells;
 
   /// Open stores to pin on the map, keyed by store id. Tapping a pin calls
   /// [onStoreTap] with that id. Empty hides them.
@@ -338,6 +365,7 @@ class _SomaMapState extends ConsumerState<SomaMap>
               zoomGesturesEnabled: widget.interactive,
               scrollGesturesEnabled: widget.interactive,
               markers: _markers,
+              polygons: _heatPolygons,
               polylines: _polylinesFor(routePoints),
             ),
           ),
@@ -461,6 +489,34 @@ class _SomaMapState extends ConsumerState<SomaMap>
           anchor: const Offset(0.5, 0.5),
           flat: true,
           icon: icons.rider,
+        ),
+    };
+  }
+
+  /// The busy-areas overlay: one translucent box per cell, opacity carrying the
+  /// intensity.
+  ///
+  /// The alpha floor matters — a cell that made the cut is a place with real
+  /// demand, and shading the quietest of them at zero would say "nothing here"
+  /// about somewhere that simply isn't the busiest. No stroke: a grid of
+  /// outlined boxes reads as a chart drawn over the city rather than as heat in
+  /// it, and the borders are the loudest thing on the screen.
+  Set<Polygon> get _heatPolygons {
+    final palette = context.soma;
+    return {
+      for (final cell in widget.heatCells)
+        Polygon(
+          polygonId: PolygonId('heat_${cell.id}'),
+          points: [
+            cell.bounds.southwest,
+            LatLng(cell.bounds.southwest.latitude, cell.bounds.northeast.longitude),
+            cell.bounds.northeast,
+            LatLng(cell.bounds.northeast.latitude, cell.bounds.southwest.longitude),
+          ],
+          strokeWidth: 0,
+          fillColor: palette.primary.withValues(
+            alpha: 0.12 + 0.30 * cell.intensity.clamp(0.0, 1.0),
+          ),
         ),
     };
   }
