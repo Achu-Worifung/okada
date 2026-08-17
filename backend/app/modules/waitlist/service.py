@@ -31,6 +31,8 @@ class WaitlistService:
             last_name=payload.last_name,
             phone=payload.phone,
             source=payload.source,
+            location=payload.location,
+            categories=list(payload.categories),
         )
         session = self._entries.session
         try:
@@ -65,6 +67,13 @@ class WaitlistService:
         # second visit would lose a contact for no reason.
         if payload.phone is not None:
             entry.phone = payload.phone
+        if payload.location is not None:
+            entry.location = payload.location
+        # Categories track the role, so they are always rewritten: the schema
+        # has already emptied them for a buyer or rider, which is exactly what
+        # should happen when someone switches away from selling. Reassign the
+        # whole list — a JSON column will not notice an in-place edit.
+        entry.categories = list(payload.categories)
         await self._entries.session.flush()
         return WaitlistJoinRead(
             status="already_on_list",

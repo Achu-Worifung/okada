@@ -231,6 +231,29 @@ export const waitlist = {
   note: "Takes 30 seconds. No spam — only your launch invite.",
   fine_print: "Your details stay private and are never shared or sold.",
   submit: "Reserve my spot",
+  // Where they'll be active. One optional field for everyone — we open city by
+  // city, so knowing the area shapes what order we open in and which zone a
+  // rider's invite is for.
+  location: {
+    label: "Your area (optional)",
+    placeholder: "e.g. Osu, Accra",
+  },
+  // Only sellers see this. The ids are the marketplace's own store categories —
+  // they must stay in step with the backend `StoreCategory` enum, since that is
+  // what a signed-up shop is filed under on launch day.
+  categories: {
+    legend: "What will you sell?",
+    hint: "Pick all that apply.",
+    options: [
+      { id: "restaurant", label: "Restaurant" },
+      { id: "grocery", label: "Grocery" },
+      { id: "pharmacy", label: "Pharmacy" },
+      { id: "electronics", label: "Electronics" },
+      { id: "fashion", label: "Fashion" },
+      { id: "home", label: "Home" },
+      { id: "other", label: "Other" },
+    ],
+  },
   roles: [
     {
       id: "buyer",
@@ -308,6 +331,7 @@ export const waitlist = {
 } as const;
 
 export type WaitlistRole = (typeof waitlist.roles)[number]["id"];
+export type StoreCategory = (typeof waitlist.categories.options)[number]["id"];
 
 export const faq = {
   heading: "Questions, answered",
