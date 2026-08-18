@@ -3,7 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { ApiError, apiRequest } from "@/lib/api";
-import { waitlist, type WaitlistRole } from "@/content/site";
+import { waitlist, type StoreCategory, type WaitlistRole } from "@/content/site";
 
 /**
  * "Reserve your spot" — the pre-launch signup.
@@ -104,6 +104,8 @@ function ReserveCard({
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [location, setLocation] = useState("");
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const sending = status.kind === "sending";
@@ -136,6 +138,10 @@ function ReserveCard({
           email: email.trim(),
           phone: trimmedPhone || null,
           source: "web",
+          location: location.trim() || null,
+          // Only a seller stocks anything. The server drops categories for
+          // other roles anyway, but sending them clean keeps the payload honest.
+          categories: role === "seller" ? categories : [],
         },
       });
       setStatus({
@@ -219,6 +225,28 @@ function ReserveCard({
               disabled={sending}
             />
           </div>
+          <div className="mt-3 grid gap-3">
+            <TextField
+              label={waitlist.location.label}
+              value={location}
+              onChange={setLocation}
+              autoComplete="address-level2"
+              placeholder={waitlist.location.placeholder}
+              maxLength={120}
+              disabled={sending}
+            />
+          </div>
+
+          {/* A seller is the only role that stocks anything, so the taxonomy
+              only appears for them — a buyer or rider never sees a field that
+              isn't theirs to fill in. */}
+          {role === "seller" && (
+            <CategoryPicker
+              selected={categories}
+              onChange={setCategories}
+              disabled={sending}
+            />
+          )}
 
           {status.kind === "error" && (
             <p
@@ -343,6 +371,75 @@ function RolePicker({
                   full sentence is what the choice is actually called. */}
               <span aria-hidden="true">{option.tab}</span>
               <span className="sr-only">{option.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * The seller's categories: the marketplace taxonomy, as a set of toggles.
+ *
+ * Checkboxes, not radios — a shop is rarely one thing, so more than one may be
+ * on at once, and a screen reader is told this is a group of independent
+ * choices. Drawn as chips to match the segmented role picker above, and grouped
+ * in a `fieldset` so the legend names what the whole set is asking.
+ */
+function CategoryPicker({
+  selected,
+  onChange,
+  disabled,
+}: {
+  selected: StoreCategory[];
+  onChange: (categories: StoreCategory[]) => void;
+  disabled: boolean;
+}) {
+  function toggle(id: StoreCategory) {
+    // Rebuild from the canonical order so the stored list never depends on the
+    // order things were clicked in.
+    onChange(
+      waitlist.categories.options
+        .map((o) => o.id)
+        .filter((cid) => (cid === id ? !selected.includes(id) : selected.includes(cid))),
+    );
+  }
+
+  return (
+    <fieldset className="mt-6" disabled={disabled}>
+      <legend className="text-small font-bold tracking-label text-on-field">
+        {waitlist.categories.legend}
+      </legend>
+      <p className="mt-1 text-micro text-on-field-muted">{waitlist.categories.hint}</p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {waitlist.categories.options.map((option) => {
+          const on = selected.includes(option.id);
+          return (
+            <label
+              key={option.id}
+              className={`flex h-11 cursor-pointer items-center gap-2 rounded-field border px-3.5 text-small font-bold transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-signal-bright ${
+                on
+                  ? "border-signal-bright bg-field text-signal-bright"
+                  : "border-field-line bg-field-raise text-on-field-secondary hover:text-on-field"
+              }`}
+            >
+              <input
+                type="checkbox"
+                value={option.id}
+                checked={on}
+                onChange={() => toggle(option.id)}
+                className="sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`grid h-4 w-4 flex-none place-items-center rounded-[5px] border transition-colors duration-150 ${
+                  on ? "border-signal-bright bg-signal-bright text-field" : "border-field-line"
+                }`}
+              >
+                {on && <Icon name="check" size={11} strokeWidth={3.5} />}
+              </span>
+              {option.label}
             </label>
           );
         })}

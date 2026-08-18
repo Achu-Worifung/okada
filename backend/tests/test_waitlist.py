@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from httpx import AsyncClient
 
+from app.modules.enums import StoreCategory
+from app.modules.waitlist.schemas import WaitlistJoin
+
 
 def _payload(**overrides: object) -> dict[str, object]:
     base: dict[str, object] = {
@@ -110,3 +113,63 @@ async def test_needs_no_authentication(client: AsyncClient) -> None:
     """Nobody on this list has an account yet — that is what they are waiting for."""
     resp = await client.post("/api/v1/waitlist", json=_payload())
     assert resp.status_code != 401
+
+
+async def test_location_is_optional(client: AsyncClient) -> None:
+    resp = await client.post("/api/v1/waitlist", json=_payload(location=None))
+    assert resp.status_code == 201, resp.text
+
+
+async def test_a_seller_keeps_the_categories_they_pick(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/waitlist",
+        json=_payload(role="seller", categories=["restaurant", "grocery"]),
+    )
+    assert resp.status_code == 201, resp.text
+
+
+async def test_duplicate_categories_are_collapsed(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/waitlist",
+        json=_payload(role="seller", categories=["grocery", "grocery"]),
+    )
+    assert resp.status_code == 201, resp.text
+
+
+async def test_rejects_an_unknown_category(client: AsyncClient) -> None:
+    resp = await client.post(
+        "/api/v1/waitlist", json=_payload(role="seller", categories=["toys"])
+    )
+    assert resp.status_code == 422
+
+
+async def test_a_buyer_may_not_carry_categories(client: AsyncClient) -> None:
+    """Switching role must not leave a seller's picks stranded on a buyer."""
+    resp = await client.post(
+        "/api/v1/waitlist",
+        json=_payload(role="buyer", email="buyer@shop.gh", categories=["grocery"]),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["role"] == "buyer"
+
+
+def _join(**overrides: object) -> WaitlistJoin:
+    base: dict[str, object] = {
+        "role": "seller",
+        "first_name": "Ama",
+        "last_name": "Boateng",
+        "email": "ama@shop.gh",
+    }
+    base.update(overrides)
+    return WaitlistJoin(**base)
+
+
+def test_categories_are_dropped_for_a_non_seller() -> None:
+    for role in ("buyer", "rider"):
+        join = _join(role=role, categories=["grocery", "fashion"])
+        assert join.categories == []
+
+
+def test_seller_categories_are_kept_and_deduped_in_order() -> None:
+    join = _join(categories=["fashion", "grocery", "fashion"])
+    assert join.categories == [StoreCategory.FASHION, StoreCategory.GROCERY]
