@@ -95,7 +95,7 @@ services:
 
   worker:
     <<: *app
-    command: celery -A app.core.celery_app:celery_app worker --loglevel=info --concurrency=4
+    command: celery -A app.core.celery_app:celery_app worker --loglevel=info --autoscale=3,1
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -118,6 +118,10 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Tuned down from the postgres:16-alpine defaults (shared_buffers 128MB) —
+    # this stack shares a 1GB Droplet with Redis, three Python processes and
+    # Caddy, and the default leaves too little for the rest under load.
+    command: ["postgres", "-c", "shared_buffers=24MB", "-c", "max_connections=20"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
