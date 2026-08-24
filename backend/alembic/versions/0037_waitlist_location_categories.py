@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0037_waitlist_location_categories"
+revision: str = "0037_waitlist_loc_categories"
 down_revision: str | Sequence[str] | None = "0036_demand_cells"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
