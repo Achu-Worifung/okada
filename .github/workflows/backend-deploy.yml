@@ -107,6 +107,30 @@ jobs:
           strip_components: 2
           overwrite: true
 
+      # ── ONE-TIME REPAIR — remove once a deploy has run green ──────────────
+      # 605b3be renamed revision 0037 (…_location_categories → …_loc_categories)
+      # after prod had already applied it under the old id, so `alembic upgrade
+      # head` now aborts with "Can't locate revision '0037_waitlist_location_
+      # categories'" and the api never boots. Rename the stamped row to match
+      # the revision file. Idempotent: 0 rows updated once it's already correct.
+      - name: Repair stale alembic revision stamp
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
+          script_stop: false
+          script: |
+            set -euo pipefail
+            cd /opt/okadadrop
+            set -a; . ./.env; set +a
+            docker compose -f docker-compose.prod.yml exec -T postgres \
+              psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c \
+              "UPDATE alembic_version SET version_num='0037_waitlist_loc_categories' WHERE version_num='0037_waitlist_location_categories';"
+            docker compose -f docker-compose.prod.yml exec -T postgres \
+              psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version_num FROM alembic_version;"
+
       - name: Pull the new image and roll the stack
         uses: appleboy/ssh-action@v1.2.0
         with:
