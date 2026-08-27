@@ -262,16 +262,16 @@ export const waitlist = {
       lead: "Shop from stores across Accra and have it on a bike the same hour. Join the waitlist and you're in before the app opens to everyone.",
       perks: [
         {
-          strong: "GHS 20 delivery credit",
-          rest: "waiting in your wallet on launch day",
-        },
-        {
           strong: "First through the door",
           rest: "— your account works before public launch",
         },
         {
           strong: "Every rider verified",
           rest: "with a Ghana Card, licence and plate before your first order",
+        },
+        {
+          strong: "Shape the product",
+          rest: "— early buyers tell the team what to build next",
         },
         {
           strong: "A WhatsApp message",
