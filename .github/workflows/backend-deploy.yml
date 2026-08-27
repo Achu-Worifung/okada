@@ -114,10 +114,11 @@ jobs:
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
-          # Fail the step on the first bad command rather than reporting a
-          # green deploy over a stack that never came up. (The script also runs
-          # `set -euo pipefail`, so this is belt-and-braces.)
-          script_stop: true
+          # Leave script_stop off. drone-ssh rewrites the script when it's on,
+          # joining lines with `&&`, which breaks every multi-line `if`/`for`/
+          # `case` block below. The script's own `set -euo pipefail` (line 1)
+          # is what fails the step on the first bad command.
+          script_stop: false
           script: |
             set -euo pipefail
             cd /opt/okadadrop
@@ -179,7 +180,9 @@ jobs:
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
-          script_stop: true
+          # Off for the same reason as the step above: script_stop mangles the
+          # multi-line `for` loop. `set -euo pipefail` handles fail-fast.
+          script_stop: false
           script: |
             set -euo pipefail
             cd /opt/okadadrop
