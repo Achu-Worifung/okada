@@ -115,8 +115,9 @@ jobs:
           key: ${{ secrets.DROPLET_SSH_KEY }}
           fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
           # Fail the step on the first bad command rather than reporting a
-          # green deploy over a stack that never came up.
-          script_stops: true
+          # green deploy over a stack that never came up. (The script also runs
+          # `set -euo pipefail`, so this is belt-and-braces.)
+          script_stop: true
           script: |
             set -euo pipefail
             cd /opt/okadadrop
@@ -152,7 +153,18 @@ jobs:
             docker compose -f docker-compose.prod.yml pull
             # The API applies migrations as it boots and worker/beat wait on its
             # healthcheck, so this ordering is handled by the compose file.
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            #
+            # When `up -d` aborts because the api never turned healthy, compose
+            # says only "container is unhealthy" and `set -e` kills the step
+            # before the confirm-step below ever runs its `logs` dump. Print the
+            # api log here, where the failure actually happens, so a bad deploy
+            # explains itself instead of needing a follow-up SSH.
+            if ! docker compose -f docker-compose.prod.yml up -d --remove-orphans; then
+              echo "--- compose up failed; api logs follow ---"
+              docker compose -f docker-compose.prod.yml logs --tail=200 api || true
+              docker compose -f docker-compose.prod.yml ps || true
+              exit 1
+            fi
 
             docker logout registry.digitalocean.com || true
 
@@ -167,7 +179,7 @@ jobs:
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
           fingerprint: ${{ secrets.DROPLET_SSH_FINGERPRINT }}
-          script_stops: true
+          script_stop: true
           script: |
             set -euo pipefail
             cd /opt/okadadrop
