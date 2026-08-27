@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
+from app.core.security import DbSession
 from app.modules.email.deps import email_verify_send_rate_limit
 from app.modules.email.schemas import VerificationSentResponse, VerifyEmailRequest
-from app.core.security import DbSession
 from app.modules.sellers.deps import (
     CurrentSeller,
     SellerServiceDep,

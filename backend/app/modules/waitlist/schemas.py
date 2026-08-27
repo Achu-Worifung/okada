@@ -43,7 +43,7 @@ class WaitlistJoin(BaseModel):
         return value.strip() or None
 
     @model_validator(mode="after")
-    def _categories_are_a_sellers_choice(self) -> "WaitlistJoin":
+    def _categories_are_a_sellers_choice(self) -> WaitlistJoin:
         """Keep categories with the one role they mean something for.
 
         A buyer or rider has nothing to stock, so a category on their signup is
