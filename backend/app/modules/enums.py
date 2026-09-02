@@ -60,106 +60,6 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
 }
 
 
-class OrderStatus(StrEnum):
-    """Lifecycle of a marketplace order, from checkout to hand-off.
-
-    An order is placed (and paid) by a customer, worked through preparation by
-    the seller, and — once marked ready — spawns a delivery that carries it to
-    the customer. The tail states (``OUT_FOR_DELIVERY``, ``DELIVERED``) are
-    driven by the linked delivery's own lifecycle, so rider tracking is never
-    duplicated here.
-    """
-
-    PLACED = "placed"                    # paid, waiting for the seller to accept
-    ACCEPTED = "accepted"                # seller confirmed the order
-    PREPARING = "preparing"              # seller is putting it together
-    READY = "ready"                      # ready for pickup — a delivery is dispatched
-    OUT_FOR_DELIVERY = "out_for_delivery"  # a rider has the order (from the delivery)
-    DELIVERED = "delivered"              # completed (from the delivery)
-    CANCELLED = "cancelled"
-
-
-# Allowed forward transitions — the single source of truth for order lifecycle
-# rules, mirroring DELIVERY_TRANSITIONS.
-ORDER_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
-    OrderStatus.PLACED: {OrderStatus.ACCEPTED, OrderStatus.CANCELLED},
-    OrderStatus.ACCEPTED: {OrderStatus.PREPARING, OrderStatus.CANCELLED},
-    OrderStatus.PREPARING: {OrderStatus.READY, OrderStatus.CANCELLED},
-    OrderStatus.READY: {OrderStatus.OUT_FOR_DELIVERY, OrderStatus.CANCELLED},
-    OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED, OrderStatus.CANCELLED},
-    OrderStatus.DELIVERED: set(),
-    OrderStatus.CANCELLED: set(),
-}
-
-# Orders in these states can still be cancelled by the customer (before a rider
-# is carrying the goods).
-ORDER_CANCELLABLE_STATUSES: set[OrderStatus] = {
-    OrderStatus.PLACED,
-    OrderStatus.ACCEPTED,
-    OrderStatus.PREPARING,
-    OrderStatus.READY,
-}
-
-
-class StoreCategory(StrEnum):
-    """The marketplace taxonomy a store (and, optionally, an item) is filed under.
-
-    A fixed, code-owned taxonomy — small and stable enough not to need a table or
-    admin CRUD. Browse filters and "same-category" recommendations key off it.
-    If merchants ever need to define their own categories, this enum is the thing
-    that has to change (and a migration to a real table with it).
-    """
-
-    RESTAURANT = "restaurant"
-    GROCERY = "grocery"
-    PHARMACY = "pharmacy"
-    ELECTRONICS = "electronics"
-    FASHION = "fashion"
-    HOME = "home"
-    OTHER = "other"
-
-
-class AttributeType(StrEnum):
-    """How a catalog attribute's values are picked and drawn.
-
-    Unlike :class:`StoreCategory` — a fixed taxonomy the marketplace owns — an
-    attribute is defined by the seller ("Size", "Spice level", "Colour"), so the
-    *values* live in a table. This enum only says how the dashboard renders the
-    picker for them: a plain list, a row of colour swatches, or a free value
-    typed per variant.
-    """
-
-    SELECT = "select"
-    COLOR = "color"
-    TEXT = "text"
-
-
-class ReviewStatus(StrEnum):
-    """Moderation state of a store review.
-
-    Reviews are published immediately (``published``) but an operator can hide
-    one (``rejected``); ``pending`` exists for a future pre-moderation switch.
-    """
-
-    PENDING = "pending"
-    PUBLISHED = "published"
-    REJECTED = "rejected"
-
-
-class WaitlistRole(StrEnum):
-    """Which side of the marketplace a pre-launch signup is here for.
-
-    The three audiences the product actually serves. It is the one field that
-    decides what a launch invite says — a rider is told where to bring their
-    bike, a seller how to get their shop live, a buyer that the app is open —
-    so it is collected up front rather than inferred later.
-    """
-
-    BUYER = "buyer"
-    SELLER = "seller"
-    RIDER = "rider"
-
-
 class StopStatus(StrEnum):
     """State of a single drop-off within a multi-stop delivery.
 
@@ -205,14 +105,6 @@ class MomoProvider(StrEnum):
     MTN = "mtn"
     VODAFONE = "vodafone"
     AIRTELTIGO = "airteltigo"
-
-
-class PayoutStatus(StrEnum):
-    """Lifecycle of a rider withdrawal."""
-
-    PENDING = "pending"
-    SUCCESS = "success"
-    FAILED = "failed"
 
 
 class VerificationMethod(StrEnum):
@@ -285,14 +177,13 @@ class DocumentStatus(StrEnum):
 class EmailAudience(StrEnum):
     """Which kind of portal account an email verification belongs to.
 
-    Developer accounts and seller accounts are two separate tables that happen
-    to share a login shape, so one address can legitimately be both a partner
-    and a shop. The audience is what keeps those two verifications apart —
-    confirming a store's address must not silently unlock an API key.
+    Only one audience remains now that the seller portal is gone, but the column
+    and the discriminator stay: they cost nothing, the stored Postgres enum type
+    still carries both labels, and the next portal we add (a fleet operator
+    inviting a dispatcher) needs exactly this shape again.
     """
 
     DEVELOPER = "developer"
-    SELLER = "seller"
 
 
 class VerificationStatus(StrEnum):

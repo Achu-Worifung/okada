@@ -171,8 +171,10 @@ export type VerificationSent = {
 };
 
 /** Which portal a confirmation link belongs to. Carried in the link's query
- *  string, because one `/verify-email` page serves both dashboards. */
-export type VerifyAudience = "developer" | "seller";
+ *  string. Only one audience remains now that the seller dashboard is gone, but
+ *  the discriminator stays: the backend still sends it, old links still carry
+ *  it, and the next portal (a fleet owner inviting a dispatcher) needs it back. */
+export type VerifyAudience = "developer";
 
 export type AuthResponse = {
   access_token: string;

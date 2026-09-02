@@ -8,7 +8,6 @@ import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { RegionsPanel } from "@/components/admin/regions-panel";
-import { SellersPanel } from "@/components/admin/sellers-panel";
 import { SettingsPanel } from "@/components/admin/settings-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
 import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/admin/ui";
@@ -28,7 +27,6 @@ type Tab =
   | "orders"
   | "drivers"
   | "users"
-  | "sellers"
   | "disputes"
   | "regions"
   | "broadcast"
@@ -184,7 +182,6 @@ export function AdminConsole() {
               badgeLabel: "drivers to review",
             },
             { id: "users", label: "Customers", icon: "users" },
-            { id: "sellers", label: "Sellers", icon: "grid" },
             {
               id: "disputes",
               label: "Disputes",
@@ -233,9 +230,6 @@ export function AdminConsole() {
             onAuthError={signOut}
             onModerated={() => refreshOverview(adminKey)}
           />
-        )}
-        {tab === "sellers" && (
-          <SellersPanel adminKey={adminKey} onAuthError={signOut} />
         )}
         {tab === "disputes" && (
           <DisputesPanel

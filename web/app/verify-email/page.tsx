@@ -4,7 +4,7 @@ import { VerifyEmail } from "@/components/verify-email";
 export const metadata: Metadata = {
   title: "Confirm your email",
   description:
-    "Confirm the email address on your OkadaDrop seller or developer account.",
+    "Confirm the email address on your OkadaDrop account.",
   alternates: { canonical: "/verify-email" },
   // A one-time landing for a link only its recipient has. Nothing to index, and
   // nothing to follow — every link on it goes to a signed-in surface.

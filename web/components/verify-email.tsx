@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BareShell } from "@/components/app-shell";
 import { Icon } from "@/components/icons";
 import { ApiError, developerApi, type VerifyAudience } from "@/lib/api";
-import { sellerApi } from "@/lib/seller-api";
 
 /**
  * Where a confirmation link lands.
@@ -32,7 +31,7 @@ type State =
   | { kind: "unreachable" }
   | { kind: "missing" };
 
-const AUDIENCES: readonly VerifyAudience[] = ["developer", "seller"];
+const AUDIENCES: readonly VerifyAudience[] = ["developer"];
 
 const DESTINATION: Record<
   VerifyAudience,
@@ -43,17 +42,13 @@ const DESTINATION: Record<
     href: "/developers/dashboard/",
     cta: "Open the dashboard",
   },
-  seller: {
-    body: "You can open your store to customers now. Mark an order ready and we send a rider to collect it.",
-    href: "/seller/",
-    cta: "Open your dashboard",
-  },
 };
 
-const confirm = (audience: VerifyAudience, token: string) =>
-  audience === "developer"
-    ? developerApi.confirmEmail(token)
-    : sellerApi.confirmEmail(token);
+// One audience today. The parameter stays because the link carries it and the
+// backend still discriminates on it — the next portal we add (a fleet owner
+// inviting a dispatcher) lands here without reshaping the page.
+const confirm = (_audience: VerifyAudience, token: string) =>
+  developerApi.confirmEmail(token);
 
 export function VerifyEmail() {
   const [state, setState] = useState<State>({ kind: "checking" });
@@ -213,20 +208,14 @@ function Failed({ message }: { message: string }) {
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         <a
-          href="/seller/"
-          className="inline-flex h-12 items-center justify-center rounded-button border border-border px-5 text-small font-bold text-ink transition-colors duration-150 hover:border-slate"
-        >
-          Seller dashboard
-        </a>
-        <a
           href="/developers/dashboard/"
           className="inline-flex h-12 items-center justify-center rounded-button border border-border px-5 text-small font-bold text-ink transition-colors duration-150 hover:border-slate"
         >
-          Developer dashboard
+          Open the dashboard
         </a>
       </div>
       <p className="mt-5 text-micro text-muted">
-        Sign in on either one and you can send yourself a fresh link.
+        Sign in and you can send yourself a fresh link.
       </p>
     </div>
   );

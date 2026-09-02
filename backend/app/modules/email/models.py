@@ -2,7 +2,7 @@
 
 One table serves both audiences rather than one per account type. The row points
 at its account by ``(audience, account_id)`` and not by a foreign key, because
-the parent is either ``developer_accounts`` or ``seller_accounts`` and a column
+the parent table is named by the audience discriminator and a column
 cannot reference both. The cost is that a deleted account can leave a row
 behind; the row is inert (consuming its token finds no account and fails), and
 :meth:`EmailVerificationRepository.purge_expired` sweeps it.

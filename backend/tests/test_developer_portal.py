@@ -26,8 +26,9 @@ _BOOKING = {
     "package_size": "small",
     "recipient_name": "Ama Mensah",
     "recipient_phone": "+233209876543",
-    # Deliveries are prepaid; the account must have MoMo registered to book.
-    "payment_method": "paystack",
+    # The fleet's rider collects at the door and the fleet settles with its own
+    # customer; we record the amount and touch none of it.
+    "payment_method": "cash",
 }
 
 
@@ -49,21 +50,6 @@ async def _register(
             "/api/v1/developer/verify-email", json={"token": verification_token()}
         )
         assert confirmed.status_code == 200, confirmed.text
-    return response.json()
-
-
-async def _register_billing(client: AsyncClient, headers: dict[str, str]) -> dict:
-    """Give an account something to be debited. Bookings are refused without it."""
-    response = await client.post(
-        "/api/v1/developer/payment-methods",
-        json={
-            "provider": "mtn",
-            "phone": "+233241112222",
-            "account_name": "Acme Shop Ltd",
-        },
-        headers=headers,
-    )
-    assert response.status_code == 201, response.text
     return response.json()
 
 
@@ -191,7 +177,6 @@ async def test_key_from_the_portal_works_against_the_partner_api(
             "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
         )
     ).json()["api_key"]
-    await _register_billing(client, dev_headers)
 
     response = await client.post(
         "/api/v1/partner/deliveries",
@@ -218,7 +203,6 @@ async def test_deliveries_are_shared_across_an_account_s_keys(
         )
     ).json()["api_key"]
 
-    await _register_billing(client, dev_headers)
     booked = await client.post(
         "/api/v1/partner/deliveries",
         json=_BOOKING,
@@ -344,66 +328,3 @@ async def test_key_can_be_created_with_a_webhook_up_front(
 # has just signed up may not have minted a key yet, and the Partner API is the
 # only other way in.
 
-_MOMO = {
-    "provider": "mtn",
-    "phone": "+233241112222",
-    "account_name": "Acme Shop Ltd",
-}
-
-
-async def test_portal_registers_billing_for_the_account(
-    client: AsyncClient, dev_headers: dict[str, str]
-) -> None:
-    created = await client.post(
-        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["is_default"] is True
-
-    listed = await client.get(
-        "/api/v1/developer/payment-methods", headers=dev_headers
-    )
-    assert [m["id"] for m in listed.json()] == [created.json()["id"]]
-
-    deleted = await client.delete(
-        f"/api/v1/developer/payment-methods/{created.json()['id']}",
-        headers=dev_headers,
-    )
-    assert deleted.status_code == 204
-
-
-async def test_billing_registered_in_the_portal_pays_api_bookings(
-    client: AsyncClient, dev_headers: dict[str, str]
-) -> None:
-    """The two surfaces are one account: register in the browser, book from the
-    server, and the booking finds the account without naming it."""
-    await _register_billing(client, dev_headers)
-    key = (
-        await client.post(
-            "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
-        )
-    ).json()["api_key"]
-
-    await _register_billing(client, dev_headers)
-    booked = await client.post(
-        "/api/v1/partner/deliveries",
-        json=_BOOKING,
-        headers={"Authorization": f"Bearer {key}"},
-    )
-    assert booked.status_code == 201, booked.text
-    assert booked.json()["payment_status"] == "paid"
-
-
-async def test_portal_billing_is_isolated_between_accounts(
-    client: AsyncClient, dev_headers: dict[str, str]
-) -> None:
-    await client.post(
-        "/api/v1/developer/payment-methods", json=_MOMO, headers=dev_headers
-    )
-    other = await _register(client, email="other@acme.gh")
-    other_headers = {"Authorization": f"Bearer {other['access_token']}"}
-
-    listed = await client.get(
-        "/api/v1/developer/payment-methods", headers=other_headers
-    )
-    assert listed.json() == []

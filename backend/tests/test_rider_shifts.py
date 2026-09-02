@@ -149,7 +149,10 @@ async def test_hourly_wages_count_toward_earnings(
     body = earnings.json()
     assert body["hourly_earned"] == 30.0
     assert body["total_earned"] == 30.0
-    assert body["available_balance"] == 30.0
+    # No balance any more: the fleet employs and pays the rider, so this is a
+    # statement of work done, not a wallet we settle from (modules/payouts is
+    # gone). See RiderEarningsRead.
+    assert "available_balance" not in body
 
 
 async def test_clock_in_blocked_after_daily_hour_limit(

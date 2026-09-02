@@ -31,8 +31,7 @@ class PaymentService:
     async def charge(
         self,
         *,
-        delivery_id: uuid.UUID | None = None,
-        order_id: uuid.UUID | None = None,
+        delivery_id: uuid.UUID,
         method: PaymentMethod,
         amount: float,
         payer_email: str,
@@ -40,14 +39,12 @@ class PaymentService:
     ) -> Payment:
         """Create a payment record, initiating a Paystack transaction when applicable.
 
-        Charges a delivery (courier flow) or an order (shop flow) — pass exactly
-        one id. With a saved MoMo account the wallet is debited directly;
-        otherwise the hosted-checkout transaction is initialized. Either way the
-        reference is that id, so the webhook reconciles them the same way.
+        Only reachable when ``FEATURE_PLATFORM_PAYMENTS`` is on, which it is not
+        by default: taking custody of a delivery fare is the exposure the pivot
+        removes. A cash delivery never comes through here — it is recorded as a
+        bookkeeping fact and no money moves.
         """
-        reference = delivery_id or order_id
-        if reference is None:
-            raise ValueError("charge() needs a delivery_id or an order_id.")
+        reference = delivery_id
 
         status = PaymentStatus.PENDING
         provider_ref: str | None = None
@@ -70,7 +67,6 @@ class PaymentService:
 
         payment = Payment(
             delivery_id=delivery_id,
-            order_id=order_id,
             method=method,
             amount=amount,
             status=status,

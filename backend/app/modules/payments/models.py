@@ -14,15 +14,13 @@ from app.modules.enums import PaymentMethod, PaymentStatus
 class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "payments"
 
-    # A payment is against a delivery (the package-courier flow) *or* a
-    # marketplace order (the shop flow) — exactly one is set. Both are nullable
-    # so the same table serves both; the provider reference is whichever id is
-    # present, so the Paystack webhook reconciles them the same way.
+    # A payment is always against a delivery now that the marketplace order flow
+    # is gone. It stays nullable rather than becoming NOT NULL because rows
+    # written before the pivot may point at an order that no longer exists, and
+    # rewriting historical payment records to satisfy a constraint is worse than
+    # carrying a nullable column.
     delivery_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("deliveries.id", ondelete="CASCADE"), index=True, nullable=True
-    )
-    order_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("orders.id", ondelete="CASCADE"), index=True, nullable=True
     )
     method: Mapped[PaymentMethod] = mapped_column(
         str_enum(PaymentMethod, "payment_method"), nullable=False

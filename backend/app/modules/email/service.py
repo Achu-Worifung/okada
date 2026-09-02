@@ -3,7 +3,7 @@
 This module owns the *token* rules — how long a link lives, that it can be used
 once, that issuing a new one retires the old — and the sending. It deliberately
 does not own the accounts: flipping ``email_verified_at`` belongs to whichever
-portal service owns that table, so the developer and seller flows stay
+portal service owns that table, so each portal's flow stays
 independent and this stays a leaf.
 """
 from __future__ import annotations
@@ -139,7 +139,7 @@ class EmailVerificationService:
         token = await self._tokens.get_by_token_hash(hash_token(raw_token.strip()))
         if token is None or token.audience is not audience:
             # Wrong audience is deliberately indistinguishable from unknown: a
-            # seller's link presented at the developer endpoint should not
+            # another audience's link presented at this endpoint should not
             # confirm that a developer account exists.
             raise NotFoundError(_INVALID)
 
@@ -173,19 +173,9 @@ class EmailVerificationService:
         Always best-effort: the account is already verified by the time this is
         sent, and failing the request would tell the user the opposite.
         """
-        console = (
-            f"{self._web_base}/developers/dashboard/"
-            if audience is EmailAudience.DEVELOPER
-            else f"{self._web_base}/seller/"
-        )
-        message = (
-            templates.developer_verified(
-                to=email, company=display_name, console_url=console
-            )
-            if audience is EmailAudience.DEVELOPER
-            else templates.seller_verified(
-                to=email, store_name=display_name, console_url=console
-            )
+        console = f"{self._web_base}/developers/dashboard/"
+        message = templates.developer_verified(
+            to=email, company=display_name, console_url=console
         )
         await self._deliver(message, best_effort=True)
 
@@ -199,16 +189,9 @@ class EmailVerificationService:
         display_name: str,
         verify_url: str,
     ) -> EmailMessage:
-        if audience is EmailAudience.DEVELOPER:
-            return templates.verify_developer_email(
-                to=to,
-                company=display_name,
-                verify_url=verify_url,
-                ttl_hours=self._ttl_hours,
-            )
-        return templates.verify_seller_email(
+        return templates.verify_developer_email(
             to=to,
-            store_name=display_name,
+            company=display_name,
             verify_url=verify_url,
             ttl_hours=self._ttl_hours,
         )

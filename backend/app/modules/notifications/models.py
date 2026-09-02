@@ -31,14 +31,11 @@ class Notification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    type: Mapped[str] = mapped_column(String(24), nullable=False)  # offer/status/order_status
+    type: Mapped[str] = mapped_column(String(24), nullable=False)  # offer/status/milestone
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     body: Mapped[str] = mapped_column(String(255), nullable=False)
     delivery_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("deliveries.id", ondelete="CASCADE"), nullable=True
-    )
-    order_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("orders.id", ondelete="CASCADE"), nullable=True
     )
     read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 

@@ -45,7 +45,6 @@ export const nav = [
   { label: "The app", href: "/#screens" },
   { label: "FAQ", href: "/#faq" },
   { label: "Track", href: "/track" },
-  { label: "Sell", href: "/seller" },
   { label: "Developers", href: "/developers" },
 ] as const;
 
@@ -214,125 +213,6 @@ export const benefits = {
   },
 } as const;
 
-/**
- * The pre-launch waitlist.
- *
- * OkadaDrop serves three different people and they are not waiting for the same
- * thing — a buyer wants the app open, a seller wants their shop live, a rider
- * wants work on day one. So the role isn't a dropdown appended to a form: it
- * picks the promise the section makes, and it is the first thing asked.
- *
- * THESE PERKS ARE COMMITMENTS. Every line below is something a real person will
- * hold us to on launch day. Check each one with whoever owns the budget and the
- * rider ops before this goes live, and delete any we can't keep.
- */
-export const waitlist = {
-  heading: "Be first when we go live",
-  note: "Takes 30 seconds. No spam — only your launch invite.",
-  fine_print: "Your details stay private and are never shared or sold.",
-  submit: "Reserve my spot",
-  // Where they'll be active. One optional field for everyone — we open city by
-  // city, so knowing the area shapes what order we open in and which zone a
-  // rider's invite is for.
-  location: {
-    label: "Your area (optional)",
-    placeholder: "e.g. Osu, Accra",
-  },
-  // Only sellers see this. The ids are the marketplace's own store categories —
-  // they must stay in step with the backend `StoreCategory` enum, since that is
-  // what a signed-up shop is filed under on launch day.
-  categories: {
-    legend: "What will you sell?",
-    hint: "Pick all that apply.",
-    options: [
-      { id: "restaurant", label: "Restaurant" },
-      { id: "grocery", label: "Grocery" },
-      { id: "pharmacy", label: "Pharmacy" },
-      { id: "electronics", label: "Electronics" },
-      { id: "fashion", label: "Fashion" },
-      { id: "home", label: "Home" },
-      { id: "other", label: "Other" },
-    ],
-  },
-  roles: [
-    {
-      id: "buyer",
-      label: "I'll be buying",
-      tab: "Buyer",
-      lead: "Shop from stores across Accra and have it on a bike the same hour. Join the waitlist and you're in before the app opens to everyone.",
-      perks: [
-        {
-          strong: "First through the door",
-          rest: "— your account works before public launch",
-        },
-        {
-          strong: "Every rider verified",
-          rest: "with a Ghana Card, licence and plate before your first order",
-        },
-        {
-          strong: "Shape the product",
-          rest: "— early buyers tell the team what to build next",
-        },
-        {
-          strong: "A WhatsApp message",
-          rest: "the moment we open. Nothing else, ever",
-        },
-      ],
-    },
-    {
-      id: "seller",
-      label: "I'll be selling",
-      tab: "Seller",
-      lead: "Set your shop up now and open with customers already there. No more arranging riders on WhatsApp and chasing them for a delivery you can't see.",
-      perks: [
-        {
-          strong: "Your shop live on day one",
-          rest: "— we help you load your catalogue before launch",
-        },
-        {
-          strong: "Founding seller placement",
-          rest: "in browse and search while the marketplace is small",
-        },
-        {
-          strong: "Delivery you don't arrange",
-          rest: "— mark an order ready and a verified rider comes for it",
-        },
-        {
-          strong: "Shape the product",
-          rest: "— early sellers talk to the team directly",
-        },
-      ],
-    },
-    {
-      id: "rider",
-      label: "I'll be riding",
-      tab: "Rider",
-      lead: "Bring your bike and your licence. Jobs come to your phone with the fare and the distance shown up front, and you get paid to Mobile Money.",
-      perks: [
-        {
-          strong: "First pick of your zone",
-          rest: "— early riders choose where they run",
-        },
-        {
-          strong: "Verification done early",
-          rest: "so you're earning the day we open, not filling in forms",
-        },
-        {
-          strong: "The fare before you accept",
-          rest: "— distance, pickup and pay, on every offer",
-        },
-        {
-          strong: "Paid to Mobile Money",
-          rest: "— MTN, Telecel or AirtelTigo",
-        },
-      ],
-    },
-  ],
-} as const;
-
-export type WaitlistRole = (typeof waitlist.roles)[number]["id"];
-export type StoreCategory = (typeof waitlist.categories.options)[number]["id"];
-
 export const faq = {
   heading: "Questions, answered",
   lead: "Anything else, mail us at " + site.supportEmail + ".",
@@ -386,7 +266,6 @@ export const footer = {
         { label: "How it works", href: "/#how-it-works" },
         { label: "The app", href: "/#screens" },
         { label: "Track a package", href: "/track" },
-        { label: "Sell on OkadaDrop", href: "/seller" },
         { label: "FAQ", href: "/#faq" },
       ],
     },

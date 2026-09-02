@@ -49,19 +49,11 @@ class Settings(BaseSettings):
     # Developer-portal signup/login, per client IP — brute-force protection.
     developer_auth_limit: int = 10
     developer_auth_window_s: int = 300  # 10 attempts / 5 min
-    # Seller-dashboard signup/login, per client IP — same brute-force protection.
-    seller_auth_limit: int = 10
-    seller_auth_window_s: int = 300  # 10 attempts / 5 min
     # "Send me the link again", per client IP. Tighter than the auth limiters
     # because each attempt costs a real email — this is the endpoint someone
     # would point at a stranger's address to mailbomb it.
     email_verify_send_limit: int = 5
     email_verify_send_window_s: int = 900  # 5 sends / 15 min
-    # Marketing-site waitlist. The only write endpoint open to a stranger, so
-    # it is limited — but loosely, because a shared office NAT is one IP and a
-    # genuine second signup (switching buyer → seller) must still go through.
-    waitlist_join_limit: int = 12
-    waitlist_join_window_s: int = 3600  # 12 signups / hour per IP
 
     # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
     # Raising it is safe: each stored hash records the count it was made with,
@@ -161,7 +153,7 @@ class Settings(BaseSettings):
     # unset, those endpoints are unavailable — no accidental open admin in dev.
     admin_api_key: str | None = None
 
-    # Portal email verification (developer accounts + seller stores). Set to
+    # Portal email verification. Set to
     # false for dev/testing to treat every portal account as verified: no link
     # to click, and no gate on minting a key or opening a store. Ignored in
     # production — see ``email_verification_enforced``.
@@ -180,6 +172,16 @@ class Settings(BaseSettings):
     # and payments without also standing up a document reviewer. Ignored in
     # production — see ``verification_enforced``.
     require_rider_verification: bool = True
+
+    # Platform-collected payments. Off by default and expected to stay off: the
+    # fleet collects its customers' money in its own account, and the moment we
+    # take custody of a delivery fare we are back inside Ghana's Payment Systems
+    # and Services Act 2019 (Act 987) — the exposure this pivot exists to
+    # remove. When false the Paystack charge routes, their webhook and the saved
+    # payment-method routes are not registered at all, so there is no code path
+    # that can touch a fare. Cash-on-delivery is recorded as a bookkeeping fact
+    # for the fleet and moves no money through us.
+    feature_platform_payments: bool = False
 
     # Providers
     providers_live: bool = False

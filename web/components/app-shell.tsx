@@ -6,7 +6,7 @@ import { Icon, SomaMark } from "@/components/icons";
 import type { IconName } from "@/content/site";
 
 /**
- * Chrome for the site's *signed-in* consoles — the seller dashboard and the
+ * Chrome for the site's *signed-in* consoles — the fleet console and the
  * developer dashboard.
  *
  * Both used to wear the marketing site's shell, which stacked four horizontal
@@ -25,7 +25,7 @@ import type { IconName } from "@/content/site";
  * deciding whether to sign up, and the marketing nav is genuinely useful to
  * them.
  *
- * One shell rather than one per console: a seller and an API partner have
+ * One shell rather than one per console: a fleet dispatcher and an API partner have
  * nothing in common, but the *chrome* they use has no reason to differ, and two
  * copies of a roving-tabindex tablist is two places for it to drift.
  */
@@ -34,7 +34,7 @@ export type ShellTab<Id extends string> = {
   id: Id;
   label: string;
   icon: IconName;
-  /** Shown on the tab as a count. The seller's order queue uses it. */
+  /** Shown on the tab as a count. The job queue uses it. */
   badge?: number;
 };
 

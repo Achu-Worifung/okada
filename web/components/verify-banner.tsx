@@ -7,7 +7,7 @@ import { ApiError, type VerificationSent } from "@/lib/api";
 /**
  * "Confirm your email" — the standing notice above both consoles.
  *
- * One component for the seller dashboard and the developer dashboard because
+ * One component for every signed-in console because
  * the state is identical; only the sentence naming what is still locked
  * differs, and that is a prop.
  *

@@ -66,7 +66,7 @@ function Badge({
   // Pre-launch it is a statement, not a control: a `<span>`, so it is out of
   // the tab order and nothing about it invites a click it can't honour. The
   // press and hover affordances only exist once the badge actually goes
-  // somewhere. Dimmed a step so the waitlist button stays the loudest thing on
+  // somewhere. Dimmed a step so the primary call to action stays the loudest thing on
   // the page — this is a status line sitting under a real call to action.
   if (!site.stores.published) {
     // No aria-label: the visible text already reads "Coming soon to the App

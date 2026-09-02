@@ -15,20 +15,14 @@ from app.modules.developers.models import DeveloperAccount
 from app.modules.disputes.models import RiderDispute
 from app.modules.email.models import EmailVerification
 from app.modules.notifications.models import Announcement, DeviceToken, Notification
-from app.modules.orders.models import Order, OrderEvent, OrderItem
 from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
-from app.modules.payouts.models import Payout
 from app.modules.places.models import SavedPlace
 from app.modules.platform.models import PlatformSettings
 from app.modules.regions.models import Region
-from app.modules.reviews.models import StoreReview
 from app.modules.riders.models import Rider, RiderShift
-from app.modules.sellers.models import SellerAccount
-from app.modules.stores.models import Store, StoreItem
 from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
-from app.modules.waitlist.models import WaitlistEntry
 
 __all__ = [
     "Base",
@@ -49,19 +43,10 @@ __all__ = [
     "RiderShift",
     "Payment",
     "SavedPaymentMethod",
-    "Payout",
-    "SellerAccount",
-    "Store",
-    "StoreItem",
-    "StoreReview",
-    "Order",
-    "OrderItem",
-    "OrderEvent",
     "Announcement",
     "DeviceToken",
     "Notification",
     "RiderDocument",
     "CallSession",
     "CallEvent",
-    "WaitlistEntry",
 ]

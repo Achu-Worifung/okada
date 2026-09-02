@@ -25,6 +25,13 @@ os.environ["OTP_VERIFY_LIMIT"] = "10"
 # enough for that to dominate its runtime, and the cost proves nothing here —
 # each hash records its own round count, so verification is unaffected.
 os.environ["DEVELOPER_PASSWORD_ITERATIONS"] = "1000"
+# Platform-collected payments are OFF in production and off by default (see
+# Settings.feature_platform_payments) — we do not touch a delivery fare. They
+# are switched on for the suite on purpose: the module is parked behind a flag
+# rather than deleted, and parked code that nothing exercises does not come back
+# cleanly if it is ever needed. ``test_payments_feature_flag.py`` covers the
+# default-off case by building its own app.
+os.environ["FEATURE_PLATFORM_PAYMENTS"] = "true"
 # Isolate uploaded files (rider verification docs) to a throwaway temp dir so
 # the suite never writes into the working tree.
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")

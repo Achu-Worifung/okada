@@ -27,11 +27,6 @@ _DEV = {
     "password": "correct-horse-battery",
     "company": "Acme Shop",
 }
-_SELLER = {
-    "email": "ama@shop.gh",
-    "password": "sup3r-secret-pw",
-    "store_name": "Ama's Kitchen",
-}
 _PICKUP = {
     "address": "Osu — Oxford Street, Accra",
     "lat": 5.5560,
@@ -59,14 +54,6 @@ async def _register_dev(client: AsyncClient, **overrides: str) -> dict[str, str]
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-async def _register_seller(client: AsyncClient, **overrides: str) -> dict[str, str]:
-    response = await client.post(
-        "/api/v1/seller/register", json={**_SELLER, **overrides}
-    )
-    assert response.status_code == 201, response.text
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
-
-
 # -- the email itself ------------------------------------------------------
 
 
@@ -84,27 +71,6 @@ async def test_signup_mails_a_confirmation_link(client: AsyncClient) -> None:
     # The company name reached the copy, and the shell wrapped it.
     assert "Acme Shop" in message.text
     assert message.html.startswith("<!doctype html>")
-
-
-async def test_seller_signup_mails_its_own_copy(client: AsyncClient) -> None:
-    await _register_seller(client)
-    message = last_email()
-
-    assert message.to == "ama@shop.gh"
-    assert "open your store" in message.subject
-    assert "audience=seller" in message.text
-    assert "Ama's Kitchen" in message.text
-    # A store name with an apostrophe survives escaping intact in the HTML.
-    assert "Ama&#x27;s Kitchen" in message.html
-
-
-async def test_the_html_never_carries_an_unescaped_store_name(
-    client: AsyncClient,
-) -> None:
-    await _register_seller(client, store_name="Ama <script>alert(1)</script>")
-    html = last_email().html
-    assert "<script>" not in html
-    assert "&lt;script&gt;" in html
 
 
 # -- confirming ------------------------------------------------------------
@@ -161,24 +127,6 @@ async def test_an_unknown_token_is_refused(client: AsyncClient) -> None:
         "/api/v1/developer/verify-email", json={"token": "n0t-a-real-token-at-all"}
     )
     assert response.status_code == 404
-
-
-async def test_a_sellers_link_cannot_confirm_a_developer(
-    client: AsyncClient,
-) -> None:
-    """Wrong audience reads as unknown: one address can legitimately be both a
-    shop and a partner, and confirming one must not verify the other."""
-    await _register_seller(client)
-    token = verification_token()
-
-    crossed = await client.post(
-        "/api/v1/developer/verify-email", json={"token": token}
-    )
-    assert crossed.status_code == 404
-
-    # ...and the token is unspent, so the seller's own link still works.
-    proper = await client.post("/api/v1/seller/verify-email", json={"token": token})
-    assert proper.status_code == 200
 
 
 async def test_an_expired_link_is_refused(
@@ -282,20 +230,10 @@ async def test_an_unverified_developer_cannot_mint_a_key(
     assert refused.status_code == 403
     assert "Confirm your email" in refused.json()["error"]["message"]
 
-    # Everything else about the account stays open — walling a new partner out
-    # of their own dashboard teaches them nothing.
+    # Everything else about the account stays open — walling a new fleet out of
+    # their own dashboard teaches them nothing. Only minting is gated.
     assert (await client.get("/api/v1/developer/keys", headers=headers)).status_code == 200
-    assert (
-        await client.post(
-            "/api/v1/developer/payment-methods",
-            json={
-                "provider": "mtn",
-                "phone": "+233241112222",
-                "account_name": "Acme Shop Ltd",
-            },
-            headers=headers,
-        )
-    ).status_code == 201
+    assert (await client.get("/api/v1/developer/me", headers=headers)).status_code == 200
 
     await client.post(
         "/api/v1/developer/verify-email", json={"token": verification_token()}
@@ -304,40 +242,6 @@ async def test_an_unverified_developer_cannot_mint_a_key(
         "/api/v1/developer/keys", json={"label": "Production"}, headers=headers
     )
     assert minted.status_code == 201, minted.text
-
-
-async def test_an_unverified_seller_cannot_open_the_store(
-    client: AsyncClient,
-) -> None:
-    headers = await _register_seller(client)
-
-    # The pickup location — and the whole catalog — stay editable meanwhile.
-    located = await client.put(
-        "/api/v1/seller/store", json=_PICKUP, headers=headers
-    )
-    assert located.status_code == 200, located.text
-    assert located.json()["is_deliverable"] is True
-    assert (
-        await client.post(
-            "/api/v1/seller/items", json={"name": "Jollof", "price": 35.0},
-            headers=headers,
-        )
-    ).status_code == 201
-
-    refused = await client.put(
-        "/api/v1/seller/store", json={"is_open": True}, headers=headers
-    )
-    assert refused.status_code == 403
-    assert "Confirm your email" in refused.json()["error"]["message"]
-
-    await client.post(
-        "/api/v1/seller/verify-email", json={"token": verification_token()}
-    )
-    opened = await client.put(
-        "/api/v1/seller/store", json={"is_open": True}, headers=headers
-    )
-    assert opened.status_code == 200, opened.text
-    assert opened.json()["is_open"] is True
 
 
 async def test_the_gate_can_be_switched_off_outside_production(
