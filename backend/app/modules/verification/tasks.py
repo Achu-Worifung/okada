@@ -6,7 +6,11 @@ verification service do the work. Scheduled daily by Celery beat.
 """
 from __future__ import annotations
 
-from app.core.celery_app import celery_app, run_async
+from app.core.celery_app import (
+    celery_app,
+    fan_out_per_tenant,
+    run_async_for_tenant,
+)
 from app.core.database import SessionFactory
 from app.core.logging import get_logger
 from app.core.storage import build_file_storage
@@ -38,7 +42,19 @@ async def _remind() -> int:
 
 @celery_app.task(name="verification.remind_expiring_documents", acks_late=True)
 def remind_expiring_documents() -> int:
+    """Beat entry point: fan out one run per fleet.
+
+    A beat schedule is static and cannot iterate the tenant table, so the
+    periodic job is split in two — this coordinator and the per-tenant task
+    below. Running it once globally would, under row-level security, match no
+    rows and report success (risk D2).
+    """
+    return fan_out_per_tenant("verification.remind_expiring_documents_for_tenant")
+
+
+@celery_app.task(name="verification.remind_expiring_documents_for_tenant", acks_late=True)
+def remind_expiring_documents_for_tenant(tenant_id: str) -> int:
     """Notify riders of documents expiring within the reminder window."""
-    sent = run_async(_remind())
+    sent = run_async_for_tenant(tenant_id, _remind())
     logger.info("document_expiry_reminders_sent", count=sent)
     return sent

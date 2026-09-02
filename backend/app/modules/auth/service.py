@@ -42,5 +42,9 @@ class AuthService:
                 "This account is suspended. Contact support.",
                 details={"reason": "banned"},
             )
-        token = create_access_token(subject=str(user.id), settings=self._settings)
+        token = create_access_token(
+            subject=str(user.id),
+            settings=self._settings,
+            tenant_id=user.tenant_id,
+        )
         return AuthResponse(access_token=token, user=UserRead.model_validate(user))

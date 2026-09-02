@@ -43,6 +43,12 @@ include = ["app*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    # Needs a real PostgreSQL, because it tests row-level security — which
+    # SQLite has no equivalent of. Skipped unless TEST_POSTGRES_URL is set;
+    # CI runs these in the `migrations` job, which already has a database.
+    "postgres: requires a live PostgreSQL server (TEST_POSTGRES_URL)",
+]
 
 [tool.ruff]
 line-length = 100

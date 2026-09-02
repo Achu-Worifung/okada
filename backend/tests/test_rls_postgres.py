@@ -1,0 +1,216 @@
+"""Row-level security, against a real PostgreSQL.
+
+The rest of the suite runs on SQLite, which has no GUCs and no policies, so it
+can only ever test the *application* filter — the convenient layer, and
+therefore the one that is easy to get subtly wrong. This file tests the layer
+that does not care whether the application remembered anything.
+
+Skipped unless ``TEST_POSTGRES_URL`` names a server. CI runs it in the
+``migrations`` job, which already has PostgreSQL 16 up.
+
+Everything here connects as a **non-superuser**. ``FORCE ROW LEVEL SECURITY``
+binds the table owner to its own policies, but superusers and ``BYPASSRLS``
+roles ignore them entirely — so a test run as the owning superuser would pass
+against a database with no isolation at all.
+"""
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.core.tenancy import DEFAULT_TENANT_ID, RLS_EXEMPT_TABLES, RLS_TABLES
+
+pytestmark = [
+    pytest.mark.postgres,
+    pytest.mark.skipif(
+        not os.getenv("TEST_POSTGRES_URL"),
+        reason="needs a live PostgreSQL (set TEST_POSTGRES_URL)",
+    ),
+]
+
+RIVAL_ID = uuid.UUID("00000000-0000-0000-0000-0000000000ff")
+APP_ROLE = "rls_probe"
+APP_PASSWORD = "probe"  # noqa: S105 - a throwaway local role, never a real credential
+
+
+def _admin_url() -> str:
+    return os.environ["TEST_POSTGRES_URL"]
+
+
+def _probe_url() -> str:
+    """The same database, as the unprivileged role."""
+    url = _admin_url()
+    scheme, _, rest = url.partition("://")
+    _, _, hostpart = rest.partition("@") if "@" in rest else ("", "", rest)
+    return f"{scheme}://{APP_ROLE}:{APP_PASSWORD}@{hostpart}"
+
+
+@pytest.fixture
+async def probe():
+    """A second fleet, a row for each, and a role that policies actually bind."""
+    admin = create_async_engine(_admin_url(), isolation_level="AUTOCOMMIT")
+    async with admin.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO tenants (id,name,slug,country_code,currency,timezone,"
+                "status,billing_mode,sms_sender_id_status,created_at,updated_at) "
+                "VALUES (:id,'Rival','rival-rls','GH','GHS','Africa/Accra','trial',"
+                "'direct','none',now(),now()) ON CONFLICT DO NOTHING"
+            ),
+            {"id": RIVAL_ID},
+        )
+        for tenant_id, phone, name in (
+            (DEFAULT_TENANT_ID, "+233240007001", "Ours"),
+            (RIVAL_ID, "+233240007002", "Theirs"),
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO users (id,tenant_id,phone,name,role,is_banned,"
+                    "sender_walkthrough_seen,rider_cashout_walkthrough_seen,"
+                    "rider_first_ride_celebrated,created_at,updated_at) "
+                    "VALUES (gen_random_uuid(),:t,:p,:n,'sender',false,false,false,"
+                    "false,now(),now()) ON CONFLICT DO NOTHING"
+                ),
+                {"t": tenant_id, "p": phone, "n": name},
+            )
+        await conn.execute(text(f"DROP ROLE IF EXISTS {APP_ROLE}"))
+        await conn.execute(
+            text(
+                f"CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PASSWORD}' "
+                "NOSUPERUSER NOBYPASSRLS"
+            )
+        )
+        await conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {APP_ROLE}"))
+        await conn.execute(
+            text(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "
+                f"public TO {APP_ROLE}"
+            )
+        )
+    await admin.dispose()
+
+    engine = create_async_engine(_probe_url())
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+        admin = create_async_engine(_admin_url(), isolation_level="AUTOCOMMIT")
+        async with admin.begin() as conn:
+            await conn.execute(text(f"DROP OWNED BY {APP_ROLE}"))
+            await conn.execute(text(f"DROP ROLE IF EXISTS {APP_ROLE}"))
+        await admin.dispose()
+
+
+async def _count_as(engine, tenant_id: uuid.UUID | None) -> int:
+    async with engine.begin() as conn:
+        if tenant_id is not None:
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"),
+                {"t": str(tenant_id)},
+            )
+        return await conn.scalar(text("SELECT count(*) FROM users"))
+
+
+async def test_each_fleet_sees_only_its_own_rows(probe) -> None:
+    assert await _count_as(probe, DEFAULT_TENANT_ID) == 1
+    assert await _count_as(probe, RIVAL_ID) == 1
+
+
+async def test_an_unset_tenant_sees_nothing_rather_than_everything(probe) -> None:
+    """The single most important assertion in the file.
+
+    A policy that failed open on a missing GUC would be worse than no policy at
+    all, because everything above it would look correct. ``current_setting(...,
+    true)`` yields NULL when unset, the comparison yields NULL, and no row
+    matches.
+    """
+    assert await _count_as(probe, None) == 0
+
+
+async def test_a_tenant_cannot_write_into_another(probe) -> None:
+    """``WITH CHECK``, not just ``USING``.
+
+    Reads being scoped is half of it. Without a write check a fleet could insert
+    rows *into* a rival's tenant — invisible to itself, and live in the rival's
+    console.
+    """
+    from sqlalchemy.exc import ProgrammingError
+
+    with pytest.raises((ProgrammingError, Exception)):
+        async with probe.begin() as conn:
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"),
+                {"t": str(RIVAL_ID)},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO users (id,tenant_id,phone,name,role,is_banned,"
+                    "sender_walkthrough_seen,rider_cashout_walkthrough_seen,"
+                    "rider_first_ride_celebrated,created_at,updated_at) "
+                    "VALUES (gen_random_uuid(),:t,'+233240007999','Smuggled',"
+                    "'sender',false,false,false,false,now(),now())"
+                ),
+                {"t": str(DEFAULT_TENANT_ID)},
+            )
+
+
+async def test_the_setting_does_not_survive_a_pooled_connection(probe) -> None:
+    """Risk D3, the bug that only appears under connection reuse.
+
+    ``set_config(..., true)`` is transaction-local. A session-level ``SET``
+    would persist on the connection after it went back to the pool, so with
+    PgBouncer in transaction mode the next request — quite possibly another
+    fleet's — would inherit this tenant. Borrow twice and confirm the second
+    borrow starts clean.
+    """
+    async with probe.begin() as conn:
+        await conn.execute(
+            text("SELECT set_config('app.tenant_id', :t, true)"),
+            {"t": str(RIVAL_ID)},
+        )
+        assert await conn.scalar(text("SELECT count(*) FROM users")) == 1
+
+    async with probe.begin() as conn:
+        leaked = await conn.scalar(
+            text("SELECT current_setting('app.tenant_id', true)")
+        )
+        assert not leaked, f"tenant {leaked} leaked onto a pooled connection"
+        assert await conn.scalar(text("SELECT count(*) FROM users")) == 0
+
+
+async def test_every_tenant_table_is_actually_protected(probe) -> None:
+    """The schema guard, extended from column-level to policy-level.
+
+    Slice 2's guard asserts each table *has* a ``tenant_id``. This asserts the
+    database is enforcing it: security enabled, ``FORCE`` set so the owner is
+    bound too, and a policy present.
+    """
+    async with probe.begin() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, "
+                    "  (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) "
+                    "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    "WHERE n.nspname = 'public' AND c.relkind = 'r'"
+                )
+            )
+        ).all()
+    state = {r[0]: (r[1], r[2], r[3]) for r in rows}
+
+    for table in RLS_TABLES:
+        enabled, forced, policies = state[table]
+        assert enabled, f"{table}: row-level security is not enabled"
+        assert forced, f"{table}: not FORCEd — the table owner bypasses its own policy"
+        assert policies >= 1, f"{table}: no policy"
+
+    for table in RLS_EXEMPT_TABLES:
+        # Exempt on purpose — both are read before a tenant is known. If one of
+        # these ever gains a policy, authentication stops working for every
+        # fleet but the founding one, so the exemption is asserted rather than
+        # left as a comment.
+        assert not state[table][0], f"{table} is exempt but has RLS enabled"

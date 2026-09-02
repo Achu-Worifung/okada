@@ -18,6 +18,7 @@ from fastapi import Depends, Request
 from app.core.config import Settings, get_settings
 from app.core.exceptions import RateLimitedError
 from app.core.logging import get_logger
+from app.core.tenancy import active_tenant_id
 
 logger = get_logger(__name__)
 
@@ -79,7 +80,10 @@ def rate_limit(scope: str, limit_attr: str, window_attr: str):
         window_s = getattr(settings, window_attr)
         if redis is None or limit <= 0:
             return  # fail-open / disabled
-        key = f"rl:{scope}:{_client_identity(request)}"
+        # Per tenant as well as per client: a global bucket means one busy
+        # fleet's traffic throttles another's, and a shared NAT in Accra is one
+        # client identity for a whole office (risk D9).
+        key = f"rl:t:{active_tenant_id()}:{scope}:{_client_identity(request)}"
         if not await RateLimiter(redis).allow(key, limit=limit, window_s=window_s):
             raise RateLimitedError(
                 "Too many requests. Please slow down and try again shortly.",

@@ -15,7 +15,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.ratelimit import rate_limit
-from app.core.security import SCOPE_DEVELOPER, DbSession, decode_token
+from app.core.security import SCOPE_DEVELOPER, DbSession, decode_token_claims
+from app.core.tenancy import bind_tenant
 from app.modules.api_keys.deps import get_api_key_service
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.service import ApiKeyService
@@ -54,9 +55,14 @@ async def get_current_developer(
 ) -> DeveloperAccount:
     if credentials is None:
         raise UnauthorizedError("Sign in to manage your API keys.")
-    subject = decode_token(credentials.credentials, settings, scope=SCOPE_DEVELOPER)
+    claims = decode_token_claims(
+        credentials.credentials, settings, scope=SCOPE_DEVELOPER
+    )
+    # Before the account is loaded, not after: the load is itself a
+    # tenant-scoped read, so the tenant has to be bound first.
+    bind_tenant(claims.tenant_id)
     try:
-        account_id = uuid.UUID(subject)
+        account_id = uuid.UUID(claims.subject)
     except ValueError as exc:
         raise UnauthorizedError("Malformed token subject.") from exc
 

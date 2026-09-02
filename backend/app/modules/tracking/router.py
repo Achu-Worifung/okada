@@ -18,7 +18,8 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_session_factory
 from app.core.deps import GeoProviderDep
 from app.core.redis import get_redis, redis_enabled
-from app.core.security import DbSession, decode_token
+from app.core.security import DbSession, decode_token_claims
+from app.core.tenancy import bind_tenant, bypass_tenant_scope
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.platform.runtime import load_runtime_settings
@@ -62,6 +63,14 @@ async def get_public_tracking(
     this with the specific origin on its way out, which is the same answer.)
     """
     response.headers["Access-Control-Allow-Origin"] = "*"
+    # No session, no token, no subdomain: the delivery id in the path is the
+    # entire credential, so the fleet has to be resolved from the row itself.
+    # The lookup is a deliberate cross-tenant read of one column, narrowed to a
+    # single unguessable primary key.
+    with bypass_tenant_scope():
+        owner = await DeliveryRepository(session).get(delivery_id)
+    if owner is not None:
+        bind_tenant(owner.tenant_id)
     return await PublicTrackingService(
         DeliveryRepository(session), geo, locations
     ).get_public(delivery_id)
@@ -81,17 +90,31 @@ async def track_delivery(
     ],
 ) -> None:
     try:
-        decode_token(token, settings)
+        claims = decode_token_claims(token, settings)
+        viewer_id = _uuid.UUID(claims.subject)
     except Exception:  # noqa: BLE001 - reject the handshake on any auth failure
         await websocket.close(code=4401)
         return
+    # Bound before any query: the lookup below is tenant-scoped, and a socket
+    # that authenticated but never announced its fleet would read the founding
+    # tenant's rows under the application filter and none at all under
+    # row-level security.
+    bind_tenant(claims.tenant_id)
 
     await websocket.accept()
 
     # Replay history so a late subscriber sees the current state immediately.
     async with session_factory() as session:
         delivery = await DeliveryRepository(session).get_with_events(delivery_id)
-        if delivery is None:
+        # Any valid token used to be enough to stream any delivery — the handler
+        # authenticated the caller and then never asked whether the delivery was
+        # theirs. Single-tenant that was a privacy bug; multi-tenant it is a
+        # cross-fleet leak, since a delivery id is the only thing a rival needs.
+        #
+        # A delivery belonging to another fleet is already invisible here (the
+        # tenant filter drops it), so it closes as 4404 — not found, rather than
+        # forbidden. Confirming existence is itself the leak.
+        if delivery is None or viewer_id not in (delivery.sender_id, delivery.rider_id):
             await websocket.close(code=4404)
             return
         for event in delivery.events:
@@ -139,11 +162,15 @@ async def rider_stream(
     (the offer store's TTL means it simply won't be found).
     """
     try:
-        subject = decode_token(token, settings)
-        user_id = _uuid.UUID(subject)
+        claims = decode_token_claims(token, settings)
+        user_id = _uuid.UUID(claims.subject)
     except Exception:  # noqa: BLE001 - reject the handshake on any auth failure
         await websocket.close(code=4401)
         return
+    # The rider's own offer keys are namespaced by fleet in Redis, so this must
+    # be bound before the offer store is touched or the replay looks in the
+    # wrong fleet's namespace and silently finds nothing.
+    bind_tenant(claims.tenant_id)
 
     await websocket.accept()
 

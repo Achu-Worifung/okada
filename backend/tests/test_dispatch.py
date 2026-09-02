@@ -20,13 +20,13 @@ from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryCreate
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.factory import build_dispatch_service
-from app.modules.dispatch.offer_store import OfferStore
+from app.modules.dispatch.offer_store import OfferStore, _offer_key
 from app.modules.dispatch.service import DispatchService
 from app.modules.enums import DeliveryStatus
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
-from app.modules.riders.location_store import RiderLocationStore
+from app.modules.riders.location_store import RiderLocationStore, _available_key, _presence_key
 from app.modules.riders.models import Rider
 from app.modules.riders.repository import RiderRepository
 from app.modules.tracking.broadcaster import get_broadcaster, rider_channel
@@ -87,7 +87,7 @@ async def _put_rider_backgrounded(redis, settings, lat: float, lng: float) -> uu
     """A rider who heartbeated, then backgrounded the app: their live presence key
     has aged out, but they're still inside the availability grace window."""
     user_id = await _put_rider_online(redis, settings, lat, lng)
-    await redis.delete(f"rider:{user_id}:online")  # heartbeat stopped; live TTL lapsed
+    await redis.delete(_presence_key(user_id))  # heartbeat stopped; live TTL lapsed
     return user_id
 
 
@@ -450,7 +450,7 @@ async def test_timeout_recovers_when_offer_key_expired_early(
         svc = _service(session, fake_redis, disp, settings)
         await svc.dispatch(did)
         # Simulate the key expiring before the timeout task observed it.
-        await fake_redis.delete(f"offer:{did}")
+        await fake_redis.delete(_offer_key(did))
         await svc.handle_timeout(did, rider)
         await session.commit()
 
@@ -497,7 +497,7 @@ async def test_offer_key_outlives_timeout_countdown(
         await _service(session, fake_redis, disp, settings).dispatch(did)
         await session.commit()
 
-    assert await fake_redis.ttl(f"offer:{did}") > settings.dispatch_offer_timeout_s
+    assert await fake_redis.ttl(_offer_key(did)) > settings.dispatch_offer_timeout_s
     # The rider-facing countdown itself is unchanged.
     assert disp.timeouts[0][2] == settings.dispatch_offer_timeout_s
 
@@ -944,7 +944,7 @@ async def test_reaper_leaves_backgrounded_rider_online(
         available_ttl_s=settings.rider_available_ttl_s,
     )
     await store.heartbeat(user_id, PICKUP_LAT, PICKUP_LNG)
-    await fake_redis.delete(f"rider:{user_id}:online")
+    await fake_redis.delete(_presence_key(user_id))
 
     async with sessionmaker() as session:
         removed = await _service(
@@ -970,7 +970,7 @@ async def test_reaper_drops_rider_after_grace_window(
     )
     await store.heartbeat(user_id, PICKUP_LAT, PICKUP_LNG)
     # Both windows gone: heartbeat stopped long enough ago to age fully out.
-    await fake_redis.delete(f"rider:{user_id}:online", f"rider:{user_id}:available")
+    await fake_redis.delete(_presence_key(user_id), _available_key(user_id))
 
     async with sessionmaker() as session:
         removed = await _service(

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import uuid
 from collections.abc import AsyncIterator, Iterator
 
 # Force the dev fakes regardless of the local .env (real env vars take
@@ -47,14 +48,17 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: F401, E402  (register models on Base.metadata)
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, get_session, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.enums import UserRole  # noqa: E402
 from app.modules.riders.deps import get_redis_client  # noqa: E402
 from app.modules.tenants.models import Plan, Tenant  # noqa: E402
 from app.modules.tenants.seed import (  # noqa: E402
     seed_default_tenant,
     seed_plans,
 )
+from app.modules.users.models import User  # noqa: E402
 from app.providers.email.base import EmailMessage  # noqa: E402
 
 TEST_PHONE = "+233241234567"
@@ -186,4 +190,63 @@ async def auth_headers(client: AsyncClient) -> dict[str, str]:
         "/api/v1/auth/otp/verify", json={"phone": TEST_PHONE, "code": DEV_CODE}
     )
     token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+# -- a second fleet, for proving they cannot see each other -----------------
+
+#: A rival fleet. Fixed id so a test can name it without a lookup.
+RIVAL_TENANT_ID = uuid.UUID("00000000-0000-0000-0000-0000000000ff")
+RIVAL_TENANT_SLUG = "rival"
+RIVAL_PHONE = "+233209999001"
+
+
+@pytest_asyncio.fixture
+async def rival_tenant(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> uuid.UUID:
+    """A second tenant in the same database.
+
+    Isolation is not something you can test with one fleet: every query looks
+    correct when there is nothing else to leak.
+    """
+    async with sessionmaker() as session:
+        session.add(
+            Tenant(
+                id=RIVAL_TENANT_ID, name="Rival Fleet", slug=RIVAL_TENANT_SLUG
+            )
+        )
+        await session.commit()
+    return RIVAL_TENANT_ID
+
+
+@pytest_asyncio.fixture
+async def rival_headers(
+    client: AsyncClient,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    rival_tenant: uuid.UUID,
+) -> dict[str, str]:
+    """A signed-in user belonging to the rival fleet.
+
+    Built by minting a token directly rather than by walking the OTP flow: login
+    resolves a phone to a tenant, and teaching it to pick a fleet is Slice 4's
+    job. What this slice needs is a legitimate session on tenant B, which is
+    exactly what a signed token with a ``tid`` claim is.
+    """
+    from app.core.security import create_access_token
+    from app.core.tenancy import current_tenant_id
+
+    token_ctx = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            user = User(phone=RIVAL_PHONE, name="Rival Rider", role=UserRole.SENDER)
+            session.add(user)
+            await session.commit()
+            user_id, tenant_id = user.id, user.tenant_id
+    finally:
+        current_tenant_id.reset(token_ctx)
+
+    token = create_access_token(
+        subject=str(user_id), settings=get_settings(), tenant_id=tenant_id
+    )
     return {"Authorization": f"Bearer {token}"}

@@ -11,6 +11,8 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
+from app.core.tenancy import active_tenant_id
+
 
 class Dispatcher(Protocol):
     def enqueue_dispatch(
@@ -38,9 +40,12 @@ class CeleryDispatcher:
     ) -> None:
         from app.core.celery_app import celery_app
 
+        # The tenant travels with the message. A worker has no request to
+        # infer it from, and a task that guesses would read the wrong fleet's
+        # rows — or, under row-level security, none at all.
         celery_app.send_task(
             "dispatch.dispatch_delivery",
-            args=[str(delivery_id)],
+            args=[str(delivery_id), str(active_tenant_id())],
             countdown=countdown or None,
             eta=eta,
         )
@@ -52,7 +57,7 @@ class CeleryDispatcher:
 
         celery_app.send_task(
             "dispatch.dispatch_timeout",
-            args=[str(delivery_id), str(rider_id)],
+            args=[str(delivery_id), str(rider_id), str(active_tenant_id())],
             countdown=countdown,
         )
 

@@ -1,0 +1,315 @@
+"""Two fleets in one database, proving they cannot see each other.
+
+This is the file that has to be right. Everything else in the pivot is
+recoverable; a cross-tenant leak between two competing Ghanaian fleets is not.
+
+What it exercises is **layer one** — the application filter in
+``app.core.tenancy``. The suite runs on SQLite, which has neither GUCs nor
+row-level security, so the database guarantee cannot be tested here at all.
+``test_rls_postgres.py`` covers that against real PostgreSQL, and the split is
+deliberate: the layer tested here is the convenient one, and convenient is a
+synonym for easy to get subtly wrong.
+
+Reads of another fleet's row must answer **404, not 403**. A 403 confirms the
+row exists, which for a rival fleet's delivery is itself the leak.
+"""
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.tenancy import (
+    DEFAULT_TENANT_ID,
+    TenantContextMissing,
+    active_tenant_id,
+    bypass_tenant_scope,
+    current_tenant_id,
+    require_tenant_id,
+    tenant_key,
+)
+from app.modules.users.models import User
+
+_BOOKING = {
+    "pickup_address": "Osu — Oxford Street, Accra",
+    "pickup_lat": 5.5560,
+    "pickup_lng": -0.1820,
+    "dropoff_address": "East Legon — A&C Mall, Accra",
+    "dropoff_lat": 5.6360,
+    "dropoff_lng": -0.1530,
+    "package_size": "small",
+    "recipient_name": "Ama Mensah",
+    "recipient_phone": "+233209876543",
+    "payment_method": "cash",
+}
+
+
+# -- the headline: one fleet's job is invisible to another -----------------
+
+
+async def test_a_rival_cannot_read_our_delivery(
+    client: AsyncClient, auth_headers: dict[str, str], rival_headers: dict[str, str]
+) -> None:
+    booked = await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    assert booked.status_code == 201, booked.text
+    delivery_id = booked.json()["id"]
+
+    # 404 and not 403: a rival learning that this id *exists* has already
+    # learned that we have a customer at that address.
+    seen = await client.get(f"/api/v1/deliveries/{delivery_id}", headers=rival_headers)
+    assert seen.status_code == 404, seen.text
+
+
+async def test_a_rivals_list_is_empty_of_our_jobs(
+    client: AsyncClient, auth_headers: dict[str, str], rival_headers: dict[str, str]
+) -> None:
+    await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    listed = await client.get("/api/v1/deliveries", headers=rival_headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == []
+
+
+async def test_a_rival_cannot_cancel_our_delivery(
+    client: AsyncClient, auth_headers: dict[str, str], rival_headers: dict[str, str]
+) -> None:
+    """Writes are scoped too, not just reads.
+
+    A filter applied only to SELECTs would leave an UPDATE addressed by primary
+    key reaching straight through it.
+    """
+    booked = await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    delivery_id = booked.json()["id"]
+    cancelled = await client.post(
+        f"/api/v1/deliveries/{delivery_id}/cancel", headers=rival_headers
+    )
+    assert cancelled.status_code == 404, cancelled.text
+
+    # And ours is untouched.
+    ours = await client.get(f"/api/v1/deliveries/{delivery_id}", headers=auth_headers)
+    assert ours.json()["status"] == "pending"
+
+
+async def test_our_own_delivery_is_still_readable(
+    client: AsyncClient, auth_headers: dict[str, str], rival_headers: dict[str, str]
+) -> None:
+    """The control. A filter that hides everything from everyone also passes
+    every test above."""
+    booked = await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    delivery_id = booked.json()["id"]
+    ours = await client.get(f"/api/v1/deliveries/{delivery_id}", headers=auth_headers)
+    assert ours.status_code == 200, ours.text
+    assert ours.json()["id"] == delivery_id
+
+
+async def test_a_rivals_profile_is_not_ours(
+    client: AsyncClient, auth_headers: dict[str, str], rival_headers: dict[str, str]
+) -> None:
+    mine = await client.get("/api/v1/users/me", headers=auth_headers)
+    theirs = await client.get("/api/v1/users/me", headers=rival_headers)
+    assert mine.status_code == theirs.status_code == 200
+    assert mine.json()["id"] != theirs.json()["id"]
+
+
+# -- the ORM filter itself -------------------------------------------------
+
+
+async def test_a_query_sees_only_the_bound_tenants_rows(
+    sessionmaker: async_sessionmaker[AsyncSession], rival_tenant: uuid.UUID
+) -> None:
+    from sqlalchemy import select
+
+    async with sessionmaker() as session:
+        session.add(User(phone="+233240000801", name="Ours"))
+        await session.commit()
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            session.add(User(phone="+233240000802", name="Theirs"))
+            await session.commit()
+            names = (await session.execute(select(User.name))).scalars().all()
+        assert "Theirs" in names and "Ours" not in names
+    finally:
+        current_tenant_id.reset(token)
+
+    async with sessionmaker() as session:
+        names = (await session.execute(select(User.name))).scalars().all()
+    assert "Ours" in names and "Theirs" not in names
+
+
+async def test_get_by_primary_key_is_scoped_too(
+    sessionmaker: async_sessionmaker[AsyncSession], rival_tenant: uuid.UUID
+) -> None:
+    """Addressing a row directly must not be a way around the filter.
+
+    This is the shape of the bug the filter exists to prevent: an id arrives
+    from a URL, a repository looks it up by primary key, and nothing in that
+    path mentions a tenant.
+    """
+    from sqlalchemy import select
+
+    async with sessionmaker() as session:
+        ours = User(phone="+233240000803", name="Ours")
+        session.add(ours)
+        await session.commit()
+        ours_id = ours.id
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            found = (
+                await session.execute(select(User).where(User.id == ours_id))
+            ).scalar_one_or_none()
+        assert found is None
+    finally:
+        current_tenant_id.reset(token)
+
+
+async def test_bypass_is_bounded_by_its_block(
+    sessionmaker: async_sessionmaker[AsyncSession], rival_tenant: uuid.UUID
+) -> None:
+    from sqlalchemy import func, select
+
+    async with sessionmaker() as session:
+        session.add(User(phone="+233240000804", name="Ours"))
+        await session.commit()
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            session.add(User(phone="+233240000805", name="Theirs"))
+            await session.commit()
+    finally:
+        current_tenant_id.reset(token)
+
+    async with sessionmaker() as session:
+        scoped = await session.scalar(select(func.count()).select_from(User))
+        with bypass_tenant_scope():
+            everyone = await session.scalar(select(func.count()).select_from(User))
+        after = await session.scalar(select(func.count()).select_from(User))
+
+    assert everyone > scoped, "bypass did not widen the query"
+    assert after == scoped, "bypass leaked past the end of its block"
+
+
+# -- Redis: the half row-level security cannot reach (D1) ------------------
+
+
+def test_redis_keys_are_namespaced_by_fleet(rival_tenant: uuid.UUID) -> None:
+    ours = tenant_key("riders:geo")
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        theirs = tenant_key("riders:geo")
+    finally:
+        current_tenant_id.reset(token)
+    assert ours != theirs
+    assert str(DEFAULT_TENANT_ID) in ours and str(rival_tenant) in theirs
+
+
+async def test_one_fleets_rider_positions_are_invisible_to_another(
+    fake_redis: object, rival_tenant: uuid.UUID
+) -> None:
+    """Written through the store, read through the store, as another fleet.
+
+    A shared GEO index would mean a search for a job in one fleet returning
+    another fleet's riders — the most direct leak in the system, and one
+    PostgreSQL policies cannot see because none of it is in PostgreSQL.
+    """
+    from app.modules.riders.location_store import RiderLocationStore
+
+    rider_id = uuid.uuid4()
+    ours = RiderLocationStore(fake_redis, presence_ttl_s=60, available_ttl_s=600)
+    await ours.heartbeat(rider_id, 5.556, -0.182)
+    assert await ours.is_online(rider_id) is True
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        theirs = RiderLocationStore(fake_redis, presence_ttl_s=60, available_ttl_s=600)
+        assert await theirs.is_online(rider_id) is False
+        assert await theirs.position(rider_id) is None
+    finally:
+        current_tenant_id.reset(token)
+
+
+async def test_an_offer_cannot_be_claimed_from_another_fleet(
+    fake_redis: object, rival_tenant: uuid.UUID
+) -> None:
+    from app.modules.dispatch.offer_store import OfferStore
+
+    delivery_id, rider_id = uuid.uuid4(), uuid.uuid4()
+    ours = OfferStore(fake_redis, state_ttl_s=300)
+    await ours.create_offer(delivery_id, rider_id, ttl_s=60, event={"type": "offer"})
+    assert await ours.get_offer(delivery_id) == rider_id
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        theirs = OfferStore(fake_redis, state_ttl_s=300)
+        assert await theirs.get_offer(delivery_id) is None
+        assert await theirs.claim_offer(delivery_id, rider_id) is False
+    finally:
+        current_tenant_id.reset(token)
+    # Ours is untouched by the rival's attempt to claim it.
+    assert await ours.get_offer(delivery_id) == rider_id
+
+
+# -- background work must never guess (D2) --------------------------------
+
+
+def test_a_task_without_a_tenant_raises_rather_than_no_ops() -> None:
+    """The whole point of ``require_tenant_id``.
+
+    With row-level security on and no tenant bound, a task's queries match
+    nothing and it returns successfully having done no work. A sweep that stops
+    sweeping while reporting success is discovered months later by a customer;
+    a task that raises is discovered by the next alert.
+    """
+    assert current_tenant_id.get() is None
+    with pytest.raises(TenantContextMissing):
+        require_tenant_id()
+
+
+def test_the_lenient_accessor_still_has_a_default() -> None:
+    """Request paths keep the founding-tenant fallback; only tasks are strict."""
+    assert active_tenant_id() == DEFAULT_TENANT_ID
+
+
+# -- signed quotes are fleet-bound (D6) -----------------------------------
+
+
+async def test_a_quote_from_one_fleet_is_refused_by_another(
+    rival_tenant: uuid.UUID,
+) -> None:
+    """Rate cards are per fleet, so a quote token has to name its fleet.
+
+    Without it the signature proves the *price* was not edited while saying
+    nothing about whose price it was — and a token minted against a cheap
+    fleet's card would book at that price against an expensive one.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.modules.pricing.quote_lock import QuoteLockError, decode_quote, encode_quote
+    from app.modules.pricing.schemas import FareBreakdown
+
+    fare = FareBreakdown(
+        base_fare=10.0, distance_km=6.2, distance_fee=12.0,
+        service_fee=2.0, total_fare=24.5,
+    )
+    now = datetime.now(UTC)
+    token = encode_quote(
+        fare, quote_id="q1", issued_at=now,
+        expires_at=now + timedelta(minutes=15), secret="s",
+    )
+    assert decode_quote(token, distance_km=6.2, secret="s").total_fare == 24.5
+
+    ctx = current_tenant_id.set(rival_tenant)
+    try:
+        with pytest.raises(QuoteLockError):
+            decode_quote(token, distance_km=6.2, secret="s")
+    finally:
+        current_tenant_id.reset(ctx)
+
+
+# -- the live tracking socket ---------------------------------------------
+
+

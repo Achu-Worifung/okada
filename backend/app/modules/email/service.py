@@ -21,6 +21,7 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.core.logging import get_logger
+from app.core.tenancy import bind_tenant, bypass_tenant_scope
 from app.modules.email import templates
 from app.modules.email.models import EmailVerification
 from app.modules.email.repository import EmailVerificationRepository
@@ -136,7 +137,15 @@ class EmailVerificationService:
         raised: whether that is success or "ask for a new link" depends on
         whether the account is verified, which only the caller knows.
         """
-        token = await self._tokens.get_by_token_hash(hash_token(raw_token.strip()))
+        # Read across tenants on purpose. A confirmation link is opened by a
+        # browser with no session, routinely on a different device from the one
+        # that signed up, so there is nothing to say which fleet it belongs to
+        # until the row is found. ``email_verifications`` is exempt from
+        # row-level security for this reason — see ``RLS_EXEMPT_TABLES``.
+        with bypass_tenant_scope():
+            token = await self._tokens.get_by_token_hash(hash_token(raw_token.strip()))
+        if token is not None:
+            bind_tenant(token.tenant_id)
         if token is None or token.audience is not audience:
             # Wrong audience is deliberately indistinguishable from unknown: a
             # another audience's link presented at this endpoint should not

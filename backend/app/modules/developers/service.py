@@ -242,6 +242,7 @@ class DeveloperService:
             subject=str(account.id),
             settings=self._settings,
             scope=SCOPE_DEVELOPER,
+            tenant_id=account.tenant_id,
         )
         return DeveloperAuthResponse(
             access_token=token,
