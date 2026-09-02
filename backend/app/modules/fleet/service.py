@@ -20,35 +20,35 @@ from app.core.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
-from app.core.security import SCOPE_DEVELOPER, create_access_token
+from app.core.security import SCOPE_FLEET, create_access_token
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.schemas import ApiKeyIssuedResponse
 from app.modules.api_keys.service import ApiKeyService
-from app.modules.developers.models import DeveloperAccount
-from app.modules.developers.repository import DeveloperAccountRepository
-from app.modules.developers.schemas import (
+from app.modules.email.schemas import VerificationSentResponse
+from app.modules.email.service import EmailVerificationService
+from app.modules.enums import EmailAudience
+from app.modules.fleet.models import FleetUser
+from app.modules.fleet.repository import FleetUserRepository
+from app.modules.fleet.schemas import (
     DeveloperAuthResponse,
     DeveloperRead,
     normalise_email,
 )
-from app.modules.developers.security import (
+from app.modules.fleet.security import (
     dummy_verify,
     hash_password,
     verify_password,
 )
-from app.modules.email.schemas import VerificationSentResponse
-from app.modules.email.service import EmailVerificationService
-from app.modules.enums import EmailAudience
 
 _BAD_CREDENTIALS = "Email or password is incorrect."
 
 
-class DeveloperService:
+class FleetUserService:
     def __init__(
         self,
         *,
-        accounts: DeveloperAccountRepository,
+        accounts: FleetUserRepository,
         keys: ApiKeyRepository,
         api_keys: ApiKeyService,
         verifications: EmailVerificationService,
@@ -73,7 +73,7 @@ class DeveloperService:
         # and the owner of every delivery booked against it.
         partner = await self._api_keys.create_service_account(company)
         account = await self._accounts.add(
-            DeveloperAccount(
+            FleetUser(
                 email=email,
                 password_hash=await self._hash(password),
                 company=company,
@@ -84,7 +84,7 @@ class DeveloperService:
         # provider having a bad minute must not cost someone the account they
         # just created. They can ask for it again from the dashboard.
         await self._verifications.send_verification(
-            audience=EmailAudience.DEVELOPER,
+            audience=EmailAudience.FLEET,
             account_id=account.id,
             email=account.email,
             display_name=account.company,
@@ -96,13 +96,13 @@ class DeveloperService:
     # -- email verification ------------------------------------------------
 
     async def resend_verification(
-        self, account: DeveloperAccount
+        self, account: FleetUser
     ) -> VerificationSentResponse:
         """Mail a fresh link, retiring any still outstanding."""
         if account.email_verified_at is not None:
             raise ValidationError("This email is already confirmed.")
         await self._verifications.send_verification(
-            audience=EmailAudience.DEVELOPER,
+            audience=EmailAudience.FLEET,
             account_id=account.id,
             email=account.email,
             display_name=account.company,
@@ -112,14 +112,14 @@ class DeveloperService:
             expires_in_hours=self._settings.email_verification_ttl_hours,
         )
 
-    async def confirm_email(self, token: str) -> DeveloperAccount:
+    async def confirm_email(self, token: str) -> FleetUser:
         """Spend a confirmation link and mark the account verified.
 
         Public — the link is opened by a browser that has no session, and
         requiring one would strand anyone who confirms on a different device
         from the one they signed up on.
         """
-        consumed = await self._verifications.consume(EmailAudience.DEVELOPER, token)
+        consumed = await self._verifications.consume(EmailAudience.FLEET, token)
         account = await self._accounts.get(consumed.account_id)
         if account is None:
             raise NotFoundError("That account no longer exists.")
@@ -142,7 +142,7 @@ class DeveloperService:
         account.email_verified_at = datetime.now(UTC)
         await self._accounts.session.flush()
         await self._verifications.send_verified_notice(
-            audience=EmailAudience.DEVELOPER,
+            audience=EmailAudience.FLEET,
             email=account.email,
             display_name=account.company,
         )
@@ -170,14 +170,14 @@ class DeveloperService:
     # -- keys -------------------------------------------------------------
 
     async def list_keys(
-        self, account: DeveloperAccount, *, limit: int, offset: int
+        self, account: FleetUser, *, limit: int, offset: int
     ) -> list[ApiKey]:
         return await self._keys.list_for_account(
             account.id, limit=limit, offset=offset
         )
 
     async def issue_key(
-        self, account: DeveloperAccount, *, label: str, webhook_url: str | None
+        self, account: FleetUser, *, label: str, webhook_url: str | None
     ) -> ApiKeyIssuedResponse:
         # The one thing a confirmed address is actually load-bearing for. Signup,
         # sign-in, billing and the activity view all stay open — walling a new
@@ -200,7 +200,7 @@ class DeveloperService:
         )
 
     async def revoke_key(
-        self, account: DeveloperAccount, key_id: uuid.UUID
+        self, account: FleetUser, key_id: uuid.UUID
     ) -> ApiKey:
         key = await self._owned(account, key_id)
         if key.revoked_at is None:
@@ -208,7 +208,7 @@ class DeveloperService:
         return key
 
     async def set_webhook(
-        self, account: DeveloperAccount, key_id: uuid.UUID, url: str | None
+        self, account: FleetUser, key_id: uuid.UUID, url: str | None
     ) -> tuple[ApiKey, str | None]:
         """Point (or clear) one key's callback. Returns the key and, when a URL
         was set, the freshly rotated signing secret."""
@@ -217,7 +217,7 @@ class DeveloperService:
         return key, secret
 
     async def _owned(
-        self, account: DeveloperAccount, key_id: uuid.UUID
+        self, account: FleetUser, key_id: uuid.UUID
     ) -> ApiKey:
         key = await self._keys.get_for_account(key_id, account.id)
         if key is None:
@@ -237,11 +237,11 @@ class DeveloperService:
             lambda: hash_password(password, iterations=self._iterations)
         )
 
-    def _authenticated(self, account: DeveloperAccount) -> DeveloperAuthResponse:
+    def _authenticated(self, account: FleetUser) -> DeveloperAuthResponse:
         token = create_access_token(
             subject=str(account.id),
             settings=self._settings,
-            scope=SCOPE_DEVELOPER,
+            scope=SCOPE_FLEET,
             tenant_id=account.tenant_id,
         )
         return DeveloperAuthResponse(

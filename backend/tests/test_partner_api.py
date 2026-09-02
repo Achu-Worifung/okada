@@ -260,7 +260,7 @@ async def test_there_is_no_payment_method_surface_left(
     for method, path in (
         ("GET", "/api/v1/partner/payment-methods"),
         ("POST", "/api/v1/partner/payment-methods"),
-        ("GET", "/api/v1/developer/payment-methods"),
+        ("GET", "/api/v1/fleet/payment-methods"),
     ):
         response = await client.request(method, path, headers=partner_headers, json={})
         assert response.status_code == 404, f"{method} {path} -> {response.status_code}"

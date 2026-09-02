@@ -18,10 +18,15 @@ from app.core.tenancy import DEFAULT_TENANT_ID, bind_tenant
 _bearer = HTTPBearer(auto_error=False)
 
 # Audiences a token may be issued for. One secret signs both, so the claim is
-# what keeps them apart: a developer-portal session must never open a sender's
-# account, and a phone login must never reach the portal's key management.
+# what keeps them apart: a fleet-console session must never open a rider's
+# account, and a phone login must never reach the console's key management.
 SCOPE_USER = "user"
-SCOPE_DEVELOPER = "developer"
+# Renamed from "developer" with the pivot: the portal that mints API keys is
+# now the fleet console, and the same account signs into both. Tokens issued
+# under the old spelling stop working — there are no production users, and a
+# dual-accept branch for a claim nobody holds is a branch nobody would ever
+# remove.
+SCOPE_FLEET = "fleet"
 
 
 def create_access_token(

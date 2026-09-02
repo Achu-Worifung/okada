@@ -22,11 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.security import DbSession
-from app.modules.platform.models import SETTINGS_FIELD_BY_COLUMN, PlatformSettings
-from app.modules.platform.repository import PlatformSettingsRepository
+from app.modules.tenant_settings.models import SETTINGS_FIELD_BY_COLUMN, TenantSettings
+from app.modules.tenant_settings.repository import TenantSettingsRepository
 
 
-def overrides(row: PlatformSettings) -> dict[str, object]:
+def overrides(row: TenantSettings) -> dict[str, object]:
     """The stored row as ``Settings`` field overrides."""
     values: dict[str, object] = {}
     for column, field in SETTINGS_FIELD_BY_COLUMN.items():
@@ -46,7 +46,7 @@ async def load_runtime_settings(session: AsyncSession) -> Settings:
     outside a request and would otherwise only ever see the environment.
     """
     settings = get_settings()
-    row = await PlatformSettingsRepository(session).get_or_create(settings)
+    row = await TenantSettingsRepository(session).get_or_create(settings)
     return settings.model_copy(update=overrides(row))
 
 

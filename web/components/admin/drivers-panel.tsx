@@ -23,7 +23,7 @@ import {
   type AdminDriverPage,
   type AdminModerationEvent,
   type DocumentStatus,
-  type PlatformSettings,
+  type TenantSettings,
   type VerificationStatus,
 } from "@/lib/admin-api";
 
@@ -59,7 +59,7 @@ export function DriversPanel({
   adminKey: string;
   onAuthError: () => void;
   onReviewed: () => void;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
 }) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -216,7 +216,7 @@ function DriverRow({
   driver: AdminDriver;
   adminKey: string;
   regionName?: string;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
   expanded: boolean;
   onToggle: () => void;
   onAuthError: () => void;
@@ -309,7 +309,7 @@ function DriverEarnings({
   settings,
 }: {
   driver: AdminDriver;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
 }) {
   // Hide the wage line entirely on a platform that has never run hourly pay,
   // rather than showing every driver a GHS 0.00 that means nothing to them.

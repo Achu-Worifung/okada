@@ -22,8 +22,8 @@ from app.core.security import DbSession, decode_token_claims
 from app.core.tenancy import bind_tenant, bypass_tenant_scope
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.dispatch.offer_store import OfferStore
-from app.modules.platform.runtime import load_runtime_settings
 from app.modules.riders.deps import OptionalRiderLocationStoreDep
+from app.modules.tenant_settings.runtime import load_runtime_settings
 from app.modules.tracking.broadcaster import (
     DeliveryBroadcaster,
     get_broadcaster,

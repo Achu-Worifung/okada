@@ -48,7 +48,7 @@ def settings_override(**values: object) -> Iterator[None]:
 
 async def _register_dev(client: AsyncClient, **overrides: str) -> dict[str, str]:
     response = await client.post(
-        "/api/v1/developer/register", json={**_DEV, **overrides}
+        "/api/v1/fleet/register", json={**_DEV, **overrides}
     )
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -67,7 +67,7 @@ async def test_signup_mails_a_confirmation_link(client: AsyncClient) -> None:
     # is what a cheap mail client actually renders.
     assert "/verify-email/?token=" in message.text
     assert "/verify-email/?token=" in message.html
-    assert "audience=developer" in message.text
+    assert "audience=fleet" in message.text
     # The company name reached the copy, and the shell wrapped it.
     assert "Acme Shop" in message.text
     assert message.html.startswith("<!doctype html>")
@@ -80,17 +80,17 @@ async def test_confirming_verifies_the_account_and_sends_the_welcome(
     client: AsyncClient,
 ) -> None:
     headers = await _register_dev(client)
-    assert (await client.get("/api/v1/developer/me", headers=headers)).json()[
+    assert (await client.get("/api/v1/fleet/me", headers=headers)).json()[
         "email_verified"
     ] is False
 
     confirmed = await client.post(
-        "/api/v1/developer/verify-email", json={"token": verification_token()}
+        "/api/v1/fleet/verify-email", json={"token": verification_token()}
     )
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["email_verified"] is True
 
-    me = await client.get("/api/v1/developer/me", headers=headers)
+    me = await client.get("/api/v1/fleet/me", headers=headers)
     assert me.json()["email_verified"] is True
     assert me.json()["email_verified_at"] is not None
 
@@ -105,7 +105,7 @@ async def test_confirming_needs_no_session(client: AsyncClient) -> None:
     the browser that signed up."""
     await _register_dev(client)
     response = await client.post(
-        "/api/v1/developer/verify-email", json={"token": verification_token()}
+        "/api/v1/fleet/verify-email", json={"token": verification_token()}
     )
     assert response.status_code == 200
 
@@ -115,8 +115,8 @@ async def test_confirming_twice_is_idempotent(client: AsyncClient) -> None:
     is verified either way, so this is success rather than an error."""
     await _register_dev(client)
     token = verification_token()
-    first = await client.post("/api/v1/developer/verify-email", json={"token": token})
-    second = await client.post("/api/v1/developer/verify-email", json={"token": token})
+    first = await client.post("/api/v1/fleet/verify-email", json={"token": token})
+    second = await client.post("/api/v1/fleet/verify-email", json={"token": token})
     assert first.status_code == 200
     assert second.status_code == 200
     assert second.json()["email_verified"] is True
@@ -124,7 +124,7 @@ async def test_confirming_twice_is_idempotent(client: AsyncClient) -> None:
 
 async def test_an_unknown_token_is_refused(client: AsyncClient) -> None:
     response = await client.post(
-        "/api/v1/developer/verify-email", json={"token": "n0t-a-real-token-at-all"}
+        "/api/v1/fleet/verify-email", json={"token": "n0t-a-real-token-at-all"}
     )
     assert response.status_code == 404
 
@@ -147,7 +147,7 @@ async def test_an_expired_link_is_refused(
         await session.commit()
 
     response = await client.post(
-        "/api/v1/developer/verify-email", json={"token": token}
+        "/api/v1/fleet/verify-email", json={"token": token}
     )
     assert response.status_code == 422
     assert "expired" in response.json()["error"]["message"]
@@ -161,7 +161,7 @@ async def test_a_new_link_retires_the_old_one(client: AsyncClient) -> None:
 
     with settings_override(email_verification_resend_cooldown_s=0):
         resent = await client.post(
-            "/api/v1/developer/verify-email/send", headers=headers
+            "/api/v1/fleet/verify-email/send", headers=headers
         )
         assert resent.status_code == 202, resent.text
         assert resent.json()["email"] == "dev@acme.gh"
@@ -171,13 +171,13 @@ async def test_a_new_link_retires_the_old_one(client: AsyncClient) -> None:
     assert fresh != stale
 
     refused = await client.post(
-        "/api/v1/developer/verify-email", json={"token": stale}
+        "/api/v1/fleet/verify-email", json={"token": stale}
     )
     assert refused.status_code == 422
     assert "already been used" in refused.json()["error"]["message"]
 
     assert (
-        await client.post("/api/v1/developer/verify-email", json={"token": fresh})
+        await client.post("/api/v1/fleet/verify-email", json={"token": fresh})
     ).status_code == 200
 
 
@@ -188,7 +188,7 @@ async def test_resend_is_cooled_down_per_account(client: AsyncClient) -> None:
     """Signup has just mailed one; a jammed button must not put six in an inbox."""
     headers = await _register_dev(client)
     response = await client.post(
-        "/api/v1/developer/verify-email/send", headers=headers
+        "/api/v1/fleet/verify-email/send", headers=headers
     )
     assert response.status_code == 429
     assert int(response.headers["retry-after"]) > 0
@@ -198,7 +198,7 @@ async def test_resend_needs_a_session(client: AsyncClient) -> None:
     """Unlike confirming. Anyone may spend a link they were sent; only the
     account holder may cause another one to be sent."""
     assert (
-        await client.post("/api/v1/developer/verify-email/send")
+        await client.post("/api/v1/fleet/verify-email/send")
     ).status_code == 401
 
 
@@ -207,11 +207,11 @@ async def test_resend_on_a_confirmed_account_is_refused(
 ) -> None:
     headers = await _register_dev(client)
     await client.post(
-        "/api/v1/developer/verify-email", json={"token": verification_token()}
+        "/api/v1/fleet/verify-email", json={"token": verification_token()}
     )
     with settings_override(email_verification_resend_cooldown_s=0):
         response = await client.post(
-            "/api/v1/developer/verify-email/send", headers=headers
+            "/api/v1/fleet/verify-email/send", headers=headers
         )
     assert response.status_code == 422
     assert "already confirmed" in response.json()["error"]["message"]
@@ -225,21 +225,21 @@ async def test_an_unverified_developer_cannot_mint_a_key(
 ) -> None:
     headers = await _register_dev(client)
     refused = await client.post(
-        "/api/v1/developer/keys", json={"label": "Production"}, headers=headers
+        "/api/v1/fleet/keys", json={"label": "Production"}, headers=headers
     )
     assert refused.status_code == 403
     assert "Confirm your email" in refused.json()["error"]["message"]
 
     # Everything else about the account stays open — walling a new fleet out of
     # their own dashboard teaches them nothing. Only minting is gated.
-    assert (await client.get("/api/v1/developer/keys", headers=headers)).status_code == 200
-    assert (await client.get("/api/v1/developer/me", headers=headers)).status_code == 200
+    assert (await client.get("/api/v1/fleet/keys", headers=headers)).status_code == 200
+    assert (await client.get("/api/v1/fleet/me", headers=headers)).status_code == 200
 
     await client.post(
-        "/api/v1/developer/verify-email", json={"token": verification_token()}
+        "/api/v1/fleet/verify-email", json={"token": verification_token()}
     )
     minted = await client.post(
-        "/api/v1/developer/keys", json={"label": "Production"}, headers=headers
+        "/api/v1/fleet/keys", json={"label": "Production"}, headers=headers
     )
     assert minted.status_code == 201, minted.text
 
@@ -252,7 +252,7 @@ async def test_the_gate_can_be_switched_off_outside_production(
     headers = await _register_dev(client)
     with settings_override(require_email_verification=False):
         minted = await client.post(
-            "/api/v1/developer/keys", json={"label": "Local"}, headers=headers
+            "/api/v1/fleet/keys", json={"label": "Local"}, headers=headers
         )
     assert minted.status_code == 201, minted.text
 

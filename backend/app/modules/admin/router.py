@@ -44,14 +44,14 @@ from app.modules.notifications.announcements import (
     AnnouncementTarget,
 )
 from app.modules.notifications.fcm import get_firebase_sender
-from app.modules.platform.deps import PlatformSettingsServiceDep
-from app.modules.platform.schemas import (
-    PlatformSettingsChange,
-    PlatformSettingsRead,
-    PlatformSettingsUpdate,
-)
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
+from app.modules.tenant_settings.deps import TenantSettingsServiceDep
+from app.modules.tenant_settings.schemas import (
+    TenantSettingsChange,
+    TenantSettingsRead,
+    TenantSettingsUpdate,
+)
 from app.modules.verification.deps import (
     AdminActorDep,
     AdminGuard,
@@ -264,8 +264,8 @@ async def resolve_dispute(
 # --- Platform settings ----------------------------------------------------
 
 
-@router.get("/settings", response_model=PlatformSettingsRead)
-async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsRead:
+@router.get("/settings", response_model=TenantSettingsRead)
+async def get_settings(service: TenantSettingsServiceDep) -> TenantSettingsRead:
     """Every operator-tunable knob: pricing, dispatch, location search, rider
     limits, verification and the hourly-pay incentive.
 
@@ -274,12 +274,12 @@ async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsR
     return await service.read()
 
 
-@router.patch("/settings", response_model=PlatformSettingsRead)
+@router.patch("/settings", response_model=TenantSettingsRead)
 async def update_settings(
-    payload: PlatformSettingsUpdate,
-    service: PlatformSettingsServiceDep,
+    payload: TenantSettingsUpdate,
+    service: TenantSettingsServiceDep,
     actor: AdminActorDep,
-) -> PlatformSettingsRead:
+) -> TenantSettingsRead:
     """Change any subset of the platform settings — omitted fields are left alone.
 
     Every change takes effect on the next request platform-wide, with no
@@ -287,17 +287,17 @@ async def update_settings(
     return await service.update(payload, actor=actor)
 
 
-@router.get("/settings/history", response_model=list[PlatformSettingsChange])
+@router.get("/settings/history", response_model=list[TenantSettingsChange])
 async def settings_history(
-    service: PlatformSettingsServiceDep,
+    service: TenantSettingsServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> list[PlatformSettingsChange]:
+) -> list[TenantSettingsChange]:
     """What changed, from what to what, and when — newest first.
 
     A settings edit has no commit and no diff behind it, so this is the only
     record of how the platform came to be configured the way it is."""
     return [
-        PlatformSettingsChange.model_validate(c)
+        TenantSettingsChange.model_validate(c)
         for c in await service.recent_changes(limit=limit)
     ]
 

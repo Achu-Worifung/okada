@@ -34,7 +34,7 @@ class ApiKey(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # self-serve. NULL for keys an operator issued through the admin endpoints,
     # which have no portal login attached.
     account_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("developer_accounts.id", ondelete="CASCADE"),
+        ForeignKey("fleet_users.id", ondelete="CASCADE"),
         index=True,
         nullable=True,
     )

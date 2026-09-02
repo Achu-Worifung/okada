@@ -313,3 +313,125 @@ async def test_a_quote_from_one_fleet_is_refused_by_another(
 # -- the live tracking socket ---------------------------------------------
 
 
+
+
+# -- signing in to the right fleet ----------------------------------------
+#
+# A phone number is unique per tenant, not globally, so it no longer identifies
+# an account on its own. The rider names their fleet with a code their fleet
+# gave them, and that code resolves the tenant *before* the first query — which
+# is what lets `users` stay behind a row-level-security policy rather than
+# needing a privileged cross-tenant read at the front door.
+
+
+async def test_the_same_phone_signs_into_two_different_accounts(
+    client: AsyncClient, rival_tenant: uuid.UUID
+) -> None:
+    """The case the whole design exists for: one rider, two fleets."""
+    from tests.conftest import DEV_CODE
+
+    shared = "+233240555001"
+
+    founding = await client.post(
+        "/api/v1/auth/otp/request", json={"phone": shared}
+    )
+    assert founding.status_code == 202, founding.text
+    a = await client.post(
+        "/api/v1/auth/otp/verify", json={"phone": shared, "code": DEV_CODE}
+    )
+    assert a.status_code == 200, a.text
+
+    await client.post(
+        "/api/v1/auth/otp/request", json={"phone": shared, "fleet": "rival"}
+    )
+    b = await client.post(
+        "/api/v1/auth/otp/verify",
+        json={"phone": shared, "code": DEV_CODE, "fleet": "rival"},
+    )
+    assert b.status_code == 200, b.text
+
+    assert a.json()["user"]["id"] != b.json()["user"]["id"], (
+        "the same phone at two fleets must be two accounts"
+    )
+
+
+async def test_a_fleet_code_only_reaches_its_own_fleets_account(
+    client: AsyncClient, rival_tenant: uuid.UUID
+) -> None:
+    from tests.conftest import DEV_CODE
+
+    shared = "+233240555002"
+    mine = await client.post(
+        "/api/v1/auth/otp/verify", json={"phone": shared, "code": DEV_CODE}
+    )
+    my_id = mine.json()["user"]["id"]
+
+    theirs = await client.post(
+        "/api/v1/auth/otp/verify",
+        json={"phone": shared, "code": DEV_CODE, "fleet": "rival"},
+    )
+    # Signing in at the rival fleet creates *their* account, and cannot reach
+    # the one at the founding fleet.
+    assert theirs.json()["user"]["id"] != my_id
+
+
+async def test_an_unknown_fleet_code_is_refused(client: AsyncClient) -> None:
+    """And refused the same way a wrong code is.
+
+    A tenant slug is also a console subdomain, so a caller able to tell "no such
+    fleet" from "wrong code" could enumerate the entire customer list by
+    watching which slugs answer differently.
+    """
+    from tests.conftest import DEV_CODE
+
+    response = await client.post(
+        "/api/v1/auth/otp/verify",
+        json={"phone": "+233240555003", "code": DEV_CODE, "fleet": "not-a-fleet"},
+    )
+    assert response.status_code == 401, response.text
+
+
+async def test_omitting_the_fleet_code_still_works(client: AsyncClient) -> None:
+    """Single-fleet deployments, and every app build already in the field."""
+    from app.core.tenancy import DEFAULT_TENANT_ID
+    from tests.conftest import DEV_CODE
+
+    requested = await client.post(
+        "/api/v1/auth/otp/request", json={"phone": "+233240555004"}
+    )
+    assert requested.status_code == 202
+    verified = await client.post(
+        "/api/v1/auth/otp/verify", json={"phone": "+233240555004", "code": DEV_CODE}
+    )
+    assert verified.status_code == 200, verified.text
+    # Asserted on the token rather than the profile: `tenant_id` is internal and
+    # deliberately absent from UserRead, and the claim is what actually decides
+    # which fleet every later request reads.
+    from app.core.config import get_settings
+    from app.core.security import decode_token_claims
+
+    claims = decode_token_claims(verified.json()["access_token"], get_settings())
+    assert claims.tenant_id == DEFAULT_TENANT_ID
+
+
+async def test_a_fleet_gets_exactly_one_settings_row(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """UNIQUE (tenant_id) on tenant_settings, and why it matters.
+
+    The repository reads settings with LIMIT 1 scoped to the tenant. Two rows
+    for one fleet would mean an arbitrary rate card — one price on one request,
+    another on the next, nothing erroring. Wrong money, discovered by a
+    customer (risk D7).
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.tenant_settings.models import TenantSettings
+
+    async with sessionmaker() as session:
+        session.add(TenantSettings())
+        await session.commit()
+    with pytest.raises(IntegrityError):
+        async with sessionmaker() as session:
+            session.add(TenantSettings())
+            await session.commit()

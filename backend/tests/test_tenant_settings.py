@@ -14,7 +14,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 _ADMIN = {"X-Admin-Key": "test-admin-key"}
 
@@ -312,6 +312,6 @@ async def test_a_no_op_write_is_not_logged(client: AsyncClient) -> None:
 
 
 async def _row(session: AsyncSession):
-    from app.modules.platform.repository import PlatformSettingsRepository
+    from app.modules.tenant_settings.repository import TenantSettingsRepository
 
-    return await PlatformSettingsRepository(session).get_or_create(Settings())
+    return await TenantSettingsRepository(session).get_or_create(Settings())

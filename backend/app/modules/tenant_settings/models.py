@@ -1,32 +1,34 @@
-"""Platform settings — a single-row table of runtime-tunable operations knobs.
+"""One fleet's settings — the runtime-tunable operations knobs it owns.
 
-It's a singleton (one row, under a fixed id) so reads and writes always target
-the same record and an operator's change takes effect platform-wide immediately,
-without a redeploy.
+Was a singleton under a fixed id, back when there was one operator. Now one row
+per tenant: each fleet sets its own rate card, dispatch tuning and verification
+policy, and a change takes effect for that fleet on the next request without a
+redeploy. ``UNIQUE (tenant_id)`` is what makes "one row per fleet" a fact the
+database enforces rather than a habit the code keeps.
+
+We do not set a price a Ghanaian customer pays — the fleet does, here.
 
 Every column here mirrors a field on :class:`~app.core.config.Settings`. The
 environment variable seeds the column the first time the row is created and is
 ignored from then on — the row is the source of truth, and the admin console
-owns it. :mod:`app.modules.platform.runtime` is what makes that true for the
+owns it. :mod:`app.modules.tenant_settings.runtime` is what makes that true for the
 rest of the app: it overlays these columns onto the config object every request.
 """
 from __future__ import annotations
 
-import uuid
-
-from sqlalchemy import Boolean, Float, Integer, String
+from sqlalchemy import Boolean, Float, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 from app.core.tenancy import TenantScoped
 
-# The one row's fixed primary key, so get-or-create is idempotent.
-SETTINGS_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
-
-class PlatformSettings(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    __tablename__ = "platform_settings"
+class TenantSettings(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "tenant_settings"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_tenant_settings_tenant"),
+    )
 
     # --- Launch incentive -------------------------------------------------
     # While on, riders are paid a flat hourly wage for time on shift (so they
@@ -145,7 +147,7 @@ class PlatformSettings(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class PlatformSettingsAudit(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class TenantSettingsAudit(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One row per field an operator changed.
 
     These knobs move real money and relax real safety limits, and unlike a
@@ -158,7 +160,7 @@ class PlatformSettingsAudit(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, B
     the day per-operator admin accounts exist.
     """
 
-    __tablename__ = "platform_settings_audit"
+    __tablename__ = "tenant_settings_audit"
 
     field: Mapped[str] = mapped_column(String(64), nullable=False)
     # Rendered values, so one column holds booleans, numbers and codes alike and

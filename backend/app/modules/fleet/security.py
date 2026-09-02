@@ -11,7 +11,7 @@ verification uses the parameters recorded in the hash it is checking against.
 
 Hashing at this cost takes a few hundred milliseconds, which would stall the
 event loop — callers run these through ``anyio.to_thread``. See
-:class:`~app.modules.developers.service.DeveloperService`.
+:class:`~app.modules.fleet.service.FleetUserService`.
 """
 from __future__ import annotations
 

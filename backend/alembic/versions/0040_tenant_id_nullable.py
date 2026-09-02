@@ -22,7 +22,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
-from app.core.tenancy import TENANT_TABLES
+from app.core.tenancy import LEGACY_TENANT_TABLES
 
 revision: str = "0040_tenant_id_nullable"
 down_revision: str | Sequence[str] | None = "0039_tenants"
@@ -30,12 +30,12 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
-    for table in TENANT_TABLES:
+    for table in LEGACY_TENANT_TABLES:
         op.add_column(table, sa.Column("tenant_id", sa.Uuid(), nullable=True))
         op.create_index(f"ix_{table}_tenant_id", table, ["tenant_id"])
 
 
 def downgrade() -> None:
-    for table in TENANT_TABLES:
+    for table in LEGACY_TENANT_TABLES:
         op.drop_index(f"ix_{table}_tenant_id", table_name=table)
         op.drop_column(table, "tenant_id")

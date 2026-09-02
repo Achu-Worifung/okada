@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError, ForbiddenError
-from app.modules.platform.service import PlatformSettingsService
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import RiderOnlineUpdate
+from app.modules.tenant_settings.service import TenantSettingsService
 
 
 def new_rider(user_id: uuid.UUID, *, region_id: uuid.UUID | None = None) -> Rider:
@@ -113,7 +113,7 @@ class ShiftService:
         shifts: RiderShiftRepository,
         riders: RiderRepository,
         settings: Settings,
-        platform: PlatformSettingsService,
+        platform: TenantSettingsService,
     ) -> None:
         self._shifts = shifts
         self._riders = riders

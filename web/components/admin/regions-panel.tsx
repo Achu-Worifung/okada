@@ -8,7 +8,7 @@ import {
   ApiError,
   adminApi,
   type AdminRegion,
-  type PlatformSettings,
+  type TenantSettings,
 } from "@/lib/admin-api";
 
 /**
@@ -25,7 +25,7 @@ export function RegionsPanel({
 }: {
   adminKey: string;
   onAuthError: () => void;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
 }) {
   const [regions, setRegions] = useState<AdminRegion[] | null>(null);
   const [readAt, setReadAt] = useState<Date | null>(null);

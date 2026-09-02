@@ -19,9 +19,9 @@ import {
 import {
   ApiError,
   adminApi,
-  type PlatformSettings,
-  type PlatformSettingsChange,
-  type PlatformSettingsUpdate,
+  type TenantSettings,
+  type TenantSettingsChange,
+  type TenantSettingsUpdate,
 } from "@/lib/admin-api";
 
 /** What a field holds while it's being edited: text for numbers, bool for toggles. */
@@ -48,11 +48,11 @@ export function SettingsPanel({
 }: {
   adminKey: string;
   onAuthError: () => void;
-  onSaved?: (settings: PlatformSettings) => void;
+  onSaved?: (settings: TenantSettings) => void;
 }) {
-  const [saved, setSaved] = useState<PlatformSettings | null>(null);
+  const [saved, setSaved] = useState<TenantSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [history, setHistory] = useState<PlatformSettingsChange[]>([]);
+  const [history, setHistory] = useState<TenantSettingsChange[]>([]);
   const [readAt, setReadAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,7 @@ export function SettingsPanel({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  const apply = useCallback((settings: PlatformSettings) => {
+  const apply = useCallback((settings: TenantSettings) => {
     setSaved(settings);
     setDraft(toDraft(settings));
     setReadAt(new Date());
@@ -408,7 +408,7 @@ function FieldInput({
 
 // --- The change log -------------------------------------------------------
 
-function ChangeLog({ entries }: { entries: PlatformSettingsChange[] }) {
+function ChangeLog({ entries }: { entries: TenantSettingsChange[] }) {
   return (
     <Panel
       title="Change log"
@@ -458,7 +458,7 @@ function toDraftValue(value: string | number | boolean | null): string | boolean
   return String(value);
 }
 
-function toDraft(settings: PlatformSettings): Draft {
+function toDraft(settings: TenantSettings): Draft {
   const draft = {} as Draft;
   for (const section of SECTIONS) {
     for (const field of section.fields) {
@@ -491,10 +491,10 @@ function validate(field: Field, text: string): string | null {
 }
 
 /** What changed, what's unusable, and the patch body for the changed fields. */
-function diff(saved: PlatformSettings | null, draft: Draft | null) {
+function diff(saved: TenantSettings | null, draft: Draft | null) {
   const changed: SettingKey[] = [];
   const invalid: { key: SettingKey; message: string }[] = [];
-  const patch: PlatformSettingsUpdate = {};
+  const patch: TenantSettingsUpdate = {};
   if (!saved || !draft) return { changed, invalid, patch };
 
   for (const section of SECTIONS) {
@@ -528,7 +528,7 @@ function diff(saved: PlatformSettings | null, draft: Draft | null) {
 }
 
 function assign(
-  patch: PlatformSettingsUpdate,
+  patch: TenantSettingsUpdate,
   key: SettingKey,
   value: string | number | boolean | null,
 ) {

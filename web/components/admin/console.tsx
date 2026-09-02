@@ -19,7 +19,7 @@ import {
   readAdminKey,
   writeAdminKey,
   type AdminOverview,
-  type PlatformSettings,
+  type TenantSettings,
 } from "@/lib/admin-api";
 
 type Tab =
@@ -46,7 +46,7 @@ const OVERVIEW_POLL_MS = 15000;
 export function AdminConsole() {
   const [adminKey, setAdminKey] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [restoring, setRestoring] = useState(true);
 

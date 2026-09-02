@@ -25,7 +25,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
-from app.core.tenancy import DEFAULT_TENANT_ID, TENANT_TABLES
+from app.core.tenancy import DEFAULT_TENANT_ID, LEGACY_TENANT_TABLES
 
 revision: str = "0041_backfill_tenant_id"
 down_revision: str | Sequence[str] | None = "0040_tenant_id_nullable"
@@ -38,7 +38,7 @@ BATCH_SIZE = 5_000
 
 
 def upgrade() -> None:
-    for table in TENANT_TABLES:
+    for table in LEGACY_TENANT_TABLES:
         _backfill(table)
 
 

@@ -5,11 +5,11 @@ from sqlalchemy import select
 
 from app.core.config import Settings
 from app.core.repository import BaseRepository
-from app.modules.platform.models import (
+from app.modules.tenant_settings.models import (
     SEED_SOURCE_BY_COLUMN,
     SETTINGS_FIELD_BY_COLUMN,
-    PlatformSettings,
-    PlatformSettingsAudit,
+    TenantSettings,
+    TenantSettingsAudit,
 )
 
 
@@ -31,10 +31,10 @@ def seed_values(settings: Settings) -> dict[str, object]:
     return values
 
 
-class PlatformSettingsRepository(BaseRepository[PlatformSettings]):
-    model = PlatformSettings
+class TenantSettingsRepository(BaseRepository[TenantSettings]):
+    model = TenantSettings
 
-    async def get_or_create(self, settings: Settings) -> PlatformSettings:
+    async def get_or_create(self, settings: Settings) -> TenantSettings:
         """This fleet's settings row, seeded from config on first read.
 
         No longer a singleton, and no longer found by a fixed id. Each tenant
@@ -43,12 +43,12 @@ class PlatformSettingsRepository(BaseRepository[PlatformSettings]):
         filter in :mod:`app.core.tenancy` already expresses, leaving nothing to
         spell out here.
 
-        Reading by ``SETTINGS_ID`` was the previous shape and would now fail in
-        a way worth describing, because it is the trap this method exists to
-        avoid: the filter would hide the founding tenant's row from every other
-        tenant, the code would conclude none existed, and the insert would
-        collide on that same fixed primary key. A second fleet could not read
-        its own settings *or* create them.
+        Reading by a fixed primary key was the previous shape, and it is worth
+        recording why it had to go: the tenant filter would hide the founding
+        fleet's row from every other fleet, the code would conclude none
+        existed, and the insert would collide on that same fixed key. A second
+        fleet could not read its own settings *or* create them. That constant is
+        deleted rather than left lying about, so nobody reaches for it again.
 
         Deliberately uncached. FastAPI caches dependency results within a
         request, so this costs one indexed lookup per request however many
@@ -56,17 +56,17 @@ class PlatformSettingsRepository(BaseRepository[PlatformSettings]):
         tenant would silently price one fleet's deliveries with another's rate
         card (risk D7). There is no cache here to key wrongly.
         """
-        result = await self.session.execute(select(PlatformSettings).limit(1))
+        result = await self.session.execute(select(TenantSettings).limit(1))
         row = result.scalar_one_or_none()
         if row is None:
-            row = await self.add(PlatformSettings(**seed_values(settings)))
+            row = await self.add(TenantSettings(**seed_values(settings)))
         return row
 
-    async def recent_audit(self, *, limit: int) -> list[PlatformSettingsAudit]:
+    async def recent_audit(self, *, limit: int) -> list[TenantSettingsAudit]:
         """The change log, newest first."""
         result = await self.session.execute(
-            select(PlatformSettingsAudit)
-            .order_by(PlatformSettingsAudit.created_at.desc())
+            select(TenantSettingsAudit)
+            .order_by(TenantSettingsAudit.created_at.desc())
             .limit(limit)
         )
         return list(result.scalars().all())

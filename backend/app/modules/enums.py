@@ -177,13 +177,13 @@ class DocumentStatus(StrEnum):
 class EmailAudience(StrEnum):
     """Which kind of portal account an email verification belongs to.
 
-    Only one audience remains now that the seller portal is gone, but the column
-    and the discriminator stay: they cost nothing, the stored Postgres enum type
-    still carries both labels, and the next portal we add (a fleet operator
-    inviting a dispatcher) needs exactly this shape again.
+    One audience today. The discriminator stays because it costs nothing and the
+    next one — a fleet owner inviting a dispatcher — needs exactly this shape
+    again, and because a verification for one portal must never confirm an
+    address for another.
     """
 
-    DEVELOPER = "developer"
+    FLEET = "fleet"
 
 
 class VerificationStatus(StrEnum):
@@ -273,3 +273,24 @@ class SenderIdStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class FleetRole(StrEnum):
+    """What a person may do inside their fleet's console.
+
+    Three roles rather than a permission matrix, because a twenty-rider fleet in
+    Accra has an owner, the people who work the board, and whoever needs to look
+    without being able to break something. Anything finer would be configuration
+    nobody sets.
+
+    The column ships before the checks that read it: the console routes that
+    enforce it do not exist yet, and a role backfilled later onto live accounts
+    is a guess about who those people were.
+    """
+
+    #: Signed the contract. Billing, integrations, and adding or removing people.
+    OWNER = "owner"
+    #: Works the board — assigns jobs, manages riders, sends customer comms.
+    DISPATCHER = "dispatcher"
+    #: Reads everything, changes nothing.
+    VIEWER = "viewer"

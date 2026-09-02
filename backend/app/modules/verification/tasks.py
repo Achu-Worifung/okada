@@ -15,7 +15,7 @@ from app.core.database import SessionFactory
 from app.core.logging import get_logger
 from app.core.storage import build_file_storage
 from app.modules.notifications.factory import build_notifier
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 from app.modules.verification.repository import RiderDocumentRepository
 from app.modules.verification.service import VerificationService
 

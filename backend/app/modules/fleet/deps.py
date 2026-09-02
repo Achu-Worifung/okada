@@ -15,29 +15,29 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings, get_settings
 from app.core.exceptions import UnauthorizedError
 from app.core.ratelimit import rate_limit
-from app.core.security import SCOPE_DEVELOPER, DbSession, decode_token_claims
+from app.core.security import SCOPE_FLEET, DbSession, decode_token_claims
 from app.core.tenancy import bind_tenant
 from app.modules.api_keys.deps import get_api_key_service
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.service import ApiKeyService
-from app.modules.developers.models import DeveloperAccount
-from app.modules.developers.repository import DeveloperAccountRepository
-from app.modules.developers.service import DeveloperService
 from app.modules.email.deps import EmailVerificationServiceDep
+from app.modules.fleet.models import FleetUser
+from app.modules.fleet.repository import FleetUserRepository
+from app.modules.fleet.service import FleetUserService
 
 # A distinct scheme so the OpenAPI docs list the portal session separately from
 # both the mobile JWT and the partner API key.
 _bearer = HTTPBearer(auto_error=False, scheme_name="DeveloperSession")
 
 
-def get_developer_service(
+def get_fleet_user_service(
     session: DbSession,
     api_keys: Annotated[ApiKeyService, Depends(get_api_key_service)],
     verifications: EmailVerificationServiceDep,
     settings: Annotated[Settings, Depends(get_settings)],
-) -> DeveloperService:
-    return DeveloperService(
-        accounts=DeveloperAccountRepository(session),
+) -> FleetUserService:
+    return FleetUserService(
+        accounts=FleetUserRepository(session),
         keys=ApiKeyRepository(session),
         api_keys=api_keys,
         verifications=verifications,
@@ -45,18 +45,18 @@ def get_developer_service(
     )
 
 
-DeveloperServiceDep = Annotated[DeveloperService, Depends(get_developer_service)]
+FleetUserServiceDep = Annotated[FleetUserService, Depends(get_fleet_user_service)]
 
 
-async def get_current_developer(
+async def get_current_fleet_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     session: DbSession,
     settings: Annotated[Settings, Depends(get_settings)],
-) -> DeveloperAccount:
+) -> FleetUser:
     if credentials is None:
         raise UnauthorizedError("Sign in to manage your API keys.")
     claims = decode_token_claims(
-        credentials.credentials, settings, scope=SCOPE_DEVELOPER
+        credentials.credentials, settings, scope=SCOPE_FLEET
     )
     # Before the account is loaded, not after: the load is itself a
     # tenant-scoped read, so the tenant has to be bound first.
@@ -66,14 +66,14 @@ async def get_current_developer(
     except ValueError as exc:
         raise UnauthorizedError("Malformed token subject.") from exc
 
-    account = await DeveloperAccountRepository(session).get(account_id)
+    account = await FleetUserRepository(session).get(account_id)
     if account is None:
         # The account was deleted while a session was still live.
         raise UnauthorizedError("This account no longer exists.")
     return account
 
 
-CurrentDeveloper = Annotated[DeveloperAccount, Depends(get_current_developer)]
+CurrentFleetUser = Annotated[FleetUser, Depends(get_current_fleet_user)]
 
 # Brute-force protection on the credential endpoints, per client IP. Fail-open
 # without Redis, like every other limiter here.

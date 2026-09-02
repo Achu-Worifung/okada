@@ -264,7 +264,7 @@ class Settings(BaseSettings):
     # The lock holds for this window; past it the fare is simply re-priced at the
     # current rate (a stale quote isn't refused). Signed with jwt_secret.
     # Operator-tunable from the admin console (0 disables locking) — this value
-    # only seeds the platform_settings row the first time it is created.
+    # only seeds a tenant's settings row the first time it is created.
     pricing_quote_ttl_seconds: int = 900  # 15 minutes
 
     # Delivery constraints. A single delivery is carried end-to-end by one rider,

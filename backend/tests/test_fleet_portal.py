@@ -42,12 +42,12 @@ async def _register(
     that gate.
     """
     response = await client.post(
-        "/api/v1/developer/register", json={**_SIGNUP, **overrides}
+        "/api/v1/fleet/register", json={**_SIGNUP, **overrides}
     )
     assert response.status_code == 201, response.text
     if verify:
         confirmed = await client.post(
-            "/api/v1/developer/verify-email", json={"token": verification_token()}
+            "/api/v1/fleet/verify-email", json={"token": verification_token()}
         )
         assert confirmed.status_code == 200, confirmed.text
     return response.json()
@@ -76,14 +76,14 @@ async def test_register_rejects_duplicate_email_case_insensitively(
 ) -> None:
     await _register(client)
     response = await client.post(
-        "/api/v1/developer/register", json={**_SIGNUP, "email": "DEV@Acme.GH"}
+        "/api/v1/fleet/register", json={**_SIGNUP, "email": "DEV@Acme.GH"}
     )
     assert response.status_code == 409
 
 
 async def test_register_rejects_short_password(client: AsyncClient) -> None:
     response = await client.post(
-        "/api/v1/developer/register", json={**_SIGNUP, "password": "short"}
+        "/api/v1/fleet/register", json={**_SIGNUP, "password": "short"}
     )
     assert response.status_code == 422
 
@@ -91,7 +91,7 @@ async def test_register_rejects_short_password(client: AsyncClient) -> None:
 async def test_login_round_trip(client: AsyncClient) -> None:
     await _register(client)
     response = await client.post(
-        "/api/v1/developer/login",
+        "/api/v1/fleet/login",
         json={"email": " Dev@Acme.gh ", "password": _SIGNUP["password"]},
     )
     assert response.status_code == 200
@@ -101,7 +101,7 @@ async def test_login_round_trip(client: AsyncClient) -> None:
 async def test_login_rejects_wrong_password(client: AsyncClient) -> None:
     await _register(client)
     response = await client.post(
-        "/api/v1/developer/login",
+        "/api/v1/fleet/login",
         json={"email": _SIGNUP["email"], "password": "not-the-password"},
     )
     assert response.status_code == 401
@@ -111,7 +111,7 @@ async def test_login_for_unknown_email_is_indistinguishable(
     client: AsyncClient,
 ) -> None:
     response = await client.post(
-        "/api/v1/developer/login",
+        "/api/v1/fleet/login",
         json={"email": "nobody@acme.gh", "password": _SIGNUP["password"]},
     )
     assert response.status_code == 401
@@ -119,14 +119,14 @@ async def test_login_for_unknown_email_is_indistinguishable(
 
 
 async def test_me_requires_a_session(client: AsyncClient) -> None:
-    assert (await client.get("/api/v1/developer/me")).status_code == 401
+    assert (await client.get("/api/v1/fleet/me")).status_code == 401
 
 
 async def test_app_session_cannot_reach_the_portal(
     client: AsyncClient, auth_headers: dict[str, str]
 ) -> None:
     """A sender's phone-OTP token is scoped to the app, not to key management."""
-    response = await client.get("/api/v1/developer/keys", headers=auth_headers)
+    response = await client.get("/api/v1/fleet/keys", headers=auth_headers)
     assert response.status_code == 401
 
 
@@ -144,7 +144,7 @@ async def test_portal_session_cannot_act_as_an_app_user(
 async def test_new_account_has_no_keys(
     client: AsyncClient, dev_headers: dict[str, str]
 ) -> None:
-    response = await client.get("/api/v1/developer/keys", headers=dev_headers)
+    response = await client.get("/api/v1/fleet/keys", headers=dev_headers)
     assert response.status_code == 200
     assert response.json() == []
 
@@ -153,7 +153,7 @@ async def test_create_key_returns_the_secret_once(
     client: AsyncClient, dev_headers: dict[str, str]
 ) -> None:
     created = await client.post(
-        "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
+        "/api/v1/fleet/keys", json={"label": "Production"}, headers=dev_headers
     )
     assert created.status_code == 201
     body = created.json()
@@ -161,7 +161,7 @@ async def test_create_key_returns_the_secret_once(
     assert body["key_prefix"] == body["api_key"][:14]
 
     listed = (
-        await client.get("/api/v1/developer/keys", headers=dev_headers)
+        await client.get("/api/v1/fleet/keys", headers=dev_headers)
     ).json()
     assert len(listed) == 1
     assert listed[0]["label"] == "Production"
@@ -174,7 +174,7 @@ async def test_key_from_the_portal_works_against_the_partner_api(
 ) -> None:
     key = (
         await client.post(
-            "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
+            "/api/v1/fleet/keys", json={"label": "Production"}, headers=dev_headers
         )
     ).json()["api_key"]
 
@@ -194,12 +194,12 @@ async def test_deliveries_are_shared_across_an_account_s_keys(
     not hide the history booked with the other."""
     first = (
         await client.post(
-            "/api/v1/developer/keys", json={"label": "Old"}, headers=dev_headers
+            "/api/v1/fleet/keys", json={"label": "Old"}, headers=dev_headers
         )
     ).json()["api_key"]
     second = (
         await client.post(
-            "/api/v1/developer/keys", json={"label": "New"}, headers=dev_headers
+            "/api/v1/fleet/keys", json={"label": "New"}, headers=dev_headers
         )
     ).json()["api_key"]
 
@@ -218,7 +218,7 @@ async def test_deliveries_are_shared_across_an_account_s_keys(
 
     # And from the portal itself, which reads the same account-owned records.
     from_portal = await client.get(
-        "/api/v1/developer/deliveries", headers=dev_headers
+        "/api/v1/fleet/deliveries", headers=dev_headers
     )
     assert [d["id"] for d in from_portal.json()] == [delivery_id]
 
@@ -228,12 +228,12 @@ async def test_revoked_key_stops_authenticating(
 ) -> None:
     created = (
         await client.post(
-            "/api/v1/developer/keys", json={"label": "Temp"}, headers=dev_headers
+            "/api/v1/fleet/keys", json={"label": "Temp"}, headers=dev_headers
         )
     ).json()
 
     revoked = await client.delete(
-        f"/api/v1/developer/keys/{created['id']}", headers=dev_headers
+        f"/api/v1/fleet/keys/{created['id']}", headers=dev_headers
     )
     assert revoked.status_code == 200
     assert revoked.json()["revoked_at"] is not None
@@ -251,7 +251,7 @@ async def test_cannot_touch_another_account_s_key(client: AsyncClient) -> None:
 
     key = (
         await client.post(
-            "/api/v1/developer/keys",
+            "/api/v1/fleet/keys",
             json={"label": "Mine"},
             headers={"Authorization": f"Bearer {mine['access_token']}"},
         )
@@ -259,17 +259,17 @@ async def test_cannot_touch_another_account_s_key(client: AsyncClient) -> None:
 
     intruder = {"Authorization": f"Bearer {theirs['access_token']}"}
     assert (
-        await client.delete(f"/api/v1/developer/keys/{key['id']}", headers=intruder)
+        await client.delete(f"/api/v1/fleet/keys/{key['id']}", headers=intruder)
     ).status_code == 404
     assert (
         await client.put(
-            f"/api/v1/developer/keys/{key['id']}/webhook",
+            f"/api/v1/fleet/keys/{key['id']}/webhook",
             json={"webhook_url": "https://evil.example/hook"},
             headers=intruder,
         )
     ).status_code == 404
     assert (
-        await client.get("/api/v1/developer/keys", headers=intruder)
+        await client.get("/api/v1/fleet/keys", headers=intruder)
     ).json() == []
 
 
@@ -281,12 +281,12 @@ async def test_setting_a_webhook_returns_a_secret_and_rotates_it(
 ) -> None:
     key = (
         await client.post(
-            "/api/v1/developer/keys", json={"label": "Production"}, headers=dev_headers
+            "/api/v1/fleet/keys", json={"label": "Production"}, headers=dev_headers
         )
     ).json()
 
     first = await client.put(
-        f"/api/v1/developer/keys/{key['id']}/webhook",
+        f"/api/v1/fleet/keys/{key['id']}/webhook",
         json={"webhook_url": "https://acme.example/hooks/okadadrop"},
         headers=dev_headers,
     )
@@ -296,14 +296,14 @@ async def test_setting_a_webhook_returns_a_secret_and_rotates_it(
     assert secret
 
     second = await client.put(
-        f"/api/v1/developer/keys/{key['id']}/webhook",
+        f"/api/v1/fleet/keys/{key['id']}/webhook",
         json={"webhook_url": "https://acme.example/hooks/v2"},
         headers=dev_headers,
     )
     assert second.json()["webhook_secret"] != secret
 
     cleared = await client.put(
-        f"/api/v1/developer/keys/{key['id']}/webhook",
+        f"/api/v1/fleet/keys/{key['id']}/webhook",
         json={"webhook_url": None},
         headers=dev_headers,
     )
@@ -314,7 +314,7 @@ async def test_key_can_be_created_with_a_webhook_up_front(
     client: AsyncClient, dev_headers: dict[str, str]
 ) -> None:
     created = await client.post(
-        "/api/v1/developer/keys",
+        "/api/v1/fleet/keys",
         json={"label": "Production", "webhook_url": "https://acme.example/hooks/okadadrop"},
         headers=dev_headers,
     )

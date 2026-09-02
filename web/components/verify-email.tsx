@@ -31,13 +31,13 @@ type State =
   | { kind: "unreachable" }
   | { kind: "missing" };
 
-const AUDIENCES: readonly VerifyAudience[] = ["developer"];
+const AUDIENCES: readonly VerifyAudience[] = ["fleet"];
 
 const DESTINATION: Record<
   VerifyAudience,
   { body: string; href: string; cta: string }
 > = {
-  developer: {
+  fleet: {
     body: "You can mint API keys now. The secret is shown once, at the moment you create it, and never again.",
     href: "/developers/dashboard/",
     cta: "Open the dashboard",

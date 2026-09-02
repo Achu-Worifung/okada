@@ -18,7 +18,7 @@ from app.core.database import SessionFactory
 from app.core.redis import get_redis
 from app.modules.dispatch.dispatcher import CeleryDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 
 async def _with_service(coro_name: str, *args) -> None:

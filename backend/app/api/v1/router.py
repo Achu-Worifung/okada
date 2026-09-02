@@ -11,8 +11,8 @@ from app.modules.auth.router import router as auth_router
 from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
 from app.modules.demand.router import router as demand_router
-from app.modules.developers.router import router as developers_router
 from app.modules.disputes.router import router as disputes_router
+from app.modules.fleet.router import router as developers_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payment_methods.router import router as payment_methods_router

@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from app.core.config import Settings
 from app.core.exceptions import ValidationError
-from app.modules.platform.models import (
+from app.modules.tenant_settings.models import (
     SETTINGS_FIELD_BY_COLUMN,
-    PlatformSettings,
-    PlatformSettingsAudit,
+    TenantSettings,
+    TenantSettingsAudit,
 )
-from app.modules.platform.repository import PlatformSettingsRepository
-from app.modules.platform.schemas import PlatformSettingsRead, PlatformSettingsUpdate
+from app.modules.tenant_settings.repository import TenantSettingsRepository
+from app.modules.tenant_settings.schemas import TenantSettingsRead, TenantSettingsUpdate
 
 #: The only columns where None is a meaningful stored value ("no search bias").
 _NULLABLE = frozenset({"maps_bias_lat", "maps_bias_lng"})
@@ -26,19 +26,19 @@ def _render(value: object) -> str:
     return f"{value:g}" if isinstance(value, float) else str(value)
 
 
-class PlatformSettingsService:
+class TenantSettingsService:
     def __init__(
-        self, repository: PlatformSettingsRepository, settings: Settings
+        self, repository: TenantSettingsRepository, settings: Settings
     ) -> None:
         self._repo = repository
         self._settings = settings
 
-    async def get(self) -> PlatformSettings:
+    async def get(self) -> TenantSettings:
         """The current settings, seeded from config the first time it's read."""
         return await self._repo.get_or_create(self._settings)
 
-    def _read(self, row: PlatformSettings) -> PlatformSettingsRead:
-        return PlatformSettingsRead(
+    def _read(self, row: TenantSettings) -> TenantSettingsRead:
+        return TenantSettingsRead(
             **{c: getattr(row, c) for c in SETTINGS_FIELD_BY_COLUMN},
             # Production enforces verification whatever the stored toggle says,
             # so the console can show the switch as overridden rather than
@@ -48,12 +48,12 @@ class PlatformSettingsService:
             ),
         )
 
-    async def read(self) -> PlatformSettingsRead:
+    async def read(self) -> TenantSettingsRead:
         return self._read(await self.get())
 
     async def update(
-        self, payload: PlatformSettingsUpdate, *, actor: str = "unknown"
-    ) -> PlatformSettingsRead:
+        self, payload: TenantSettingsUpdate, *, actor: str = "unknown"
+    ) -> TenantSettingsRead:
         row = await self.get()
         changes = payload.model_dump(exclude_unset=True)
         # Only ever write columns the mapping knows about — the schema forbids
@@ -74,7 +74,7 @@ class PlatformSettingsService:
                 continue
             setattr(row, field, value)
             self._repo.session.add(
-                PlatformSettingsAudit(
+                TenantSettingsAudit(
                     field=field,
                     old_value=_render(before),
                     new_value=_render(value),
@@ -84,11 +84,11 @@ class PlatformSettingsService:
         await self._repo.session.flush()
         return self._read(row)
 
-    async def recent_changes(self, *, limit: int = 50) -> list[PlatformSettingsAudit]:
+    async def recent_changes(self, *, limit: int = 50) -> list[TenantSettingsAudit]:
         return await self._repo.recent_audit(limit=limit)
 
 
-def _check_consistent(row: PlatformSettings, changes: dict[str, object]) -> None:
+def _check_consistent(row: TenantSettings, changes: dict[str, object]) -> None:
     """Reject combinations that are individually in range but jointly broken.
 
     Checked against the *merged* result, not the payload: a partial update that

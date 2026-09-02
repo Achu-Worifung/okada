@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.deps import GeoProviderDep
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.schemas import (
     EtaResponse,
     FareQuote,
@@ -15,6 +14,7 @@ from app.modules.pricing.schemas import (
     QuoteByPlacesRequest,
 )
 from app.modules.pricing.service import PricingService
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.providers.maps.base import GeoPoint
 
 router = APIRouter(prefix="/pricing", tags=["pricing"])

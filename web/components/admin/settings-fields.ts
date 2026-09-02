@@ -1,4 +1,4 @@
-import type { PlatformSettings } from "@/lib/admin-api";
+import type { TenantSettings } from "@/lib/admin-api";
 
 /**
  * The settings form, described rather than hand-built.
@@ -13,7 +13,7 @@ import type { PlatformSettings } from "@/lib/admin-api";
  * or not the browser did.
  */
 
-export type SettingKey = keyof Omit<PlatformSettings, "verification_enforced">;
+export type SettingKey = keyof Omit<TenantSettings, "verification_enforced">;
 
 type Common = {
   key: SettingKey;
@@ -348,7 +348,7 @@ export const SECTIONS: Section[] = [
  */
 export function consequenceOf(
   key: SettingKey,
-  before: PlatformSettings,
+  before: TenantSettings,
   pending: Record<SettingKey, string | boolean | null>,
 ): string | null {
   const after = pending[key];

@@ -15,9 +15,9 @@ from app.core.celery_app import (
 from app.core.database import SessionFactory
 from app.core.logging import get_logger
 from app.modules.notifications.factory import build_notifier
-from app.modules.platform.runtime import load_runtime_settings
 from app.modules.riders.lifecycle import InactiveRiderService
 from app.modules.riders.repository import RiderRepository
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 logger = get_logger(__name__)
 

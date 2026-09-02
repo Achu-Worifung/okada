@@ -41,8 +41,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, with_loader_criteria
 #:
 #: A fixed, well-known UUID rather than a generated one, so the migration that
 #: seeds it, the fixture that seeds it in tests, and the fallback below all name
-#: the same tenant without passing a value between them. Same trick as
-#: ``SETTINGS_ID`` in :mod:`app.modules.platform.models`.
+#: the same tenant without passing a value between them.
 DEFAULT_TENANT_ID = uuid.UUID("00000000-0000-0000-0000-000000000010")
 DEFAULT_TENANT_SLUG = "okadadrop"
 
@@ -237,19 +236,19 @@ def _bind_tenant_to_transaction(
     )
 
 
-#: Every table that belongs to one fleet.
+#: The tenant-scoped tables **as they were named when tenancy shipped**.
 #:
-#: Stated here rather than reflected from ``Base.metadata`` because the
-#: tenancy migrations need it, and a migration that derives its table list from
-#: the models silently changes meaning the next time someone adds or removes a
-#: model — which is exactly the property a migration must not have. This tuple
-#: is a snapshot: it is appended to when a new tenant-scoped table ships, and
-#: never rewritten to match a model that has already been migrated.
+#: Frozen. Migrations ``0040``–``0043`` iterate this, and they run before any
+#: later rename — so on a fresh database, at the point ``0040`` executes, these
+#: are the names the tables actually have. Updating it to match a table renamed
+#: in ``0044`` would make ``0040`` add a column to something that does not exist
+#: yet, which is precisely the failure a migration must never be able to
+#: develop over time.
 #:
-#: ``tests/test_tenancy.py`` is what keeps it honest. It fails if a model exists
-#: that this list does not know about, so the two cannot drift apart quietly —
-#: which is the failure that would leave a table with no policy protecting it.
-TENANT_TABLES: tuple[str, ...] = (
+#: Renaming a table carries its indexes, constraints and row-level-security
+#: policies with it, so nothing after ``0043`` needs to re-apply anything.
+#: Compare with :data:`TENANT_TABLES`, which tracks the *current* names.
+LEGACY_TENANT_TABLES: tuple[str, ...] = (
     "announcements",
     "api_keys",
     "call_events",
@@ -274,6 +273,23 @@ TENANT_TABLES: tuple[str, ...] = (
     "riders",
     "saved_places",
     "users",
+)
+
+#: Every table that belongs to one fleet, under its current name.
+#:
+#: The living counterpart to :data:`LEGACY_TENANT_TABLES`: this one is updated
+#: whenever a tenant-scoped table is added or renamed, and it is what the schema
+#: guard in ``tests/test_tenancy.py`` compares the models against. That test is
+#: what keeps the two honest — it fails if a model exists that this list does not
+#: know about, which is the drift that would leave a table with no policy
+#: protecting it.
+TENANT_TABLES: tuple[str, ...] = tuple(
+    {
+        "platform_settings": "tenant_settings",
+        "platform_settings_audit": "tenant_settings_audit",
+        "developer_accounts": "fleet_users",
+    }.get(table, table)
+    for table in LEGACY_TENANT_TABLES
 )
 
 #: Tables that are deliberately *not* tenant-scoped, because they are what
@@ -304,7 +320,14 @@ GLOBAL_TABLES: frozenset[str] = frozenset({"tenants", "plans", "alembic_version"
 #: that is the signal to revisit it.
 RLS_EXEMPT_TABLES: frozenset[str] = frozenset({"api_keys", "email_verifications"})
 
-#: The tables that actually get a policy in ``0043_rls``.
+#: The tables that get a policy, under their current names.
 RLS_TABLES: tuple[str, ...] = tuple(
     t for t in TENANT_TABLES if t not in RLS_EXEMPT_TABLES
+)
+
+#: The same set under the names ``0043`` created the policies with. A rename
+#: carries a policy along with the table, so these are two spellings of one set
+#: of protected tables — not two sets.
+LEGACY_RLS_TABLES: tuple[str, ...] = tuple(
+    t for t in LEGACY_TENANT_TABLES if t not in RLS_EXEMPT_TABLES
 )

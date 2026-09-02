@@ -149,7 +149,7 @@ class EmailVerificationService:
         if token is None or token.audience is not audience:
             # Wrong audience is deliberately indistinguishable from unknown: a
             # another audience's link presented at this endpoint should not
-            # confirm that a developer account exists.
+            # confirm that a fleet account exists.
             raise NotFoundError(_INVALID)
 
         if token.consumed_at is not None:

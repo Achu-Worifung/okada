@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from app.core.config import Settings, get_settings
-from app.modules.platform.runtime import RuntimeSettingsDep
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.providers.email.base import EmailSender
 from app.providers.email.factory import build_email_sender
 from app.providers.maps.base import GeoProvider

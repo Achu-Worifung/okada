@@ -30,8 +30,8 @@ from app.modules.disputes.window import dispute_deadline
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.service import PricingService
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.users.repository import UserRepository
 from app.modules.users.service import UserService

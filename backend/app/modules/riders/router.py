@@ -22,8 +22,6 @@ from app.modules.deliveries.schemas import (
     StopComplete,
 )
 from app.modules.enums import RiderPayMode
-from app.modules.platform.deps import PlatformSettingsServiceDep
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.riders.deps import (
     DeliveryServiceDep,
@@ -45,6 +43,8 @@ from app.modules.riders.schemas import (
     ShiftRead,
 )
 from app.modules.riders.service import RiderService, ShiftService
+from app.modules.tenant_settings.deps import TenantSettingsServiceDep
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.users.repository import UserRepository
 from app.modules.verification.deps import VerificationServiceDep
@@ -64,7 +64,7 @@ RiderServiceDep = Annotated[RiderService, Depends(get_rider_service)]
 def get_shift_service(
     session: DbSession,
     settings: RuntimeSettingsDep,
-    platform: PlatformSettingsServiceDep,
+    platform: TenantSettingsServiceDep,
 ) -> ShiftService:
     return ShiftService(
         RiderShiftRepository(session), RiderRepository(session), settings, platform
@@ -401,7 +401,7 @@ async def rider_delivery_history(
 async def rider_earnings(
     user_id: CurrentUserId,
     service: DeliveryServiceDep,
-    platform: PlatformSettingsServiceDep,
+    platform: TenantSettingsServiceDep,
     session: DbSession,
 ) -> RiderEarningsRead:
     """Completed-delivery count and earnings — fare from deliveries plus wages

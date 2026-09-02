@@ -33,7 +33,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
-from app.core.tenancy import TENANT_TABLES
+from app.core.tenancy import LEGACY_TENANT_TABLES
 
 revision: str = "0042_tenant_id_not_null"
 down_revision: str | Sequence[str] | None = "0041_backfill_tenant_id"
@@ -42,7 +42,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    for table in TENANT_TABLES:
+    for table in LEGACY_TENANT_TABLES:
         op.alter_column(table, "tenant_id", existing_type=sa.Uuid(), nullable=False)
         op.create_foreign_key(
             f"fk_{table}_tenant_id",
@@ -80,6 +80,6 @@ def downgrade() -> None:
     op.create_index("ix_users_phone", "users", ["phone"], unique=True)
     op.create_unique_constraint("users_phone_key", "users", ["phone"])
 
-    for table in TENANT_TABLES:
+    for table in LEGACY_TENANT_TABLES:
         op.drop_constraint(f"fk_{table}_tenant_id", table, type_="foreignkey")
         op.alter_column(table, "tenant_id", existing_type=sa.Uuid(), nullable=True)

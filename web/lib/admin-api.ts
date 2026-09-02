@@ -314,7 +314,7 @@ export type AdminModerationEvent = {
  * this console is where they actually live. A change is live platform-wide on
  * the next request, with no redeploy.
  */
-export type PlatformSettings = {
+export type TenantSettings = {
   // Launch incentive
   hourly_pay_enabled: boolean;
   hourly_rate: number;
@@ -366,12 +366,12 @@ export type PlatformSettings = {
 };
 
 /** Any subset of the settings — omitted fields are left alone. */
-export type PlatformSettingsUpdate = Partial<
-  Omit<PlatformSettings, "verification_enforced">
+export type TenantSettingsUpdate = Partial<
+  Omit<TenantSettings, "verification_enforced">
 >;
 
 /** One field an operator changed (`GET /admin/settings/history`). */
-export type PlatformSettingsChange = {
+export type TenantSettingsChange = {
   field: string;
   old_value: string;
   new_value: string;
@@ -591,16 +591,16 @@ export const adminApi = {
       { method: "POST", body },
     ),
 
-  settings: (key: string) => adminRequest<PlatformSettings>(key, "/admin/settings"),
+  settings: (key: string) => adminRequest<TenantSettings>(key, "/admin/settings"),
 
-  updateSettings: (key: string, body: PlatformSettingsUpdate) =>
-    adminRequest<PlatformSettings>(key, "/admin/settings", {
+  updateSettings: (key: string, body: TenantSettingsUpdate) =>
+    adminRequest<TenantSettings>(key, "/admin/settings", {
       method: "PATCH",
       body,
     }),
 
   settingsHistory: (key: string) =>
-    adminRequest<PlatformSettingsChange[]>(key, "/admin/settings/history"),
+    adminRequest<TenantSettingsChange[]>(key, "/admin/settings/history"),
 
   regions: (key: string) => adminRequest<AdminRegion[]>(key, "/admin/regions"),
 

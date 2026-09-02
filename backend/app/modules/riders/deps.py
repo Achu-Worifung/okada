@@ -18,8 +18,8 @@ from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
 from app.modules.dispatch.offer_store import OfferStore
 from app.modules.dispatch.service import DispatchService
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.riders.location_store import RiderLocationStore
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis

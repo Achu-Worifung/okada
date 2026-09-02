@@ -22,7 +22,7 @@ def _normalise_country(value: str | None) -> str:
     return code
 
 
-class PlatformSettingsRead(BaseModel):
+class TenantSettingsRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     # Launch incentive
@@ -77,7 +77,7 @@ class PlatformSettingsRead(BaseModel):
     verification_enforced: bool = True
 
 
-class PlatformSettingsUpdate(BaseModel):
+class TenantSettingsUpdate(BaseModel):
     """A partial update — only the fields sent are changed."""
 
     model_config = ConfigDict(extra="forbid")
@@ -137,7 +137,7 @@ class PlatformSettingsUpdate(BaseModel):
         return None if value is None else _normalise_country(value)
 
 
-class PlatformSettingsChange(BaseModel):
+class TenantSettingsChange(BaseModel):
     """One field an operator changed, for the console's history list."""
 
     model_config = ConfigDict(from_attributes=True)

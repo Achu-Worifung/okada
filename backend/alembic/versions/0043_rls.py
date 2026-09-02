@@ -40,7 +40,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 
 from alembic import op
-from app.core.tenancy import RLS_TABLES
+from app.core.tenancy import LEGACY_RLS_TABLES
 
 revision: str = "0043_rls"
 down_revision: str | Sequence[str] | None = "0042_tenant_id_not_null"
@@ -64,7 +64,7 @@ TENANT_GUC = "NULLIF(current_setting('app.tenant_id', true), '')::uuid"
 
 
 def upgrade() -> None:
-    for table in RLS_TABLES:
+    for table in LEGACY_RLS_TABLES:
         op.execute(sa.text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
         op.execute(sa.text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
         op.execute(
@@ -79,7 +79,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for table in RLS_TABLES:
+    for table in LEGACY_RLS_TABLES:
         op.execute(sa.text(f"DROP POLICY IF EXISTS {POLICY} ON {table}"))
         op.execute(sa.text(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY"))
         op.execute(sa.text(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY"))

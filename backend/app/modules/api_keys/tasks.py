@@ -18,7 +18,7 @@ from app.modules.api_keys import webhooks
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 logger = get_logger(__name__)
 
