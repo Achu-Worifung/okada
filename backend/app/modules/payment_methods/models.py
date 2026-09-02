@@ -14,10 +14,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import MomoProvider
 
 
-class SavedPaymentMethod(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class SavedPaymentMethod(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "payment_methods"
 
     user_id: Mapped[uuid.UUID] = mapped_column(

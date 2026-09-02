@@ -21,11 +21,14 @@ from app.modules.places.models import SavedPlace
 from app.modules.platform.models import PlatformSettings
 from app.modules.regions.models import Region
 from app.modules.riders.models import Rider, RiderShift
+from app.modules.tenants.models import Plan, Tenant
 from app.modules.users.models import User, UserModerationEvent
 from app.modules.verification.models import RiderDocument
 
 __all__ = [
     "Base",
+    "Tenant",
+    "Plan",
     "ApiKey",
     "DeveloperAccount",
     "EmailVerification",

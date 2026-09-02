@@ -8,9 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class SavedPlace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class SavedPlace(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "saved_places"
 
     user_id: Mapped[uuid.UUID] = mapped_column(

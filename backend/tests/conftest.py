@@ -50,6 +50,11 @@ import app.models  # noqa: F401, E402  (register models on Base.metadata)
 from app.core.database import Base, get_session, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.riders.deps import get_redis_client  # noqa: E402
+from app.modules.tenants.models import Plan, Tenant  # noqa: E402
+from app.modules.tenants.seed import (  # noqa: E402
+    seed_default_tenant,
+    seed_plans,
+)
 from app.providers.email.base import EmailMessage  # noqa: E402
 
 TEST_PHONE = "+233241234567"
@@ -134,6 +139,15 @@ async def sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    # The schema is built straight from the metadata here, so no migration ever
+    # runs and the rows ``0039`` seeds do not exist. Every operational table has
+    # a foreign key to ``tenants``, so without this the first insert of any test
+    # points at a tenant that is not there.
+    async with maker() as session:
+        session.add(Tenant(**seed_default_tenant()))
+        for plan in seed_plans():
+            session.add(Plan(**plan))
+        await session.commit()
     try:
         yield maker
     finally:

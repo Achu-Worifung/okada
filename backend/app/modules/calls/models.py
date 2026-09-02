@@ -17,9 +17,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin, _utcnow
+from app.core.tenancy import TenantScoped
 
 
-class CallSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class CallSession(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A masked call bridge between two participants of one delivery."""
 
     __tablename__ = "call_sessions"
@@ -71,7 +72,7 @@ class CallSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         return None
 
 
-class CallEvent(UUIDPrimaryKeyMixin, Base):
+class CallEvent(TenantScoped, UUIDPrimaryKeyMixin, Base):
     """One entry in a session's call log (dispute audit trail)."""
 
     __tablename__ = "call_events"

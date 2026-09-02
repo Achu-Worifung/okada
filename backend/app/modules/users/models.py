@@ -5,11 +5,12 @@ import secrets
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import UserRole
 
 PHONE_MAX_LENGTH = 20
@@ -30,11 +31,18 @@ def synthetic_phone(prefix: str) -> str:
     return prefix + secrets.token_hex(tail // 2)
 
 
-class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class User(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone", name="uq_users_tenant_phone"),
+    )
 
+    # Indexed but *not* unique on its own: OTP login looks a user up by phone
+    # before any tenant is known, so the lookup needs the index — but a rider
+    # may legitimately ride for two fleets, so the uniqueness that matters is
+    # per tenant. See ``__table_args__``.
     phone: Mapped[str] = mapped_column(
-        String(PHONE_MAX_LENGTH), unique=True, index=True, nullable=False
+        String(PHONE_MAX_LENGTH), index=True, nullable=False
     )
     name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     role: Mapped[UserRole] = mapped_column(
@@ -86,7 +94,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class UserModerationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class UserModerationEvent(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One entry in the append-only moderation log, for a user of either role.
 
     Every ban and unban writes a row here, so the platform keeps a permanent

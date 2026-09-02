@@ -20,10 +20,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import EmailAudience
 
 
-class EmailVerification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class EmailVerification(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "email_verifications"
     __table_args__ = (
         # The lookup the confirm endpoint makes, and the one the resend

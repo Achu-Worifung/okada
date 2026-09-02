@@ -193,3 +193,83 @@ class VerificationStatus(StrEnum):
     PENDING = "pending"             # everything in, awaiting review
     ACTION_NEEDED = "action_needed"  # at least one document rejected
     APPROVED = "approved"
+
+
+class TenantStatus(StrEnum):
+    """Where a fleet is in its life with us.
+
+    ``PAST_DUE`` and ``SUSPENDED`` are not the same thing and the difference is
+    deliberate: a past-due fleet keeps dispatching and tracking for a grace
+    period, because a fleet whose customers' parcels are stranded over an
+    invoice dispute will never renew, and word travels fast in a small market.
+    Suspension blocks *new* bookings only — deliveries already in flight always
+    complete, whatever the tenant's billing state.
+    """
+
+    TRIAL = "trial"
+    ACTIVE = "active"
+    PAST_DUE = "past_due"
+    SUSPENDED = "suspended"
+    CHURNED = "churned"
+
+
+class BillingMode(StrEnum):
+    """Who invoices this fleet.
+
+    ``RESELLER`` short-circuits invoicing entirely: a Ghanaian reseller is the
+    merchant locally, collects in cedis through rails a non-resident cannot
+    reach, and remits to us. That single flag collapses the collection problem
+    (B1), Ghana VAT on non-resident digital services (A4), withholding tax (A5)
+    and permanent-establishment risk (A6) — so the code must never assume every
+    tenant has an invoice.
+    """
+
+    DIRECT = "direct"
+    RESELLER = "reseller"
+
+
+class PlanTier(StrEnum):
+    """What a fleet is paying for.
+
+    The ladder is not arbitrary. Everything above ``GROWTH`` unlocks something
+    that costs us real money per use — masked-call minutes, WhatsApp templates,
+    Google-grade geocoding, SMS on our own credentials — or real time, in the
+    case of business-hours support. ``STARTER`` is cheap precisely because the
+    fleet brings its own SMS and maps credentials and takes the free
+    Photon/OSRM geocoding path.
+    """
+
+    STARTER = "starter"
+    GROWTH = "growth"
+    PRO = "pro"
+    PRO_MAX = "pro_max"
+
+
+class BillingInterval(StrEnum):
+    """How often we invoice.
+
+    Quarterly and annual are first-class rather than a discount tier. Collection
+    from a Ghanaian SME is manual by design (bank transfer, not a card that the
+    bank re-blocks every few days), so fewer collection events is the point —
+    not a concession.
+    """
+
+    MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+    ANNUAL = "annual"
+
+
+class SenderIdStatus(StrEnum):
+    """Where a fleet's SMS sender ID is in mobile-network approval.
+
+    Ghanaian sender IDs need network approval — eleven characters, nothing
+    resembling a bank or a network — and it takes roughly four weeks. A fleet
+    promised its own brand that discovers this in week one has had a bad first
+    week, so onboarding starts the application at signature, messages fall back
+    to a generic ID meanwhile, and the console shows this status the whole time.
+    """
+
+    NONE = "none"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"

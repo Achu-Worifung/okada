@@ -14,9 +14,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class DemandCell(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class DemandCell(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """How busy one geohash cell is in one hour of the week."""
 
     __tablename__ = "demand_cells"

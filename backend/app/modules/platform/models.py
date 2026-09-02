@@ -19,12 +19,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 # The one row's fixed primary key, so get-or-create is idempotent.
 SETTINGS_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
-class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class PlatformSettings(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "platform_settings"
 
     # --- Launch incentive -------------------------------------------------
@@ -144,7 +145,7 @@ class PlatformSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class PlatformSettingsAudit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class PlatformSettingsAudit(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One row per field an operator changed.
 
     These knobs move real money and relax real safety limits, and unlike a

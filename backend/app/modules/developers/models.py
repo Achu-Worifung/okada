@@ -9,9 +9,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class DeveloperAccount(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class DeveloperAccount(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "developer_accounts"
 
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)

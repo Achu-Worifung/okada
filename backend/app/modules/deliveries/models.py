@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin, _utcnow
+from app.core.tenancy import TenantScoped
 from app.modules.enums import (
     DeliveryStatus,
     PackageSize,
@@ -19,7 +20,7 @@ from app.modules.enums import (
 )
 
 
-class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Delivery(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "deliveries"
 
     sender_id: Mapped[uuid.UUID] = mapped_column(
@@ -123,7 +124,7 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
+class DeliveryEvent(TenantScoped, UUIDPrimaryKeyMixin, Base):
     """An append-only status/location entry powering live tracking and audit."""
 
     __tablename__ = "delivery_events"
@@ -144,7 +145,7 @@ class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
     delivery: Mapped[Delivery] = relationship(back_populates="events")
 
 
-class DeliveryStop(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class DeliveryStop(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One earlier drop-off in a multi-stop delivery — its own recipient,
     package and location. Visited in ``sequence`` order before the delivery's
     final destination (the parent's dropoff_* fields)."""

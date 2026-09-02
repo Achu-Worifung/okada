@@ -8,10 +8,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import PaymentMethod, PaymentStatus
 
 
-class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Payment(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "payments"
 
     # A payment is always against a delivery now that the marketplace order flow

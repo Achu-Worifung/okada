@@ -6,9 +6,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class Region(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Region(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "regions"
 
     name: Mapped[str] = mapped_column(String(120), nullable=False)

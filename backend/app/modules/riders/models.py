@@ -9,9 +9,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Rider(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "riders"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -64,7 +65,7 @@ class Rider(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # clock hourly shifts; when it's off, everyone is on per-delivery pay.
 
 
-class RiderShift(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class RiderShift(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One clock-in → clock-out span for an hourly-paid rider.
 
     Wages are the source of truth for what an hourly rider earned: the shift

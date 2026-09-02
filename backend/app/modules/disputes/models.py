@@ -9,10 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import DisputeOutcome, DisputeReason, DisputeStatus
 
 
-class RiderDispute(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class RiderDispute(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One sender-filed complaint about the rider who handled a delivery.
 
     Both parties are pinned at filing time. ``rider_id`` is copied from the
