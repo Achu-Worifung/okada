@@ -8,6 +8,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, computed_field, field_validator
 
 from app.modules.admin.schemas import AdminDeliveryRead
+from app.modules.enums import SenderIdStatus
 
 # Deliberately permissive: this is a shape check, not an address validator. The
 # only address that matters is one the developer can actually read, and nothing
@@ -222,3 +223,32 @@ class MarkPaidRequest(BaseModel):
 
 class MarkPaidResult(BaseModel):
     shifts_marked: int
+
+
+# --- Comms ----------------------------------------------------------------
+
+
+class SenderIdRead(BaseModel):
+    """Where a fleet's own brand name stands with the mobile networks.
+
+    Surfaced because the answer is "about four weeks" (risk C3) and a fleet that
+    discovers that in week one has had a bad first week. Carries the fallback
+    that is being used meanwhile, so the page can say what recipients see *now*
+    rather than only what they will eventually see.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    sender_id: str | None
+    status: SenderIdStatus
+    applied_at: datetime | None
+    #: What texts actually go out as until approval lands.
+    fallback_sender_id: str
+
+
+class SenderIdUpdate(BaseModel):
+    """Apply for a sender ID. Eleven characters, and the networks reject
+    anything resembling a bank or a network — so the length is enforced here and
+    the rest is a conversation with the operator."""
+
+    sender_id: str = Field(min_length=3, max_length=11)

@@ -184,7 +184,27 @@ class Settings(BaseSettings):
     feature_platform_payments: bool = False
 
     # Providers
+
+    # The key that encrypts the provider credentials a fleet lends us (see
+    # app/core/secrets.py). Any secret string; it is hashed to a Fernet key.
+    # Deliberately separate from the JWT secret: rotating one must not make the
+    # other's data unreadable, and leaking one must not hand over the other.
+    credentials_key: str | None = None
+
     providers_live: bool = False
+
+    # Which SMS implementation to build. "arkesel" is the default because
+    # Twilio charges ~$0.147 to text a Ghanaian number against Arkesel's
+    # ~$0.002 — the difference between losing money on every delivery and not
+    # (risk C1). Twilio stays available for non-Ghanaian numbers and failover.
+    sms_provider: str = "arkesel"
+
+    arkesel_api_key: str | None = None
+    # The alphanumeric name a recipient sees the text from. Max 11 characters,
+    # and the networks must approve it — roughly four weeks (risk C3), which is
+    # why onboarding starts the application at contract signature and messages
+    # fall back to this generic ID meanwhile.
+    arkesel_sender_id: str = "OkadaDrop"
 
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
@@ -228,6 +248,21 @@ class Settings(BaseSettings):
     emails_live: bool | None = None
 
     google_maps_api_key: str | None = None
+
+    # Paid geocoding, used only when the free cascade returns a low-confidence
+    # answer. Unset by default and free in practice: LocationIQ allows 5,000
+    # requests a day at no cost, which is roughly 2,500 deliveries — far past
+    # anything this product will see before it is profitable.
+    locationiq_api_key: str | None = None
+
+    # A resolver for GhanaPostGPS digital addresses (GA-183-9812), which is the
+    # addressing scheme Ghanaians actually use and which neither Google nor
+    # Photon understands. There is **no official public API** — only
+    # reverse-engineered and community resolvers — so nothing is wired in by
+    # default: a deployment points this at a resolver it has chosen and trusts,
+    # or the step is skipped. We support the format; we do not put somebody
+    # else's unofficial endpoint on our critical path.
+    ghanapost_resolver_url: str | None = None
 
     # Maps can go live independently of PROVIDERS_LIVE: real geocoding costs
     # nothing (Photon + OSRM need no account), so dev can search real addresses

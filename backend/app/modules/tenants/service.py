@@ -1,8 +1,11 @@
 """Reading and editing the fleet a request belongs to."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from app.core.exceptions import NotFoundError
 from app.core.tenancy import active_tenant_id, bypass_tenant_scope
+from app.modules.enums import SenderIdStatus
 from app.modules.fleet.schemas import FleetBrandingUpdate
 from app.modules.tenants.models import Tenant
 from app.modules.tenants.repository import TenantRepository
@@ -46,4 +49,18 @@ class TenantService:
             tenant = await self._repository.get_by_slug(slug)
         if tenant is None:
             raise NotFoundError("Not found.")
+        return tenant
+
+    async def apply_for_sender_id(self, sender_id: str) -> Tenant:
+        """Record that this fleet has asked the networks for its own brand name.
+
+        We cannot approve it — the mobile networks do, over roughly four weeks
+        (risk C3). All this owns is the paper trail: what was asked for, and
+        when, so the console can say "pending since the 3rd" instead of leaving
+        a fleet wondering whether anyone ever filed it.
+        """
+        tenant = await self.current()
+        tenant.sms_sender_id = sender_id.strip()
+        tenant.sms_sender_id_status = SenderIdStatus.PENDING
+        tenant.sms_sender_id_applied_at = datetime.now(UTC)
         return tenant

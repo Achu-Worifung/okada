@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.security import DbSession
+from app.modules.tenant_settings.credentials import provider_settings
 from app.modules.tenant_settings.models import SETTINGS_FIELD_BY_COLUMN, TenantSettings
 from app.modules.tenant_settings.repository import TenantSettingsRepository
 
@@ -40,14 +41,24 @@ def overrides(row: TenantSettings) -> dict[str, object]:
 
 
 async def load_runtime_settings(session: AsyncSession) -> Settings:
-    """Config with the operator-owned values overlaid.
+    """Config with this fleet's own values overlaid.
 
     Usable anywhere there's a session — including the Celery workers, which run
     outside a request and would otherwise only ever see the environment.
+
+    Carries the fleet's **provider credentials** too, decrypted, which is what
+    makes ``build_geo_provider`` and ``build_sms_sender`` per-tenant without
+    either factory learning about tenancy: they read a key off ``Settings``, and
+    the key they read is now this fleet's where it set one and ours where it did
+    not. Two tenants in one process therefore get two different providers.
+
+    The result is short-lived and internal — it is never what the console reads
+    back, because :class:`TenantSettingsRead` enumerates its own fields and the
+    credential columns are not among them.
     """
     settings = get_settings()
     row = await TenantSettingsRepository(session).get_or_create(settings)
-    return settings.model_copy(update=overrides(row))
+    return provider_settings(row, settings.model_copy(update=overrides(row)))
 
 
 async def get_runtime_settings(session: DbSession) -> Settings:

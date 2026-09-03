@@ -35,6 +35,11 @@ os.environ["DEVELOPER_PASSWORD_ITERATIONS"] = "1000"
 os.environ["FEATURE_PLATFORM_PAYMENTS"] = "true"
 # Isolate uploaded files (rider verification docs) to a throwaway temp dir so
 # the suite never writes into the working tree.
+# Credential encryption is on for the suite, so the encrypt/decrypt/mask path
+# is the one under test rather than a skipped branch. A fixed key: these are
+# throwaway ciphertexts in an in-memory database.
+os.environ["CREDENTIALS_KEY"] = "test-credentials-key"
+
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")
 
 import pytest  # noqa: E402

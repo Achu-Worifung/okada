@@ -16,7 +16,7 @@ rest of the app: it overlays these columns onto the config object every request.
 """
 from __future__ import annotations
 
-from sqlalchemy import Boolean, Float, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Float, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -51,6 +51,35 @@ class TenantSettings(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # means no geographic preference at all.
     maps_bias_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     maps_bias_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # --- Provider credentials, encrypted at rest --------------------------
+    # A fleet on the cheap tier brings its own aggregator and maps accounts —
+    # that is what makes the tier cheap, and it means these columns hold *other
+    # companies'* API keys. They are stored as Fernet ciphertext (see
+    # app/core/secrets.py) so a dump of this table is not a working set of
+    # credentials for a dozen Ghanaian couriers.
+    #
+    # Deliberately absent from SETTINGS_FIELD_BY_COLUMN below: that mechanism
+    # overlays stored values onto a shared Settings object, and a decrypted
+    # secret must never live there or be reachable from GET /fleet/settings.
+    # They are read through TenantCredentials, at the point of use, instead.
+    sms_provider: Mapped[str] = mapped_column(
+        String(20), default="", server_default="", nullable=False
+    )
+    sms_api_key_encrypted: Mapped[str] = mapped_column(
+        Text, default="", server_default="", nullable=False
+    )
+    maps_api_key_encrypted: Mapped[str] = mapped_column(
+        Text, default="", server_default="", nullable=False
+    )
+    locationiq_api_key_encrypted: Mapped[str] = mapped_column(
+        Text, default="", server_default="", nullable=False
+    )
+    # Not a credential, so not encrypted — but per-tenant, because there is no
+    # official GhanaPostGPS API and a fleet may have a resolver we do not.
+    ghanapost_resolver_url: Mapped[str] = mapped_column(
+        String(500), default="", server_default="", nullable=False
+    )
 
     # --- Pricing (GH₵) ----------------------------------------------------
     pricing_base_fare: Mapped[float] = mapped_column(Float, default=10.0, nullable=False)
@@ -203,6 +232,16 @@ SETTINGS_FIELD_BY_COLUMN: dict[str, str] = {
     "require_rider_verification": "require_rider_verification",
     "webhook_timeout_s": "webhook_timeout_s",
 }
+
+#: The credential columns, which are handled outside the overlay above.
+#: Named here so the schema, the settings API and the migration all agree on
+#: which columns hold ciphertext — and so a reviewer adding a knob can see at a
+#: glance which list it belongs in.
+ENCRYPTED_COLUMNS: tuple[str, ...] = (
+    "sms_api_key_encrypted",
+    "maps_api_key_encrypted",
+    "locationiq_api_key_encrypted",
+)
 
 #: Columns whose stored form is a *resolved* value rather than the raw config
 #: field, so seeding reads somewhere else than the overlay writes.

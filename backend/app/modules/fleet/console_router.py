@@ -79,13 +79,23 @@ from app.modules.fleet.schemas import (
     JobImportResult,
     MarkPaidRequest,
     MarkPaidResult,
+    SenderIdRead,
+    SenderIdUpdate,
     WsTicketRead,
 )
 from app.modules.notifications.announcements import AnnouncementTarget
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
 from app.modules.riders.deps import DeliveryServiceDep, OptionalOfferStoreDep
-from app.modules.tenant_settings.deps import TenantSettingsServiceDep
+from app.modules.tenant_settings.deps import (
+    IntegrationsServiceDep,
+    TenantSettingsServiceDep,
+)
+from app.modules.tenant_settings.integrations import (
+    IntegrationsRead,
+    IntegrationsUpdate,
+)
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.modules.tenant_settings.schemas import (
     TenantSettingsChange,
     TenantSettingsRead,
@@ -651,3 +661,69 @@ async def our_visits(
         ImpersonationRead.model_validate(r)
         for r in await impersonations.for_tenant(tenant.id)
     ]
+
+
+# --- Integrations and comms -----------------------------------------------
+
+
+@router.get("/integrations", response_model=IntegrationsRead)
+async def get_integrations(service: IntegrationsServiceDep, _: Owner) -> IntegrationsRead:
+    """Which provider accounts this fleet is running on — theirs or ours.
+
+    Owner-only even to read: the masks are harmless, but the ``*_set`` flags say
+    exactly which of a company's provider accounts we hold keys to, and that is
+    not a fact for every viewer with a console login.
+    """
+    return await service.read()
+
+
+@router.put("/integrations", response_model=IntegrationsRead)
+async def update_integrations(
+    payload: IntegrationsUpdate,
+    service: IntegrationsServiceDep,
+    user: CurrentFleetUser,
+    _: Owner,
+) -> IntegrationsRead:
+    """Paste your own SMS or maps credentials, or clear them to use ours.
+
+    Write-only: what comes back is a masked stub, never the value. Send an empty
+    string to clear a key — omitting it means "leave alone", which is what every
+    unrelated edit sends and so cannot also mean "remove".
+    """
+    return await service.update(payload, actor=str(user.id))
+
+
+@router.get("/comms/sender-id", response_model=SenderIdRead)
+async def get_sender_id(
+    tenants: TenantServiceDep, settings: RuntimeSettingsDep
+) -> SenderIdRead:
+    """The fleet's own brand name on their texts, and how far along it is."""
+    tenant = await tenants.current()
+    return SenderIdRead(
+        sender_id=tenant.sms_sender_id,
+        status=tenant.sms_sender_id_status,
+        applied_at=tenant.sms_sender_id_applied_at,
+        fallback_sender_id=settings.arkesel_sender_id,
+    )
+
+
+@router.put("/comms/sender-id", response_model=SenderIdRead)
+async def apply_for_sender_id(
+    payload: SenderIdUpdate,
+    tenants: TenantServiceDep,
+    settings: RuntimeSettingsDep,
+    _: Owner,
+) -> SenderIdRead:
+    """Start the approval for a sender ID.
+
+    Records the application and its date; the networks take roughly four weeks
+    and nothing here can hurry them. Until it clears, texts keep going out under
+    the generic ID rather than not going out at all.
+    """
+    tenant = await tenants.apply_for_sender_id(payload.sender_id)
+    return SenderIdRead(
+        sender_id=tenant.sms_sender_id,
+        status=tenant.sms_sender_id_status,
+        applied_at=tenant.sms_sender_id_applied_at,
+        fallback_sender_id=settings.arkesel_sender_id,
+    )
