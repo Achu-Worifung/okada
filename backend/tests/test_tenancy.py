@@ -35,6 +35,25 @@ from app.modules.users.models import User
 # -- the schema guard ------------------------------------------------------
 
 
+def _scoped_table_names() -> set[str]:
+    """Tables whose model declares :class:`TenantScoped`.
+
+    Asked of the mixin rather than of a ``tenant_id`` column, because those are
+    not the same question. ``impersonation_sessions`` has a ``tenant_id`` and is
+    deliberately global: the column records *which fleet was looked at* by our
+    own staff, not which fleet owns the row — and a fleet must be able to read
+    that record without being able to hide it. Inferring tenancy from a column
+    name would have quietly demanded a policy that must not exist.
+    """
+    from app.core.tenancy import TenantScoped
+
+    return {
+        mapper.class_.__tablename__
+        for mapper in Base.registry.mappers
+        if issubclass(mapper.class_, TenantScoped)
+    }
+
+
 def test_every_table_is_either_tenant_scoped_or_explicitly_global() -> None:
     """No table gets to be neither.
 
@@ -43,8 +62,8 @@ def test_every_table_is_either_tenant_scoped_or_explicitly_global() -> None:
     for ``tenants``; for anything else it is a hole. Adding a model without
     ``TenantScoped`` should fail here, loudly, rather than in production.
     """
-    for name, table in sorted(Base.metadata.tables.items()):
-        scoped = "tenant_id" in table.c
+    for name in sorted(Base.metadata.tables):
+        scoped = name in _scoped_table_names()
         allowed_global = name in GLOBAL_TABLES
         assert scoped != allowed_global, (
             f"{name!r} is {'both' if scoped and allowed_global else 'neither'} "
@@ -61,9 +80,7 @@ def test_tenant_tables_constant_matches_the_models() -> None:
     does not, the new table gets a column and no constraint or policy — which
     reads as protected and is not.
     """
-    from_models = {
-        name for name, table in Base.metadata.tables.items() if "tenant_id" in table.c
-    }
+    from_models = _scoped_table_names()
     assert from_models == set(TENANT_TABLES), (
         "TENANT_TABLES is out of step with the models. Missing from the "
         f"constant: {sorted(from_models - set(TENANT_TABLES))}. Stale entries: "

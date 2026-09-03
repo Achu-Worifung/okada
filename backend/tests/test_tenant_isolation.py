@@ -435,3 +435,146 @@ async def test_a_fleet_gets_exactly_one_settings_row(
         async with sessionmaker() as session:
             session.add(TenantSettings())
             await session.commit()
+
+
+# -- the console API -------------------------------------------------------
+#
+# The console reuses the services the admin dashboard has always used. Those
+# services never mention a tenant, which is exactly why they need testing here:
+# their correctness now rests entirely on the filter, and a regression in it
+# would show up as one fleet reading another's board rather than as an error.
+
+
+async def _console_session(client: AsyncClient, email: str) -> dict[str, str]:
+    response = await client.post(
+        "/api/v1/fleet/register",
+        json={"email": email, "password": "hunter2hunter2", "company": "A Fleet"},
+    )
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+async def test_a_consoles_job_list_holds_only_its_own_fleets_work(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    rival_tenant: uuid.UUID,
+) -> None:
+    booked = await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    assert booked.status_code == 201, booked.text
+
+    ours = await _console_session(client, "owner@founding.gh")
+    listed = await client.get("/api/v1/fleet/jobs", headers=ours)
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["total"] == 1
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@rival.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    theirs = await client.get("/api/v1/fleet/jobs", headers=rival)
+    assert theirs.status_code == 200, theirs.text
+    assert theirs.json()["total"] == 0, "a rival console must see none of our work"
+
+
+async def test_a_console_cannot_open_another_fleets_job(
+    client: AsyncClient, auth_headers: dict[str, str], rival_tenant: uuid.UUID
+) -> None:
+    booked = await client.post("/api/v1/deliveries", json=_BOOKING, headers=auth_headers)
+    job_id = booked.json()["id"]
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@rival2.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    # 404, not 403: the row is gone before authorisation is even considered,
+    # and confirming it exists would itself be the leak.
+    seen = await client.get(f"/api/v1/fleet/jobs/{job_id}", headers=rival)
+    assert seen.status_code == 404, seen.text
+
+
+async def test_each_console_reads_its_own_settings(
+    client: AsyncClient, rival_tenant: uuid.UUID
+) -> None:
+    """The rate card is per fleet, and getting this wrong is wrong money."""
+    ours = await _console_session(client, "owner@a.gh")
+    changed = await client.patch(
+        "/api/v1/fleet/settings", json={"pricing_base_fare": 99.0}, headers=ours
+    )
+    assert changed.status_code == 200, changed.text
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@b.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    theirs = await client.get("/api/v1/fleet/settings", headers=rival)
+    assert theirs.status_code == 200, theirs.text
+    assert theirs.json()["pricing_base_fare"] != 99.0
+
+
+# -- public branding -------------------------------------------------------
+
+
+async def test_public_branding_needs_no_session(client: AsyncClient) -> None:
+    """A console sign-in page and a tracking link both wear a fleet's colours
+    before anyone has authenticated."""
+    response = await client.get("/api/v1/public/tenants/okadadrop/branding")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["slug"] == "okadadrop"
+    assert body["display_name"]
+
+
+async def test_public_branding_says_nothing_operational(client: AsyncClient) -> None:
+    """Anyone who can guess a slug can read this, and a slug is a subdomain."""
+    body = (await client.get("/api/v1/public/tenants/okadadrop/branding")).json()
+    assert set(body) == {
+        "slug",
+        "display_name",
+        "logo_url",
+        "primary_color",
+        "support_phone",
+    }
+
+
+async def test_an_unknown_fleet_is_a_plain_404(client: AsyncClient) -> None:
+    """"No such fleet" and "that fleet told us nothing" must read the same, or
+    the endpoint enumerates the customer list."""
+    response = await client.get("/api/v1/public/tenants/not-a-fleet/branding")
+    assert response.status_code == 404
+
+
+async def test_branding_set_in_the_console_is_what_the_public_sees(
+    client: AsyncClient,
+) -> None:
+    session = await _console_session(client, "owner@brand.gh")
+    saved = await client.put(
+        "/api/v1/fleet/branding",
+        json={"app_display_name": "Acme Couriers", "primary_color": "#123456"},
+        headers=session,
+    )
+    assert saved.status_code == 200, saved.text
+
+    public = (await client.get("/api/v1/public/tenants/okadadrop/branding")).json()
+    assert public["display_name"] == "Acme Couriers"
+    assert public["primary_color"] == "#123456"
+
+
+async def test_a_colour_that_is_not_a_colour_is_refused(
+    client: AsyncClient,
+) -> None:
+    """It is interpolated into a stylesheet the console serves, so a value that
+    is not a colour is a value that can close a declaration and open something
+    else."""
+    session = await _console_session(client, "owner@css.gh")
+    response = await client.put(
+        "/api/v1/fleet/branding",
+        json={"primary_color": "red; } body { display: none"},
+        headers=session,
+    )
+    assert response.status_code == 422

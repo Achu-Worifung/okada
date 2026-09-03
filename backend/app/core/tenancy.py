@@ -283,6 +283,13 @@ LEGACY_TENANT_TABLES: tuple[str, ...] = (
 #: what keeps the two honest — it fails if a model exists that this list does not
 #: know about, which is the drift that would leave a table with no policy
 #: protecting it.
+#: Tenant-scoped tables added *after* the tenancy migrations, each by the
+#: migration that created it — so they arrive already carrying a ``tenant_id``
+#: and a policy, and never need the nullable/backfill/constrain dance.
+_TABLES_ADDED_SINCE: tuple[str, ...] = (
+    "fleet_sessions",  # 0046
+)
+
 TENANT_TABLES: tuple[str, ...] = tuple(
     {
         "platform_settings": "tenant_settings",
@@ -290,12 +297,22 @@ TENANT_TABLES: tuple[str, ...] = tuple(
         "developer_accounts": "fleet_users",
     }.get(table, table)
     for table in LEGACY_TENANT_TABLES
-)
+) + _TABLES_ADDED_SINCE
 
 #: Tables that are deliberately *not* tenant-scoped, because they are what
 #: everything else is scoped to. Kept beside the list above so the two are read
 #: together, and asserted by the same test.
-GLOBAL_TABLES: frozenset[str] = frozenset({"tenants", "plans", "alembic_version"})
+GLOBAL_TABLES: frozenset[str] = frozenset(
+    {
+        "tenants",
+        "plans",
+        # Records our own staff crossing *between* fleets, so filing it under
+        # one of them would be incoherent — and a fleet must be able to read
+        # who looked at its data without being able to hide it.
+        "impersonation_sessions",
+        "alembic_version",
+    }
+)
 
 #: Tenant-scoped tables that nonetheless carry **no** row-level-security policy.
 #:

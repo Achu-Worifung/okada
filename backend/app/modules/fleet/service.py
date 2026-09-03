@@ -20,7 +20,6 @@ from app.core.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
-from app.core.security import SCOPE_FLEET, create_access_token
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.schemas import ApiKeyIssuedResponse
@@ -31,8 +30,8 @@ from app.modules.enums import EmailAudience
 from app.modules.fleet.models import FleetUser
 from app.modules.fleet.repository import FleetUserRepository
 from app.modules.fleet.schemas import (
-    DeveloperAuthResponse,
-    DeveloperRead,
+    FleetAuthResponse,
+    FleetUserRead,
     normalise_email,
 )
 from app.modules.fleet.security import (
@@ -40,6 +39,7 @@ from app.modules.fleet.security import (
     hash_password,
     verify_password,
 )
+from app.modules.fleet.session_service import FleetSessionService
 
 _BAD_CREDENTIALS = "Email or password is incorrect."
 
@@ -52,19 +52,21 @@ class FleetUserService:
         keys: ApiKeyRepository,
         api_keys: ApiKeyService,
         verifications: EmailVerificationService,
+        sessions: FleetSessionService,
         settings: Settings,
     ) -> None:
         self._accounts = accounts
         self._keys = keys
         self._api_keys = api_keys
         self._verifications = verifications
+        self._sessions = sessions
         self._settings = settings
 
     # -- accounts ---------------------------------------------------------
 
     async def register(
         self, *, email: str, password: str, company: str
-    ) -> DeveloperAuthResponse:
+    ) -> FleetAuthResponse:
         email = normalise_email(email)
         if await self._accounts.get_by_email(email) is not None:
             raise ConflictError("An account with that email already exists.")
@@ -91,7 +93,7 @@ class FleetUserService:
             enforce_cooldown=False,
             best_effort=True,
         )
-        return self._authenticated(account)
+        return await self._authenticated(account)
 
     # -- email verification ------------------------------------------------
 
@@ -148,7 +150,7 @@ class FleetUserService:
         )
         return account
 
-    async def login(self, *, email: str, password: str) -> DeveloperAuthResponse:
+    async def login(self, *, email: str, password: str) -> FleetAuthResponse:
         account = await self._accounts.get_by_email(normalise_email(email))
         if account is None:
             # Spend the same time as a real verification so a missing account
@@ -165,7 +167,7 @@ class FleetUserService:
             raise UnauthorizedError(_BAD_CREDENTIALS)
 
         account.last_login_at = datetime.now(UTC)
-        return self._authenticated(account)
+        return await self._authenticated(account)
 
     # -- keys -------------------------------------------------------------
 
@@ -237,14 +239,21 @@ class FleetUserService:
             lambda: hash_password(password, iterations=self._iterations)
         )
 
-    def _authenticated(self, account: FleetUser) -> DeveloperAuthResponse:
-        token = create_access_token(
-            subject=str(account.id),
-            settings=self._settings,
-            scope=SCOPE_FLEET,
-            tenant_id=account.tenant_id,
-        )
-        return DeveloperAuthResponse(
+    async def _authenticated(
+        self,
+        account: FleetUser,
+        *,
+        user_agent: str | None = None,
+        ip: str | None = None,
+    ) -> FleetAuthResponse:
+        """Sign someone in.
+
+        Returns an opaque session token, not a JWT. The browser cannot read
+        anything out of it, and an owner can end it — neither of which was true
+        of the thirty-day, non-revocable claim it replaces.
+        """
+        token = await self._sessions.issue(account, user_agent=user_agent, ip=ip)
+        return FleetAuthResponse(
             access_token=token,
-            developer=DeveloperRead.model_validate(account),
+            user=FleetUserRead.model_validate(account),
         )

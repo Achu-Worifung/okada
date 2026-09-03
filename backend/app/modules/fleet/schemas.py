@@ -20,7 +20,7 @@ def normalise_email(value: str) -> str:
     return value.strip().lower()
 
 
-class DeveloperRegisterRequest(BaseModel):
+class FleetRegisterRequest(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
     company: str = Field(min_length=1, max_length=120)
@@ -39,7 +39,7 @@ class DeveloperRegisterRequest(BaseModel):
         return value.strip()
 
 
-class DeveloperLoginRequest(BaseModel):
+class FleetLoginRequest(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(max_length=200)
 
@@ -49,7 +49,7 @@ class DeveloperLoginRequest(BaseModel):
         return normalise_email(value)
 
 
-class DeveloperRead(BaseModel):
+class FleetUserRead(BaseModel):
     """The signed-in account. Never carries the password hash."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -73,13 +73,13 @@ class DeveloperRead(BaseModel):
         return self.email_verified_at is not None
 
 
-class DeveloperAuthResponse(BaseModel):
+class FleetAuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    developer: DeveloperRead
+    user: FleetUserRead
 
 
-class DeveloperKeyCreateRequest(BaseModel):
+class FleetKeyCreateRequest(BaseModel):
     """A developer mints a key for one of their environments or integrations."""
 
     label: str = Field(min_length=1, max_length=120)
@@ -89,3 +89,49 @@ class DeveloperKeyCreateRequest(BaseModel):
     @classmethod
     def _trim_label(cls, value: str) -> str:
         return value.strip()
+
+
+class FleetBrandingRead(BaseModel):
+    """What a fleet's customers and staff see instead of ours."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    slug: str
+    app_display_name: str | None = None
+    logo_url: str | None = None
+    primary_color: str | None = None
+    support_phone: str | None = None
+
+
+class FleetBrandingUpdate(BaseModel):
+    """Every field optional — omitted ones are left alone."""
+
+    app_display_name: str | None = Field(default=None, max_length=60)
+    logo_url: str | None = Field(default=None, max_length=500)
+    # A hex colour. Validated here rather than trusted, because it is
+    # interpolated into a stylesheet the console serves: a value that is not a
+    # colour is a value that can close a CSS declaration and open something else.
+    primary_color: str | None = Field(
+        default=None, pattern=r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    )
+    support_phone: str | None = Field(default=None, max_length=32)
+
+
+class PublicBrandingRead(BaseModel):
+    """Branding for a page that has no session yet.
+
+    The console's sign-in screen and the public tracking page both need to wear
+    a fleet's colours before anyone has authenticated. Deliberately thin: a
+    display name, a logo, a colour, a support number — nothing about the
+    fleet's operations, staff or customers, because this is readable by anyone
+    who can guess a slug.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    slug: str
+    display_name: str
+    logo_url: str | None = None
+    primary_color: str | None = None
+    support_phone: str | None = None

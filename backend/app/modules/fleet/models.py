@@ -9,7 +9,7 @@ gains is a tenant and a role.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -65,3 +65,53 @@ class FleetUser(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def is_email_verified(self) -> bool:
         return self.email_verified_at is not None
+
+
+class FleetSession(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One signed-in console browser.
+
+    A row rather than a claim, so a session can be *ended*. Removing a
+    dispatcher from a fleet, or answering a stolen laptop, is one UPDATE here;
+    with the thirty-day JWT this replaces, neither took effect until expiry.
+
+    Only the hash is stored. A dump of this table is a list of digests that
+    cannot be replayed. ``token_prefix`` exists so the Team page can show a
+    person which of their sessions is which without holding anything usable.
+    """
+
+    __tablename__ = "fleet_sessions"
+
+    fleet_user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("fleet_users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
+    token_prefix: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    # Set when the session ends: signing out, an owner revoking it, or a
+    # password change. Kept rather than deleted, so "who was signed in when
+    # this happened" is still answerable afterwards.
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Enough to recognise a session on the Team page — "Chrome on Windows, from
+    # an address ending 41" — without keeping a browsing history or a raw IP.
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    def is_live(self, now: datetime) -> bool:
+        # SQLite hands back naive datetimes where PostgreSQL hands back aware
+        # ones, and comparing the two raises. Same guard the rest of the
+        # codebase uses (see modules/riders/service.py, modules/disputes/window.py).
+        expires = self.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=UTC)
+        return self.revoked_at is None and expires > now

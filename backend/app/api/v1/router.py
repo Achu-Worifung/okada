@@ -12,7 +12,8 @@ from app.modules.calls.router import router as calls_router
 from app.modules.deliveries.router import router as deliveries_router
 from app.modules.demand.router import router as demand_router
 from app.modules.disputes.router import router as disputes_router
-from app.modules.fleet.router import router as developers_router
+from app.modules.fleet.console_router import router as fleet_console_router
+from app.modules.fleet.router import router as fleet_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payment_methods.router import router as payment_methods_router
@@ -22,6 +23,7 @@ from app.modules.places.router import router as places_router
 from app.modules.pricing.router import router as pricing_router
 from app.modules.regions.router import router as regions_router
 from app.modules.riders.router import router as riders_router
+from app.modules.tenants.public_router import router as public_router
 from app.modules.tracking.router import router as tracking_router
 from app.modules.users.router import router as users_router
 from app.modules.verification.router import admin_router as verification_admin_router
@@ -44,8 +46,12 @@ api_router.include_router(inbox_router)
 api_router.include_router(verification_router)
 api_router.include_router(verification_admin_router)
 api_router.include_router(partner_router)
-api_router.include_router(developers_router)
+api_router.include_router(fleet_router)
+api_router.include_router(fleet_console_router)
 api_router.include_router(api_keys_admin_router)
+# Unauthenticated by necessity: a console sign-in page and a public tracking
+# link both wear a fleet's branding before anyone has a session.
+api_router.include_router(public_router)
 api_router.include_router(admin_router)
 
 # Platform-collected payments stay out of the app entirely unless explicitly

@@ -27,11 +27,11 @@ from app.modules.fleet.deps import (
     developer_auth_rate_limit,
 )
 from app.modules.fleet.schemas import (
-    DeveloperAuthResponse,
-    DeveloperKeyCreateRequest,
-    DeveloperLoginRequest,
-    DeveloperRead,
-    DeveloperRegisterRequest,
+    FleetAuthResponse,
+    FleetKeyCreateRequest,
+    FleetLoginRequest,
+    FleetRegisterRequest,
+    FleetUserRead,
 )
 
 router = APIRouter(prefix="/fleet", tags=["fleet"])
@@ -39,13 +39,13 @@ router = APIRouter(prefix="/fleet", tags=["fleet"])
 
 @router.post(
     "/register",
-    response_model=DeveloperAuthResponse,
+    response_model=FleetAuthResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(developer_auth_rate_limit)],
 )
 async def register(
-    payload: DeveloperRegisterRequest, service: FleetUserServiceDep
-) -> DeveloperAuthResponse:
+    payload: FleetRegisterRequest, service: FleetUserServiceDep
+) -> FleetAuthResponse:
     """Create a partner account and sign it straight in. No keys yet — mint the
     first one from `POST /developer/keys`."""
     return await service.register(
@@ -55,31 +55,31 @@ async def register(
 
 @router.post(
     "/login",
-    response_model=DeveloperAuthResponse,
+    response_model=FleetAuthResponse,
     dependencies=[Depends(developer_auth_rate_limit)],
 )
 async def login(
-    payload: DeveloperLoginRequest, service: FleetUserServiceDep
-) -> DeveloperAuthResponse:
+    payload: FleetLoginRequest, service: FleetUserServiceDep
+) -> FleetAuthResponse:
     return await service.login(email=payload.email, password=payload.password)
 
 
-@router.get("/me", response_model=DeveloperRead)
-async def me(account: CurrentFleetUser) -> DeveloperRead:
-    return DeveloperRead.model_validate(account)
+@router.get("/me", response_model=FleetUserRead)
+async def me(account: CurrentFleetUser) -> FleetUserRead:
+    return FleetUserRead.model_validate(account)
 
 
-@router.post("/verify-email", response_model=DeveloperRead)
+@router.post("/verify-email", response_model=FleetUserRead)
 async def confirm_email(
     payload: VerifyEmailRequest, service: FleetUserServiceDep
-) -> DeveloperRead:
+) -> FleetUserRead:
     """Spend a confirmation link.
 
     Deliberately session-free: the link is opened wherever the mail was read,
     which is routinely not the browser that signed up.
     """
     account = await service.confirm_email(payload.token)
-    return DeveloperRead.model_validate(account)
+    return FleetUserRead.model_validate(account)
 
 
 @router.post(
@@ -112,7 +112,7 @@ async def list_keys(
     "/keys", response_model=ApiKeyIssuedResponse, status_code=status.HTTP_201_CREATED
 )
 async def create_key(
-    payload: DeveloperKeyCreateRequest,
+    payload: FleetKeyCreateRequest,
     account: CurrentFleetUser,
     service: FleetUserServiceDep,
 ) -> ApiKeyIssuedResponse:

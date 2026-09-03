@@ -65,10 +65,10 @@ async def dev_headers(client: AsyncClient) -> dict[str, str]:
 async def test_register_returns_session_and_account(client: AsyncClient) -> None:
     body = await _register(client)
     assert body["token_type"] == "bearer"
-    assert body["developer"]["email"] == "dev@acme.gh"
-    assert body["developer"]["company"] == "Acme Shop"
-    assert "password" not in body["developer"]
-    assert "password_hash" not in body["developer"]
+    assert body["user"]["email"] == "dev@acme.gh"
+    assert body["user"]["company"] == "Acme Shop"
+    assert "password" not in body["user"]
+    assert "password_hash" not in body["user"]
 
 
 async def test_register_rejects_duplicate_email_case_insensitively(
@@ -95,7 +95,7 @@ async def test_login_round_trip(client: AsyncClient) -> None:
         json={"email": " Dev@Acme.gh ", "password": _SIGNUP["password"]},
     )
     assert response.status_code == 200
-    assert response.json()["developer"]["email"] == "dev@acme.gh"
+    assert response.json()["user"]["email"] == "dev@acme.gh"
 
 
 async def test_login_rejects_wrong_password(client: AsyncClient) -> None:
