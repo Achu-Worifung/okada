@@ -16,6 +16,7 @@ from app.modules.calls.factory import build_call_teardown
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, Dispatcher, NullDispatcher
+from app.modules.metering.factory import build_metered_sms_sender
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
@@ -23,7 +24,6 @@ from app.modules.pricing.service import PricingService
 from app.modules.tracking.broadcaster import get_broadcaster
 from app.providers.maps.factory import build_geo_provider
 from app.providers.payments_paystack.factory import build_paystack_provider
-from app.providers.sms.factory import build_sms_sender
 
 
 def build_delivery_service(
@@ -45,7 +45,7 @@ def build_delivery_service(
         broadcaster=get_broadcaster(),
         dispatcher=dispatcher,
         notifier=build_notifier(session, settings),
-        sms_sender=build_sms_sender(settings),
+        sms_sender=build_metered_sms_sender(session, settings),
         storage=build_file_storage(settings),
         call_teardown=build_call_teardown(session, settings),
         webhook_emitter=(

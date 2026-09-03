@@ -14,6 +14,7 @@ from app.modules.demand.models import DemandCell
 from app.modules.disputes.models import RiderDispute
 from app.modules.email.models import EmailVerification
 from app.modules.fleet.models import FleetSession, FleetUser
+from app.modules.metering.models import GeocodeCache, UsageEvent
 from app.modules.notifications.models import Announcement, DeviceToken, Notification
 from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payments.models import Payment
@@ -52,6 +53,8 @@ __all__ = [
     "Announcement",
     "DeviceToken",
     "Notification",
+    "GeocodeCache",
+    "UsageEvent",
     "RiderDocument",
     "CallSession",
     "CallEvent",

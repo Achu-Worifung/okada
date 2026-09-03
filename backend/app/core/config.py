@@ -205,6 +205,11 @@ class Settings(BaseSettings):
     # why onboarding starts the application at contract signature and messages
     # fall back to this generic ID meanwhile.
     arkesel_sender_id: str = "OkadaDrop"
+    # What one text costs us, in minor units of our own currency, for metering
+    # and the per-fleet spend cap. Arkesel bills GHS 0.0219-0.031 depending on
+    # bundle size; 3 pesewas is the conservative end of that. A setting rather
+    # than a constant because it is a negotiated rate that will move.
+    sms_cost_minor: int = 3
 
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None

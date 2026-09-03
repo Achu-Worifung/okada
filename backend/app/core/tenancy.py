@@ -288,6 +288,8 @@ LEGACY_TENANT_TABLES: tuple[str, ...] = (
 #: and a policy, and never need the nullable/backfill/constrain dance.
 _TABLES_ADDED_SINCE: tuple[str, ...] = (
     "fleet_sessions",  # 0046
+    "usage_events",  # 0049
+    "geocode_cache",  # 0049
 )
 
 TENANT_TABLES: tuple[str, ...] = tuple(

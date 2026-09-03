@@ -21,5 +21,7 @@ class FakeSmsVerifier:
 class FakeSmsSender:
     """No-network sender. Logs the message so dev can read delivery codes."""
 
-    async def send(self, phone: str, message: str) -> None:
+    async def send(
+        self, phone: str, message: str, *, essential: bool = True
+    ) -> None:
         logger.info("fake_sms_message", phone=phone, message=message)

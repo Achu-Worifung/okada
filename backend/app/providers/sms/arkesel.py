@@ -58,7 +58,9 @@ class ArkeselSmsSender:
         # twelve characters would be the wrong trade.
         self._sender = sender_id[:SENDER_ID_MAX]
 
-    async def send(self, phone: str, message: str) -> None:
+    async def send(
+        self, phone: str, message: str, *, essential: bool = True
+    ) -> None:
         payload = {
             "sender": self._sender,
             "message": message,

@@ -308,3 +308,16 @@ class FleetRole(StrEnum):
     DISPATCHER = "dispatcher"
     #: Reads everything, changes nothing.
     VIEWER = "viewer"
+
+
+class UsageKind(StrEnum):
+    """What kind of provider call a metered event was.
+
+    Coarse on purpose: the question this answers is "where did the money go",
+    and a taxonomy finer than the invoice it is reconciled against is a
+    taxonomy nobody maintains.
+    """
+
+    SMS = "sms"
+    GEOCODE = "geocode"
+    CALL_MINUTE = "call_minute"
