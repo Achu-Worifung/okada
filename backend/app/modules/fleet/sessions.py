@@ -47,9 +47,36 @@ def _decode_tenant(encoded: str) -> uuid.UUID | None:
         return None
 
 
+def generate_tenant_token(tenant_id: uuid.UUID, scheme: str) -> str:
+    """A random credential that carries the fleet it belongs to.
+
+    Shared by console sessions and the board's socket tickets, because both hit
+    exactly the same problem: the lookup has to be scoped to a fleet before the
+    row that names the fleet has been found.
+    """
+    return f"{scheme}_{_encode_tenant(tenant_id)}_{secrets.token_urlsafe(_TOKEN_BYTES)}"
+
+
+def tenant_from_prefixed(raw: str, scheme: str) -> uuid.UUID | None:
+    """The fleet a ``scheme``-prefixed token claims, or None if it is not one.
+
+    Claims, not proves. Nothing is authorised by this — it decides which fleet
+    to search, and a wrong answer finds nothing.
+    """
+    # maxsplit=2, and the 2 matters: ``token_urlsafe`` draws from an alphabet
+    # that includes "_", so the random half routinely contains underscores. A
+    # plain ``split("_")`` returns four or more parts for roughly a third of all
+    # tokens and rejects them — an authentication failure that looks random,
+    # clears on retry, and is nearly impossible to reproduce deliberately.
+    parts = raw.split("_", 2)
+    if len(parts) != 3 or parts[0] != scheme:
+        return None
+    return _decode_tenant(parts[1])
+
+
 def generate_session_token(tenant_id: uuid.UUID) -> tuple[str, str]:
     """Return ``(raw_token, prefix)``. The raw token is shown once, to the browser."""
-    raw = f"{_SCHEME}_{_encode_tenant(tenant_id)}_{secrets.token_urlsafe(_TOKEN_BYTES)}"
+    raw = generate_tenant_token(tenant_id, _SCHEME)
     return raw, raw[:PREFIX_LEN]
 
 
@@ -63,17 +90,5 @@ def hash_session_token(raw: str) -> str:
 
 
 def tenant_from_token(raw: str) -> uuid.UUID | None:
-    """The fleet a token claims to belong to, or None if it is not one of ours.
-
-    Claims, not proves. Nothing is authorised by this — it decides which fleet's
-    sessions to search, and a wrong answer finds no row.
-    """
-    # maxsplit=2, and the 2 matters: ``token_urlsafe`` draws from an alphabet
-    # that includes "_", so the random half routinely contains underscores. A
-    # plain ``split("_")`` returns four or more parts for roughly a third of all
-    # tokens and rejects them — an authentication failure that looks random,
-    # clears on retry, and is nearly impossible to reproduce deliberately.
-    parts = raw.split("_", 2)
-    if len(parts) != 3 or parts[0] != _SCHEME:
-        return None
-    return _decode_tenant(parts[1])
+    """The fleet a console session token claims to belong to."""
+    return tenant_from_prefixed(raw, _SCHEME)

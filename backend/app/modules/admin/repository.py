@@ -9,6 +9,7 @@ accidentally grow an unscoped query.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 
 from sqlalchemy import func, or_, select
@@ -35,6 +36,13 @@ ACTIVE_STATUSES = (
     DeliveryStatus.PICKED_UP,
     DeliveryStatus.IN_TRANSIT,
 )
+
+# Everything still on the board: waiting for a rider, or on one. The four states
+# a dispatcher can still do something about.
+OPEN_STATUSES = (DeliveryStatus.PENDING, *ACTIVE_STATUSES)
+
+#: One status, several, or no filter at all.
+DeliveryStatusFilter = DeliveryStatus | Collection[DeliveryStatus] | None
 
 
 class AdminRepository:
@@ -102,7 +110,7 @@ class AdminRepository:
     # --- Live orders ------------------------------------------------------
 
     async def count_deliveries(
-        self, *, status: DeliveryStatus | None, query: str | None
+        self, *, status: DeliveryStatusFilter, query: str | None
     ) -> int:
         # Must join and filter identically to ``list_deliveries`` — the search
         # spans sender/rider names, so a count that omitted those joins would
@@ -122,7 +130,7 @@ class AdminRepository:
     async def list_deliveries(
         self,
         *,
-        status: DeliveryStatus | None,
+        status: DeliveryStatusFilter,
         query: str | None,
         limit: int,
         offset: int,
@@ -159,6 +167,12 @@ class AdminRepository:
                 .options(
                     selectinload(Delivery.events), selectinload(Delivery.stops)
                 )
+                # Without this, a row already in this session's identity map is
+                # returned with the collections it had when it was first loaded
+                # — so a detail view rendered straight after a write (the
+                # console's assign and unassign both do exactly that) shows the
+                # delivery without the event that just happened.
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if delivery is None:
@@ -175,7 +189,15 @@ class AdminRepository:
         self, stmt, *, status, query, sender=None, rider=None
     ):
         if status is not None:
-            stmt = stmt.where(Delivery.status == status)
+            # One status or several. The console asks both questions: "show me
+            # cancelled jobs" is a single value, while the board's "everything
+            # still open" and the exceptions view's buckets are sets — and
+            # answering those by calling this four times would paginate four
+            # separate lists that cannot be merged into one ordered page.
+            if isinstance(status, DeliveryStatus):
+                stmt = stmt.where(Delivery.status == status)
+            else:
+                stmt = stmt.where(Delivery.status.in_(list(status)))
         if query:
             like = f"%{query.strip()}%"
             conditions = [

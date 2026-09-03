@@ -39,6 +39,17 @@ def rider_channel(user_id: uuid.UUID) -> str:
     return tenant_key("rider", user_id)
 
 
+def fleet_channel() -> str:
+    """The whole fleet's live feed — every rider's position, every job event.
+
+    No id in the key, because there is exactly one of these per tenant and
+    ``tenant_key`` already makes that distinct. It is what the console board
+    subscribes to: a dispatcher watching sixty riders cannot poll sixty
+    positions, and cannot subscribe to sixty channels either.
+    """
+    return tenant_key("fleet")
+
+
 class Broadcaster(ABC):
     """Fan-out interface shared by the in-memory and Redis implementations."""
 

@@ -31,7 +31,7 @@ from app.modules.deliveries.schemas import (
     DeliveryRatingCreate,
     DeliveryStatusUpdate,
 )
-from app.modules.dispatch.dispatcher import Dispatcher, NullDispatcher
+from app.modules.dispatch.dispatcher import Dispatcher, DispatchState, NullDispatcher
 from app.modules.enums import (
     DELIVERY_TRANSITIONS,
     DeliveryStatus,
@@ -44,7 +44,11 @@ from app.modules.payment_methods.models import SavedPaymentMethod
 from app.modules.payment_methods.repository import SavedPaymentMethodRepository
 from app.modules.payments.service import PaymentService
 from app.modules.pricing.service import PricingService
-from app.modules.tracking.broadcaster import DeliveryBroadcaster, rider_channel
+from app.modules.tracking.broadcaster import (
+    DeliveryBroadcaster,
+    fleet_channel,
+    rider_channel,
+)
 from app.modules.users.models import User
 from app.providers.maps.base import GeoPoint, GeoProvider
 from app.providers.sms.base import SmsSender
@@ -357,6 +361,59 @@ class DeliveryService:
             delivery, DeliveryStatusUpdate(status=DeliveryStatus.ACCEPTED, note="Rider assigned")
         )
 
+    async def unassign(
+        self,
+        delivery_id: uuid.UUID,
+        *,
+        offers: DispatchState | None = None,
+        note: str = "Unassigned by dispatcher",
+    ) -> Delivery:
+        """Take a job off its rider and return it to the dispatch pool.
+
+        The dispatcher's undo, and deliberately *not* a cancel: the delivery
+        keeps its id, its events and its stops, so the recipient's tracking link
+        goes on working and gains a line rather than dying. What changes is that
+        it has no rider and is offerable again.
+
+        Only reachable from the console. ``advance_by_rider`` refuses this target
+        outright, so a rider cannot hand back a job they have gone cold on while
+        keeping the acceptance they were credited for.
+        """
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+        if delivery.status is not DeliveryStatus.ACCEPTED:
+            raise ConflictError(
+                "Only a job a rider has accepted but not yet collected can be "
+                "unassigned.",
+                details={"status": delivery.status},
+            )
+
+        rider_id = delivery.rider_id
+        delivery.rider_id = None
+        unassigned = await self._transition(
+            delivery, DeliveryStatusUpdate(status=DeliveryStatus.PENDING, note=note)
+        )
+
+        if rider_id is not None:
+            # The rider is not on the sender's tracking channel, so nothing else
+            # would tell their job screen the work is no longer theirs. Same
+            # message ``cancel`` sends, because from the rider's side it is the
+            # same event: this job is over for you.
+            await self._broadcaster.publish_channel(
+                rider_channel(rider_id),
+                {"type": "cancel", "delivery_id": str(delivery_id)},
+            )
+
+        # Wipe the dispatch pipeline's memory of this job before re-announcing
+        # it. The tried-set outlives the offer, so re-dispatching without this
+        # would start from "every nearby rider has already refused" and leave the
+        # job sitting in PENDING until it expired.
+        if offers is not None:
+            await offers.cleanup(delivery_id)
+        self._enqueue_dispatch_after_commit(delivery_id, eta=None)
+        return unassigned
+
     async def expire(self, delivery_id: uuid.UUID) -> Delivery | None:
         """Move PENDING → EXPIRED when no rider was found. No-op if already resolved."""
         delivery = await self._repository.get_with_events(delivery_id)
@@ -442,6 +499,15 @@ class DeliveryService:
             raise NotFoundError("Delivery not found.")
         if delivery.rider_id != rider_id:
             raise ForbiddenError("You are not the rider for this delivery.")
+        if payload.status is DeliveryStatus.PENDING:
+            # ACCEPTED → PENDING exists for the dispatcher's unassign and for
+            # nothing else. Checked here rather than left to the transition
+            # table, because the table cannot see *who* is asking — and a rider
+            # returning work to the pool themselves would be handing back the
+            # jobs they liked least while keeping the acceptance rate.
+            raise ForbiddenError(
+                "Ask your dispatcher to reassign this job."
+            )
         return await self._transition(delivery, payload)
 
     async def complete_stop(
@@ -684,17 +750,24 @@ class DeliveryService:
             delivery_id=delivery.id, status=status, lat=lat, lng=lng, note=note
         )
         await self._repository.add_event(event)
-        await self._broadcaster.publish(
-            delivery.id,
-            {
-                "type": "event",
-                "delivery_id": str(delivery.id),
-                "status": status.value,
-                "lat": lat,
-                "lng": lng,
-                "note": note,
-                "created_at": event.created_at.isoformat() if event.created_at else None,
-            },
+        payload = {
+            "type": "event",
+            "delivery_id": str(delivery.id),
+            "status": status.value,
+            "lat": lat,
+            "lng": lng,
+            "note": note,
+            "created_at": event.created_at.isoformat() if event.created_at else None,
+        }
+        await self._broadcaster.publish(delivery.id, payload)
+        # The same event on the fleet's own channel, so the console board sees
+        # every status change without a second code path. Mirrored here rather
+        # than at each call site precisely so a transition added later is live on
+        # the board by construction instead of by somebody remembering.
+        rider_id = delivery.rider_id
+        await self._broadcaster.publish_channel(
+            fleet_channel(),
+            {**payload, "rider_id": str(rider_id) if rider_id else None},
         )
 
     async def _reload(self, delivery_id: uuid.UUID) -> Delivery:

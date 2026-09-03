@@ -14,6 +14,7 @@ from app.modules.demand.router import router as demand_router
 from app.modules.disputes.router import router as disputes_router
 from app.modules.fleet.console_router import router as fleet_console_router
 from app.modules.fleet.router import router as fleet_router
+from app.modules.fleet.ws_router import router as fleet_ws_router
 from app.modules.notifications.router import inbox_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.payment_methods.router import router as payment_methods_router
@@ -48,6 +49,9 @@ api_router.include_router(verification_admin_router)
 api_router.include_router(partner_router)
 api_router.include_router(fleet_router)
 api_router.include_router(fleet_console_router)
+# Its own router because a WebSocket handshake cannot satisfy the console
+# router's session dependency — see app/modules/fleet/ws_router.py.
+api_router.include_router(fleet_ws_router)
 api_router.include_router(api_keys_admin_router)
 # Unauthenticated by necessity: a console sign-in page and a public tracking
 # link both wear a fleet's branding before anyone has a session.

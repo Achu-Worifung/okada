@@ -68,6 +68,15 @@ class NearbyRider:
         return eta_minutes_from_km(self.distance_km)
 
 
+@dataclass(slots=True)
+class LivePosition:
+    """Where one rider is, right now, for a board that draws all of them."""
+
+    user_id: uuid.UUID
+    lat: float
+    lng: float
+
+
 class RiderLocationStore:
     """Presence + geospatial index for riders. All keys keyed by user id."""
 
@@ -123,6 +132,36 @@ class RiderLocationStore:
             return None
         lng, lat = result[0]
         return float(lat), float(lng)
+
+    async def all_positions(self) -> list[LivePosition]:
+        """Every rider in this fleet who is heartbeating now, with their fix.
+
+        The board's question, which is not the dispatch question :meth:`nearby`
+        answers. ``nearby`` is point-based — "who is close to this pickup" — and
+        the board has no point: it wants the idle riders most of all, because
+        those are the ones a dispatcher can actually give work to.
+
+        Filtered on live presence like :meth:`position`, not on availability
+        like :meth:`nearby`. A dot on a map is read as "my rider is there now",
+        and a ten-minute-old fix drawn as current is a worse answer than no dot.
+        """
+        members = await self._redis.zrange(geo_key(), 0, -1)
+        if not members:
+            return []
+        coords = await self._redis.geopos(geo_key(), *members)
+        out: list[LivePosition] = []
+        for member, point in zip(members, coords, strict=False):
+            if point is None:
+                continue
+            try:
+                user_id = uuid.UUID(member)
+            except ValueError:
+                continue
+            if not await self.is_online(user_id):
+                continue
+            lng, lat = point
+            out.append(LivePosition(user_id, float(lat), float(lng)))
+        return out
 
     async def nearby(
         self,

@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, computed_field, field_validator
+
+from app.modules.admin.schemas import AdminDeliveryRead
 
 # Deliberately permissive: this is a shape check, not an address validator. The
 # only address that matters is one the developer can actually read, and nothing
@@ -135,3 +137,88 @@ class PublicBrandingRead(BaseModel):
     logo_url: str | None = None
     primary_color: str | None = None
     support_phone: str | None = None
+
+
+# --- The board ------------------------------------------------------------
+
+
+class BoardRider(BaseModel):
+    """One dot on the board.
+
+    Position comes from Redis and the rest from Postgres, so a rider whose fix
+    has aged out simply is not here — the board's whole promise is that a dot
+    means "there, now".
+    """
+
+    user_id: uuid.UUID
+    name: str | None = None
+    phone: str | None = None
+    vehicle: str | None = None
+    lat: float
+    lng: float
+    #: The job this rider is carrying, if any. Null means idle — which is the
+    #: single most useful fact on the screen, because those are the riders a
+    #: dispatcher can actually give work to.
+    delivery_id: uuid.UUID | None = None
+
+
+class BoardRead(BaseModel):
+    """Everything the live board draws, in one request.
+
+    One payload rather than two so the dots and the jobs can never disagree
+    about which rider is on which job — two requests a second apart routinely
+    do, and the resulting flicker reads as a bug in the product rather than in
+    the fetch.
+    """
+
+    riders: list[BoardRider]
+    jobs: list[AdminDeliveryRead]
+    #: Whether live positions are available at all. False on a deployment
+    #: running without Redis, where the job list is still perfectly good and the
+    #: map simply has no dots — the console says so rather than showing an empty
+    #: map as though every rider were offline.
+    live_positions: bool = True
+
+
+class WsTicketRead(BaseModel):
+    """A one-shot credential for opening the board's socket."""
+
+    ticket: str
+    expires_in_s: int
+
+
+# --- Job actions ----------------------------------------------------------
+
+
+class JobAssign(BaseModel):
+    """Drag a waiting job onto a named rider."""
+
+    rider_id: uuid.UUID
+
+
+class JobImportRequest(BaseModel):
+    """A whole CSV, as text.
+
+    Sent as JSON rather than a multipart upload because the console parses and
+    previews the file in the browser first — by the time this is called the
+    dispatcher has already seen what they are about to create, which is the only
+    way a 200-row import is a reasonable thing to ask someone to confirm.
+    """
+
+    content: str = Field(min_length=1, max_length=2_000_000)
+
+
+class JobImportResult(BaseModel):
+    created: int
+    delivery_ids: list[uuid.UUID]
+
+
+class MarkPaidRequest(BaseModel):
+    """The window the fleet has settled with this rider."""
+
+    from_date: date
+    to_date: date
+
+
+class MarkPaidResult(BaseModel):
+    shifts_marked: int

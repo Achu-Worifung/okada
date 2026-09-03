@@ -78,3 +78,22 @@ class NullDispatcher:
         self, delivery_id: uuid.UUID, rider_id: uuid.UUID, *, countdown: float
     ) -> None:
         return None
+
+
+class DispatchState(Protocol):
+    """The pipeline's short-lived memory of a job, as the delivery side sees it.
+
+    Only ``cleanup`` — the delivery service has no business reading offers, and
+    exactly one reason to clear them: a job going back into the pool must not
+    inherit a tried-set saying every nearby rider has already refused it, or it
+    will sit in PENDING until it expires.
+    :class:`~app.modules.dispatch.offer_store.OfferStore` satisfies this as it
+    stands, so nothing was added to it.
+
+    Passed in by the caller rather than wired into the service, because the one
+    caller — the console's unassign — already resolves an offer store through
+    FastAPI, and a second construction path would be one the test suite could
+    not substitute a fake Redis into.
+    """
+
+    async def cleanup(self, delivery_id: uuid.UUID) -> None: ...

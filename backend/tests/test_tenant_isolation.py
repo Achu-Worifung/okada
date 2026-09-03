@@ -16,6 +16,7 @@ row exists, which for a rival fleet's delivery is itself the leak.
 from __future__ import annotations
 
 import uuid
+from datetime import date, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -515,6 +516,122 @@ async def test_each_console_reads_its_own_settings(
     theirs = await client.get("/api/v1/fleet/settings", headers=rival)
     assert theirs.status_code == 200, theirs.text
     assert theirs.json()["pricing_base_fare"] != 99.0
+
+
+async def test_a_rival_console_cannot_act_on_our_job(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    rival_tenant: uuid.UUID,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Reading is not the only way to reach across.
+
+    Assign, unassign and redispatch all change a job; a console that could drive
+    them on someone else's work would be worse than one that could merely read
+    it. All three answer 404, not 403 — confirming the job exists is itself the
+    leak, and a rival who learns a delivery id is real has learned something.
+    """
+    booked = await client.post(
+        "/api/v1/deliveries", json=_BOOKING, headers=auth_headers
+    )
+    job_id = booked.json()["id"]
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@rival.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    for action in ("unassign", "redispatch"):
+        refused = await client.post(
+            f"/api/v1/fleet/jobs/{job_id}/{action}", headers=rival
+        )
+        assert refused.status_code == 404, (action, refused.text)
+
+    assigned = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/assign",
+        json={"rider_id": str(uuid.uuid4())},
+        headers=rival,
+    )
+    assert assigned.status_code == 404, assigned.text
+
+
+async def test_a_rival_board_shows_none_of_our_riders_or_jobs(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    rival_tenant: uuid.UUID,
+    fake_redis,
+) -> None:
+    """The board joins Redis to Postgres, and only one of those two is behind a
+    row-level-security policy. The join is where a mistake would surface."""
+    from app.core.config import get_settings
+    from app.modules.riders.location_store import RiderLocationStore
+
+    booked = await client.post(
+        "/api/v1/deliveries", json=_BOOKING, headers=auth_headers
+    )
+    assert booked.status_code == 201, booked.text
+
+    settings = get_settings()
+
+    def store() -> RiderLocationStore:
+        return RiderLocationStore(
+            fake_redis,
+            presence_ttl_s=settings.rider_presence_ttl_s,
+            available_ttl_s=settings.rider_available_ttl_s,
+        )
+
+    ours = await _console_session(client, "owner@founding.gh")
+    our_rider = uuid.uuid4()
+    await store().heartbeat(our_rider, 5.5560, -0.1820)
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@rival.gh")
+        await store().heartbeat(uuid.uuid4(), 5.5560, -0.1820)
+    finally:
+        current_tenant_id.reset(token)
+
+    mine = (await client.get("/api/v1/fleet/board", headers=ours)).json()
+    assert len(mine["jobs"]) == 1
+    assert [r["user_id"] for r in mine["riders"]] == [str(our_rider)]
+
+    theirs = (await client.get("/api/v1/fleet/board", headers=rival)).json()
+    assert theirs["jobs"] == []
+    assert our_rider not in {uuid.UUID(r["user_id"]) for r in theirs["riders"]}
+
+
+async def test_a_rival_console_reads_none_of_our_earnings_or_people(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    rival_tenant: uuid.UUID,
+) -> None:
+    ours = await _console_session(client, "owner@founding.gh")
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        rival = await _console_session(client, "owner@rival.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    today = date.today()
+    report = await client.get(
+        "/api/v1/fleet/riders/earnings",
+        params={"from": str(today - timedelta(days=7)), "to": str(today)},
+        headers=rival,
+    )
+    assert report.status_code == 200, report.text
+    assert report.json()["riders"] == [], "no riders of ours in their report"
+
+    mine = (await client.get("/api/v1/fleet/members", headers=ours)).json()
+    theirs = (await client.get("/api/v1/fleet/members", headers=rival)).json()
+    assert {m["email"] for m in mine} == {"owner@founding.gh"}
+    assert {m["email"] for m in theirs} == {"owner@rival.gh"}
+
+    # And one console cannot remove the other's people.
+    refused = await client.delete(
+        f"/api/v1/fleet/members/{mine[0]['id']}", headers=rival
+    )
+    assert refused.status_code == 404, refused.text
 
 
 # -- public branding -------------------------------------------------------

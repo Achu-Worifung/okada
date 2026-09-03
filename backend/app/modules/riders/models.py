@@ -89,6 +89,13 @@ class RiderShift(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     hourly_rate: Mapped[float] = mapped_column(Float, nullable=False)
     # Wage for the shift, frozen at clock-out. 0 while the shift is open.
     earnings: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    # When the *fleet* recorded that it had paid this shift. No money moves
+    # through us — this replaced ``payouts`` (deleted in 0038), and it is a
+    # reconciliation mark the fleet sets on its own ledger, not a transfer.
+    # NULL means nobody has said yet, which is the honest default.
+    paid_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=True
+    )
 
 
 # The moderation log moved to :mod:`app.modules.users.models` when banning grew

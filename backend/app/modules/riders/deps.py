@@ -108,3 +108,23 @@ def get_delivery_service(
 
 
 DeliveryServiceDep = Annotated[DeliveryService, Depends(get_delivery_service)]
+
+
+def get_optional_offer_store(
+    settings: RuntimeSettingsDep,
+) -> OfferStore | None:
+    """The dispatch pipeline's state, or None without Redis.
+
+    For callers that clear offer state as a precaution rather than a
+    requirement — the console's assign, which wipes an in-flight offer so the
+    dispatch loop cannot land a second acceptance on a job a human just placed.
+    With no Redis there is no dispatch loop and so nothing to race.
+    """
+    try:
+        redis = get_redis_client()
+    except RuntimeError:
+        return None
+    return OfferStore(redis, state_ttl_s=settings.dispatch_deadline_s + 60)
+
+
+OptionalOfferStoreDep = Annotated[OfferStore | None, Depends(get_optional_offer_store)]

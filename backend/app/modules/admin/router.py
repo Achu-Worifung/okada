@@ -14,7 +14,11 @@ from fastapi.responses import Response
 
 from app.core.deps import PaginationDep
 from app.core.security import DbSession
-from app.modules.admin.deps import AdminServiceDep
+from app.modules.admin.deps import (
+    AdminServiceDep,
+    ImpersonationServiceDep,
+    bind_impersonated_tenant,
+)
 from app.modules.admin.schemas import (
     AdminDeliveryDetail,
     AdminDeliveryPage,
@@ -52,6 +56,10 @@ from app.modules.tenant_settings.schemas import (
     TenantSettingsRead,
     TenantSettingsUpdate,
 )
+from app.modules.tenants.impersonation_service import (
+    ImpersonationRead,
+    ImpersonationStart,
+)
 from app.modules.verification.deps import (
     AdminActorDep,
     AdminGuard,
@@ -59,7 +67,14 @@ from app.modules.verification.deps import (
 )
 from app.modules.verification.router import _sniff_media_type
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[AdminGuard])
+# The impersonation binding runs on *every* admin route, not only the ones
+# that read fleet data — a route added later must not quietly be the one
+# that still answers about the founding tenant while its neighbours do not.
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[AdminGuard, Depends(bind_impersonated_tenant)],
+)
 
 
 def get_announcement_service(session: DbSession) -> AnnouncementService:
@@ -403,3 +418,51 @@ async def download_document(
     """Serve a driver's document image/PDF for review."""
     data = await verification.load_file(document_id, user_id=None)
     return Response(content=data, media_type=_sniff_media_type(data))
+
+
+# --- Impersonation --------------------------------------------------------
+
+
+@router.post(
+    "/tenants/{tenant_id}/impersonate",
+    response_model=ImpersonationRead,
+    status_code=201,
+)
+async def start_impersonation(
+    tenant_id: uuid.UUID,
+    payload: ImpersonationStart,
+    impersonations: ImpersonationServiceDep,
+    actor: AdminActorDep,
+) -> ImpersonationRead:
+    """Begin reading one fleet's data, on the record.
+
+    The one code path in the system that deliberately crosses tenants, which is
+    exactly why it is the most explicit. Send ``X-Tenant: {tenant_id}`` on admin
+    requests afterwards; the header does nothing without this row, and this row
+    expires on its own.
+    """
+    record = await impersonations.start(
+        tenant_id, actor=actor, reason=payload.reason
+    )
+    return ImpersonationRead.model_validate(record)
+
+
+@router.delete("/impersonate", status_code=204)
+async def end_impersonation(
+    impersonations: ImpersonationServiceDep, actor: AdminActorDep
+) -> None:
+    """Stop looking now, rather than waiting out the clock."""
+    await impersonations.end(actor)
+
+
+@router.get(
+    "/tenants/{tenant_id}/impersonations", response_model=list[ImpersonationRead]
+)
+async def list_impersonations(
+    tenant_id: uuid.UUID, impersonations: ImpersonationServiceDep
+) -> list[ImpersonationRead]:
+    """Every time we looked at this fleet, and why."""
+    return [
+        ImpersonationRead.model_validate(r)
+        for r in await impersonations.for_tenant(tenant_id)
+    ]

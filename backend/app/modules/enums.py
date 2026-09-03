@@ -51,7 +51,21 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
         DeliveryStatus.CANCELLED,
         DeliveryStatus.EXPIRED,
     },
-    DeliveryStatus.ACCEPTED: {DeliveryStatus.PICKED_UP, DeliveryStatus.CANCELLED},
+    DeliveryStatus.ACCEPTED: {
+        DeliveryStatus.PICKED_UP,
+        DeliveryStatus.CANCELLED,
+        # Back to the pool. A dispatcher takes a job off a rider several times a
+        # day — the bike broke down, the rider has gone quiet, someone better
+        # placed came free — and cancelling is the wrong tool for it: it kills
+        # the job, its history and the recipient's tracking link, and forces a
+        # re-book under a reference nobody waiting has ever seen.
+        #
+        # Dispatcher-only, and that is enforced rather than assumed: see
+        # ``DeliveryService.unassign`` and the refusal in ``advance_by_rider``.
+        # A rider must not be able to drop work they no longer fancy back into
+        # the pool and keep their acceptance rate.
+        DeliveryStatus.PENDING,
+    },
     DeliveryStatus.PICKED_UP: {DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED},
     DeliveryStatus.IN_TRANSIT: {DeliveryStatus.DELIVERED},
     DeliveryStatus.DELIVERED: set(),

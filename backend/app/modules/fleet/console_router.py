@@ -22,12 +22,19 @@ credentials or people needs the owner.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 
 from app.core.deps import PaginationDep
-from app.modules.admin.deps import AdminServiceDep
+from app.core.exceptions import ValidationError
+from app.modules.admin.deps import (
+    AdminServiceDep,
+    ImpersonationServiceDep,
+)
 from app.modules.admin.router import AnnouncementServiceDep
 from app.modules.admin.schemas import (
     AdminDeliveryDetail,
@@ -42,6 +49,7 @@ from app.modules.admin.schemas import (
     AudienceSize,
     BanRequest,
 )
+from app.modules.deliveries.schemas import DeliveryCreate
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
     AdminDisputePage,
@@ -49,12 +57,34 @@ from app.modules.disputes.schemas import (
     DisputeResolve,
 )
 from app.modules.enums import DeliveryStatus, DisputeStatus, FleetRole
-from app.modules.fleet.deps import CurrentFleetUser
+from app.modules.fleet.csv_import import CsvImportError, parse_jobs
+from app.modules.fleet.deps import (
+    BoardServiceDep,
+    CurrentFleetUser,
+    EarningsServiceDep,
+    JobExceptionServiceDep,
+    MemberServiceDep,
+    WsTicketStoreDep,
+)
+from app.modules.fleet.earnings import to_csv
+from app.modules.fleet.job_exceptions import JobExceptions
+from app.modules.fleet.members import MemberInvite, MemberRead, MemberRoleUpdate
 from app.modules.fleet.roles import require_role
-from app.modules.fleet.schemas import FleetBrandingRead, FleetBrandingUpdate
+from app.modules.fleet.schemas import (
+    BoardRead,
+    FleetBrandingRead,
+    FleetBrandingUpdate,
+    JobAssign,
+    JobImportRequest,
+    JobImportResult,
+    MarkPaidRequest,
+    MarkPaidResult,
+    WsTicketRead,
+)
 from app.modules.notifications.announcements import AnnouncementTarget
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
+from app.modules.riders.deps import DeliveryServiceDep, OptionalOfferStoreDep
 from app.modules.tenant_settings.deps import TenantSettingsServiceDep
 from app.modules.tenant_settings.schemas import (
     TenantSettingsChange,
@@ -62,6 +92,8 @@ from app.modules.tenant_settings.schemas import (
     TenantSettingsUpdate,
 )
 from app.modules.tenants.deps import TenantServiceDep
+from app.modules.tenants.impersonation_service import ImpersonationRead
+from app.modules.users.router import UserServiceDep
 
 # Every route needs a session; the dependency is declared once here rather than
 # repeated, so a route added later cannot be left unguarded by omission.
@@ -102,6 +134,20 @@ async def list_jobs(
     )
 
 
+# Declared before ``/jobs/{delivery_id}``: routes match in the order they are
+# added, so a literal path registered after a parameterised one is read as a
+# value for that parameter and never reached.
+@router.get("/jobs/exceptions", response_model=JobExceptions)
+async def job_exceptions(service: JobExceptionServiceDep) -> JobExceptions:
+    """What needs a human: unassigned, late, stuck, failed.
+
+    The buckets overlap deliberately. A job that is both late and stuck belongs
+    in both lists; hiding it from one because it appears in the other is how
+    something gets missed.
+    """
+    return await service.read()
+
+
 @router.get("/jobs/{delivery_id}", response_model=AdminDeliveryDetail)
 async def get_job(
     delivery_id: uuid.UUID, service: AdminServiceDep
@@ -129,6 +175,36 @@ async def list_riders(
     return await service.list_drivers(
         query=q, limit=pagination.limit, offset=pagination.offset
     )
+
+
+# Before ``/riders/{user_id}``, for the same reason as ``/jobs/exceptions``.
+@router.get("/riders/earnings")
+async def rider_earnings(
+    service: EarningsServiceDep,
+    from_date: Annotated[date, Query(alias="from")],
+    to_date: Annotated[date, Query(alias="to")],
+    fmt: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+) -> Response:
+    """What each rider earned in a window, and what is still unpaid.
+
+    The report that replaced ``payouts``: no money moves through us, this is the
+    fleet's own wage ledger. CSV as well as JSON because the fleet's accountant
+    works in a spreadsheet, not in our console.
+    """
+    if to_date < from_date:
+        raise ValidationError("The end of the range is before its start.")
+    report = await service.report(from_date, to_date)
+    if fmt == "csv":
+        return Response(
+            content=to_csv(report),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="earnings-{from_date}-{to_date}.csv"'
+                )
+            },
+        )
+    return JSONResponse(content=jsonable_encoder(report))
 
 
 @router.get("/riders/{user_id}", response_model=AdminDriverRead)
@@ -349,3 +425,229 @@ async def update_branding(
     look like DHL to the person waiting for a parcel.
     """
     return FleetBrandingRead.model_validate(await service.update_branding(payload))
+
+
+# --- The board ------------------------------------------------------------
+
+
+@router.get("/board", response_model=BoardRead)
+async def board(service: BoardServiceDep) -> BoardRead:
+    """Every rider's position and every open job, in one payload.
+
+    The screen that sells the product: a fleet owner watching their own riders
+    move for the first time. One request rather than two so the dots and the
+    jobs can never disagree about who is carrying what.
+    """
+    return await service.read()
+
+
+@router.post("/ws-ticket", response_model=WsTicketRead, status_code=201)
+async def mint_ws_ticket(
+    tickets: WsTicketStoreDep, user: CurrentFleetUser
+) -> WsTicketRead:
+    """Trade this session for a one-minute, single-use socket credential.
+
+    The session token must never reach a URL — see
+    :mod:`app.modules.fleet.ws_tickets` for why.
+    """
+    ticket, ttl = await tickets.mint(user.tenant_id, user.id)
+    return WsTicketRead(ticket=ticket, expires_in_s=ttl)
+
+
+# --- Job actions ----------------------------------------------------------
+
+
+@router.post("/jobs", response_model=AdminDeliveryDetail, status_code=201)
+async def create_job(
+    payload: DeliveryCreate,
+    deliveries: DeliveryServiceDep,
+    admin: AdminServiceDep,
+    users: UserServiceDep,
+    user: CurrentFleetUser,
+    _: Dispatcher,
+) -> AdminDeliveryDetail:
+    """Book a job the fleet took by phone, WhatsApp or over the counter.
+
+    Booked as the fleet's own service account — the same identity the Partner
+    API books against (``FleetUser.user_id``). One identity for every job a
+    fleet creates, however it arrived, is what makes the earnings and exception
+    reports coherent instead of split across two senders.
+    """
+    sender = await users.get(user.user_id)
+    delivery = await deliveries.create(sender, payload)
+    return await admin.get_delivery(delivery.id)
+
+
+@router.post("/jobs/{delivery_id}/assign", response_model=AdminDeliveryDetail)
+async def assign_job(
+    delivery_id: uuid.UUID,
+    payload: JobAssign,
+    deliveries: DeliveryServiceDep,
+    offers: OptionalOfferStoreDep,
+    admin: AdminServiceDep,
+    _: Dispatcher,
+) -> AdminDeliveryDetail:
+    """Give a waiting job to a named rider.
+
+    Clears any offer already in flight *before* accepting, so the dispatch loop
+    cannot land a second acceptance on a job a human has just placed by hand.
+    Goes through ``DeliveryService.accept`` rather than setting ``rider_id``, so
+    the event, the recipient's tracking text and the partner webhook all still
+    happen.
+    """
+    if offers is not None:
+        await offers.cleanup(delivery_id)
+    delivery = await deliveries.accept(delivery_id, payload.rider_id)
+    return await admin.get_delivery(delivery.id)
+
+
+@router.post("/jobs/{delivery_id}/unassign", response_model=AdminDeliveryDetail)
+async def unassign_job(
+    delivery_id: uuid.UUID,
+    deliveries: DeliveryServiceDep,
+    offers: OptionalOfferStoreDep,
+    admin: AdminServiceDep,
+    _: Dispatcher,
+) -> AdminDeliveryDetail:
+    """Take a job back off its rider and return it to the pool.
+
+    The bike broke down, the rider has gone quiet, someone better placed came
+    free. The job keeps its id, its history and the recipient's tracking link —
+    cancelling and re-booking would give the person waiting a new reference they
+    have never seen.
+    """
+    delivery = await deliveries.unassign(delivery_id, offers=offers)
+    return await admin.get_delivery(delivery.id)
+
+
+@router.post("/jobs/{delivery_id}/redispatch", response_model=AdminDeliveryDetail)
+async def redispatch_job(
+    delivery_id: uuid.UUID,
+    deliveries: DeliveryServiceDep,
+    offers: OptionalOfferStoreDep,
+    admin: AdminServiceDep,
+    _: Dispatcher,
+) -> AdminDeliveryDetail:
+    """Put a job back out to the whole pool, forgetting who has already refused.
+
+    Mechanically an unassign — named for what a dispatcher thinks they are
+    doing, because "unassign then wait" and "try again" are the same action with
+    two different intentions behind them.
+    """
+    delivery = await deliveries.unassign(
+        delivery_id, offers=offers, note="Redispatched"
+    )
+    return await admin.get_delivery(delivery.id)
+
+
+@router.post("/jobs/import", response_model=JobImportResult, status_code=201)
+async def import_jobs(
+    payload: JobImportRequest,
+    deliveries: DeliveryServiceDep,
+    users: UserServiceDep,
+    user: CurrentFleetUser,
+    _: Dispatcher,
+) -> JobImportResult:
+    """Create many jobs from a CSV.
+
+    All-or-nothing: a file with a bad row imports nothing and says which row.
+    A half-import cannot be recovered from safely — the dispatcher cannot tell
+    which half went in, and the cautious response is to book everything twice,
+    which means a real rider sent to a real address for a package already gone.
+    """
+    try:
+        jobs = parse_jobs(payload.content)
+    except CsvImportError as caught:
+        raise ValidationError(
+            "Nothing was imported. Fix these rows and upload again.",
+            details={"errors": [e.model_dump() for e in caught.errors]},
+        ) from caught
+    sender = await users.get(user.user_id)
+    created = [(await deliveries.create(sender, job)).id for job in jobs]
+    return JobImportResult(created=len(created), delivery_ids=created)
+
+
+
+
+# --- Earnings -------------------------------------------------------------
+
+
+
+
+@router.post("/riders/{user_id}/earnings/mark-paid", response_model=MarkPaidResult)
+async def mark_earnings_paid(
+    user_id: uuid.UUID,
+    payload: MarkPaidRequest,
+    service: EarningsServiceDep,
+    _: Owner,
+) -> MarkPaidResult:
+    """Record that this rider has been paid for the window.
+
+    A tick-box on the fleet's own ledger. Shifts already marked are left alone
+    rather than re-stamped, so running it twice does not rewrite the date they
+    were actually paid.
+    """
+    if payload.to_date < payload.from_date:
+        raise ValidationError("The end of the range is before its start.")
+    marked = await service.mark_paid(user_id, payload.from_date, payload.to_date)
+    return MarkPaidResult(shifts_marked=marked)
+
+
+# --- People ---------------------------------------------------------------
+
+
+@router.get("/members", response_model=list[MemberRead])
+async def list_members(service: MemberServiceDep) -> list[MemberRead]:
+    """Who can sign into this console. Readable by anyone in the fleet — the
+    people you work with are not a secret from each other."""
+    return [MemberRead.model_validate(m) for m in await service.list_members()]
+
+
+@router.post("/members", response_model=MemberRead, status_code=201)
+async def invite_member(
+    payload: MemberInvite, service: MemberServiceDep, owner: Owner
+) -> MemberRead:
+    """Invite a dispatcher or a viewer. Owner-only."""
+    account = await service.invite(payload, company=owner.company)
+    return MemberRead.model_validate(account)
+
+
+@router.patch("/members/{member_id}", response_model=MemberRead)
+async def set_member_role(
+    member_id: uuid.UUID,
+    payload: MemberRoleUpdate,
+    service: MemberServiceDep,
+    owner: Owner,
+) -> MemberRead:
+    """Change what someone may do. Ends their sessions, so a demotion takes
+    effect on their next request rather than next week."""
+    member = await service.set_role(member_id, payload.role, acting_owner=owner)
+    return MemberRead.model_validate(member)
+
+
+@router.delete("/members/{member_id}", status_code=204)
+async def remove_member(
+    member_id: uuid.UUID, service: MemberServiceDep, owner: Owner
+) -> None:
+    """Remove someone from the fleet, signing them out everywhere.
+
+    The revocation is the point, not a tidy-up: this is the case the whole
+    session table exists for.
+    """
+    await service.remove(member_id, acting_owner=owner)
+
+
+@router.get("/impersonations", response_model=list[ImpersonationRead])
+async def our_visits(
+    impersonations: ImpersonationServiceDep, tenants: TenantServiceDep
+) -> list[ImpersonationRead]:
+    """Every time we looked at this fleet's data, and the reason given.
+
+    Visible to the customer, which is the difference between a support tool and
+    a back door.
+    """
+    tenant = await tenants.current()
+    return [
+        ImpersonationRead.model_validate(r)
+        for r in await impersonations.for_tenant(tenant.id)
+    ]
