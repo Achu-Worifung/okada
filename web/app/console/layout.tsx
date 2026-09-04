@@ -1,7 +1,9 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { ConsoleShell } from "@/components/console/shell";
 import { brandTokens } from "@/lib/branding";
 import { API_BASE_URL } from "@/lib/backend";
+import { CONSOLE_UNFRAMED_HEADER } from "@/lib/console-headers";
 
 /**
  * The console shell, rendered on the server so a fleet's brand is in the first
@@ -66,7 +68,11 @@ export default async function ConsoleLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const slug = (await headers()).get("x-tenant-slug");
+  const requestHeaders = await headers();
+  const slug = requestHeaders.get("x-tenant-slug");
+  // Set by the middleware, which is the only place that still knows the
+  // request's own path — a layout is rendered for many of them.
+  const signedOut = requestHeaders.get(CONSOLE_UNFRAMED_HEADER) === "1";
   if (!slug) {
     // Reached only if the middleware did not run or the host named no fleet.
     // Rendering a console with no tenant would be a console showing whatever
@@ -91,6 +97,11 @@ export default async function ConsoleLayout({
     .map(([name, value]) => `${name}:${value}`)
     .join(";");
 
+  // The fleet's own name, or the slug while the API is down — never ours. A
+  // white-labelled console showing "OkadaDrop" during an outage would be the
+  // one moment a customer's customer learns whose software this is.
+  const fleetName = branding === "unreachable" ? slug : branding.display_name;
+
   return (
     <>
       {css && (
@@ -100,7 +111,10 @@ export default async function ConsoleLayout({
         // all rather than reaching this line.
         <style dangerouslySetInnerHTML={{ __html: `:root{${css}}` }} />
       )}
-      {children}
+      {/* The login page is branded but not framed: a shell with an account
+          menu and a nav, shown to somebody who is not signed in, offers two
+          destinations that will bounce them straight back here. */}
+      {signedOut ? children : <ConsoleShell fleetName={fleetName}>{children}</ConsoleShell>}
     </>
   );
 }

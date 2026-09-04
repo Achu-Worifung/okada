@@ -136,7 +136,17 @@ export type BoardJobRow = {
 
 export type JobPage = { total: number; items: BoardJobRow[] };
 
+export type FleetAccount = {
+  id: string;
+  email: string;
+  company: string;
+  email_verified: boolean;
+};
+
 export const fleetApi = {
+  /** Who is signed in. The shell's only request. */
+  me: () => fleetRequest<FleetAccount>("me"),
+
   /** Riders and jobs in one payload, so the dots and the queue cannot
    *  disagree about who is carrying what. */
   board: () => fleetRequest<import("@/lib/live/board-state").BoardState>("board"),

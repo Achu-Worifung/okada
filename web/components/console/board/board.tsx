@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { FleetMap, type MapJob, type MapRider } from "@/components/map/fleet-map";
 import { Panel, EmptyState, StatCard, relativeTime } from "@/components/console/ui";
 import { Button, QuietButton, Notice } from "@/components/ui";
@@ -27,11 +28,14 @@ import { ApiError, fleetApi } from "@/lib/fleet-api";
 import { applyEvent, EMPTY_BOARD, type BoardState } from "@/lib/live/board-state";
 import { useFleetSocket } from "@/lib/live/use-fleet-socket";
 import { useLiveQuery, POLL_ELSEWHERE } from "@/lib/live/use-live-query";
+import { onSessionLost } from "@/lib/console-session";
 
 /** Slow, because the socket is doing the real work. This is the safety net. */
 const RESYNC_MS = 20_000;
 
 export function Board() {
+  const router = useRouter();
+  const pathname = usePathname();
   const [live, setLive] = useState<BoardState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +44,10 @@ export function Board() {
   const polled = useLiveQuery<BoardState>({
     fetcher: fleetApi.board,
     intervals: { foreground: RESYNC_MS, background: POLL_ELSEWHERE },
+    // A session revoked from another browser is discovered here, on the next
+    // poll — the property the opaque-session design exists for, and the first
+    // place in the product where it is visible.
+    onAuthError: onSessionLost(router.replace, pathname),
   });
 
   // The socket patches whatever the last poll gave us. A re-poll replaces the

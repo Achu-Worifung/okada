@@ -25,7 +25,10 @@ export const metadata: Metadata = {
 
 export default function BoardPage() {
   return (
-    <main className="page py-8 sm:py-10">
+    // No <main> and no `page` wrapper: ConsoleShell provides both. A second
+    // <main> inside the first is invalid, and assistive tech that offers
+    // "skip to main content" would then have two places to land.
+    <div className="py-8 sm:py-10">
       <header>
         <p className="text-micro font-bold uppercase tracking-[0.08em] text-signal">
           Console
@@ -40,6 +43,6 @@ export default function BoardPage() {
         <ExceptionsStrip />
         <Board />
       </div>
-    </main>
+    </div>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { StatusChip } from "@/components/ui";
+import { useRef } from "react";
 import { Icon, SomaMark } from "@/components/icons";
 import type { IconName } from "@/content/site";
+import { Badge, ShellHeader, useIsDesktop, type ShellLink } from "@/components/shell-parts";
+
+export type { ShellLink };
 
 /**
  * Chrome for the site's *signed-in* consoles — the fleet console and the
@@ -38,29 +40,6 @@ export type ShellTab<Id extends string> = {
   /** Shown on the tab as a count. The job queue uses it. */
   badge?: number;
 };
-
-/** A link in the account menu — where each console sends its own audience. */
-export type ShellLink = { href: string; label: string; icon: IconName };
-
-/**
- * Which navigation to render. Both are the same tablist semantically, so only
- * one may exist at a time — rendering both and hiding one with CSS would put
- * six tabs in the accessibility tree, all claiming the same panel.
- */
-function useIsDesktop(): boolean {
-  const query = "(min-width: 768px)";
-  const [matches, setMatches] = useState(() =>
-    typeof window === "undefined" ? true : window.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia(query);
-    const onChange = () => setMatches(mql.matches);
-    onChange();
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return matches;
-}
 
 export function AppShell<Id extends string>({
   title,
@@ -117,40 +96,14 @@ export function AppShell<Id extends string>({
         {/* Same column as the panel below (`page` caps at 1200, the content at
             64rem) so the mark, the tabs and the first row share one left edge
             instead of missing it by 28px. */}
-        <div className="page mx-auto flex h-16 max-w-[calc(64rem+2*var(--space-gutter))] items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/"
-              aria-label="OkadaDrop home"
-              className="flex-none text-signal transition-opacity duration-150 hover:opacity-80"
-            >
-              <SomaMark />
-            </Link>
-            <span
-              aria-hidden="true"
-              className="hidden h-6 w-px flex-none bg-divider sm:block"
-            />
-            <div className="flex min-w-0 items-center gap-2.5">
-              {/* The account's own name is the page title now — there is no
-                  separate title band for it to be repeated in. */}
-              <h1 className="min-w-0 truncate text-body font-extrabold tracking-[-0.02em] text-ink">
-                {title}
-              </h1>
-              {status && (
-                <span className="flex-none">
-                  <StatusChip tone={status.tone}>{status.label}</StatusChip>
-                </span>
-              )}
-            </div>
-          </div>
-
-          <AccountMenu
-            email={email}
-            note={accountNote}
-            links={links}
-            onSignOut={onSignOut}
-          />
-        </div>
+        <ShellHeader
+          title={title}
+          status={status}
+          email={email}
+          accountNote={accountNote}
+          links={links}
+          onSignOut={onSignOut}
+        />
 
         {desktop && (
           <div className="page mx-auto max-w-[calc(64rem+2*var(--space-gutter))]">
@@ -261,129 +214,6 @@ export function AppShell<Id extends string>({
         </nav>
       )}
     </>
-  );
-}
-
-function Badge({ count, selected }: { count: number; selected: boolean }) {
-  return (
-    <span
-      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-micro font-bold tabular-nums ${
-        selected ? "bg-signal text-white" : "bg-tint text-tint-ink"
-      }`}
-    >
-      {count}
-      <span className="sr-only"> to work on</span>
-    </span>
-  );
-}
-
-/* ----------------------------------------------------------------- account --- */
-
-function AccountMenu({
-  email,
-  note,
-  links,
-  onSignOut,
-}: {
-  email: string;
-  note?: string;
-  links: readonly ShellLink[];
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const firstItemRef = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKey);
-    firstItemRef.current?.focus();
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={wrapRef} className="relative flex-none">
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-11 items-center gap-2 rounded-field px-2.5 text-small font-bold text-secondary transition-colors duration-150 hover:bg-soft hover:text-ink sm:px-3"
-      >
-        <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-soft text-micro font-extrabold uppercase text-slate">
-          {email.slice(0, 1)}
-        </span>
-        <span className="hidden sm:inline">Account</span>
-        <Icon
-          name="chevronDown"
-          size={16}
-          strokeWidth={2.4}
-          className={`transition-transform duration-200 ease-[var(--ease-out-quart)] ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          aria-label="Account"
-          className="absolute right-0 top-[calc(100%+6px)] z-40 w-72 rounded-card border border-border bg-surface py-2 animate-[soma-fade-in_160ms_var(--ease-out-quart)] motion-reduce:animate-none"
-        >
-          <p className="truncate px-4 pb-1 pt-1 text-micro text-muted">{email}</p>
-          {note && (
-            <p className="truncate px-4 pb-2 font-mono text-micro text-muted">
-              {note}
-            </p>
-          )}
-          <div className="my-1 h-px bg-divider" />
-          {links.map((link, index) => (
-            <a
-              key={link.href}
-              ref={index === 0 ? firstItemRef : undefined}
-              role="menuitem"
-              href={link.href}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-small font-bold text-ink transition-colors duration-150 hover:bg-soft"
-            >
-              <Icon
-                name={link.icon}
-                size={17}
-                strokeWidth={2}
-                className="text-slate"
-              />
-              {link.label}
-            </a>
-          ))}
-          <div className="my-1 h-px bg-divider" />
-          <button
-            role="menuitem"
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onSignOut();
-            }}
-            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-small font-bold text-ink transition-colors duration-150 hover:bg-soft"
-          >
-            <Icon name="logout" size={17} strokeWidth={2} className="text-slate" />
-            Sign out
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 

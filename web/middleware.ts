@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { tenantFromHostname } from "@/lib/tenant";
+import { SESSION_COOKIE } from "@/lib/session";
+import { CONSOLE_UNFRAMED_HEADER, TENANT_HEADER } from "@/lib/console-headers";
+import { CONSOLE_LOGIN, consoleRedirect } from "@/lib/console-session";
 
 /**
  * Decides, per request, whether this is the marketing site or one fleet's
@@ -18,8 +21,7 @@ import { tenantFromHostname } from "@/lib/tenant";
 
 const BASE_DOMAIN = process.env.CONSOLE_BASE_DOMAIN ?? "localhost:3000";
 
-/** The header the console layout and the API proxy read. */
-export const TENANT_HEADER = "x-tenant-slug";
+export { TENANT_HEADER };
 
 export function middleware(request: NextRequest) {
   const slug = tenantFromHostname(
@@ -55,6 +57,23 @@ export function middleware(request: NextRequest) {
   if (!path.startsWith("/console")) {
     url.pathname = `/console${path === "/" ? "" : path}`;
   }
+
+  // The sign-in gate. The decision itself lives in `consoleRedirect` and is
+  // unit-tested there: it has to reason about `trailingSlash: true`, and
+  // getting that wrong once already turned the login page into an infinite
+  // redirect to itself.
+  const elsewhere = consoleRedirect(url.pathname, {
+    signedIn: request.cookies.has(SESSION_COOKIE),
+  });
+  if (elsewhere !== null) {
+    return NextResponse.redirect(new URL(elsewhere, request.url));
+  }
+  if (url.pathname.startsWith(CONSOLE_LOGIN)) {
+    // The layout renders for every console path and cannot see which one this
+    // is, so it is told: the login form is branded but not framed.
+    headers.set(CONSOLE_UNFRAMED_HEADER, "1");
+  }
+
   return NextResponse.rewrite(url, { request: { headers } });
 }
 

@@ -17,11 +17,13 @@
  */
 
 import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import type { IconName } from "@/content/site";
 import { DeliveryStatusPill, relativeTime } from "@/components/console/ui";
 import { fleetApi, type BoardJobRow, type JobExceptions } from "@/lib/fleet-api";
 import { useLiveQuery, POLL_ELSEWHERE } from "@/lib/live/use-live-query";
+import { onSessionLost } from "@/lib/console-session";
 import type { DeliveryStatus } from "@/lib/admin-api";
 
 /** Slower than the board itself: an exception is minutes old by definition —
@@ -66,11 +68,14 @@ const BUCKETS: {
 ];
 
 export function ExceptionsStrip() {
+  const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState<BucketId | null>(null);
   const polled = useLiveQuery<JobExceptions>({
     fetcher: fleetApi.exceptions,
     intervals: { foreground: EXCEPTIONS_MS, background: POLL_ELSEWHERE },
     errorMessage: "Couldn't check for problems just now.",
+    onAuthError: onSessionLost(router.replace, pathname),
   });
 
   // Nothing to say until the first response. The strip sits above the board, so
