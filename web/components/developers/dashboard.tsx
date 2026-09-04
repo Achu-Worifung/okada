@@ -19,7 +19,7 @@ import {
   QuietButton,
   StatusChip,
   formatDate,
-} from "@/components/developers/ui";
+} from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { VerifyEmailBanner } from "@/components/verify-banner";
 import {

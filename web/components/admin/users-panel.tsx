@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Notice } from "@/components/developers/ui";
+import { Button, Notice } from "@/components/ui";
 import {
   ConfirmAction,
   DeliveryStatusPill,
@@ -12,7 +12,7 @@ import {
   SearchInput,
   money,
   relativeTime,
-} from "@/components/admin/ui";
+} from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,

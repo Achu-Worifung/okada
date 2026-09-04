@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Notice, QuietButton } from "@/components/developers/ui";
+import { Notice, QuietButton } from "@/components/ui";
 import { ApiError, type VerificationSent } from "@/lib/api";
 
 /**

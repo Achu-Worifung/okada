@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { StatusChip } from "@/components/developers/ui";
+import { StatusChip } from "@/components/ui";
 import { Icon, SomaMark } from "@/components/icons";
 import type { IconName } from "@/content/site";
 

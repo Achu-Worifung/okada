@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useId, useRef, useState } from "react";
-import { Button } from "@/components/developers/ui";
+import { Button } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import type { IconName } from "@/content/site";
 import type {

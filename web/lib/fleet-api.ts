@@ -99,3 +99,87 @@ async function postJson<T = unknown>(url: string, body?: unknown): Promise<T> {
   }
   return payload as T;
 }
+
+/* ---------------------------------------------------------------- types ---
+   Hand-maintained mirrors of the backend schemas, as the repo already does
+   elsewhere. Only the fields the console renders — a full mirror would be a
+   second source of truth to keep in step.
+   -------------------------------------------------------------------------- */
+
+export type { BoardRider, BoardJob, BoardState } from "@/lib/live/board-state";
+
+export type JobExceptions = {
+  unassigned: BoardJobRow[];
+  late: BoardJobRow[];
+  stuck: BoardJobRow[];
+  failed: BoardJobRow[];
+  /** Distinct jobs, not the sum of the buckets — a job can be in two. */
+  total: number;
+};
+
+export type BoardJobRow = {
+  id: string;
+  status: string;
+  pickup_address: string;
+  pickup_lat: number;
+  pickup_lng: number;
+  dropoff_address: string;
+  dropoff_lat: number;
+  dropoff_lng: number;
+  recipient_name: string;
+  recipient_phone: string;
+  total_fare: number;
+  rider_id: string | null;
+  rider_name: string | null;
+  created_at: string;
+};
+
+export type JobPage = { total: number; items: BoardJobRow[] };
+
+export const fleetApi = {
+  /** Riders and jobs in one payload, so the dots and the queue cannot
+   *  disagree about who is carrying what. */
+  board: () => fleetRequest<import("@/lib/live/board-state").BoardState>("board"),
+
+  overview: () => fleetRequest<Record<string, number>>("overview"),
+
+  jobs: (params?: { status?: string; q?: string; limit?: number; offset?: number }) =>
+    fleetRequest<JobPage>(`jobs${query(params)}`),
+
+  job: (id: string) => fleetRequest<Record<string, unknown>>(`jobs/${id}`),
+
+  exceptions: () => fleetRequest<JobExceptions>("jobs/exceptions"),
+
+  createJob: (body: Record<string, unknown>) =>
+    fleetRequest<BoardJobRow>("jobs", { method: "POST", body }),
+
+  assign: (jobId: string, riderId: string) =>
+    fleetRequest<BoardJobRow>(`jobs/${jobId}/assign`, {
+      method: "POST",
+      body: { rider_id: riderId },
+    }),
+
+  /** Back to the pool, keeping the job, its history and the recipient's
+   *  tracking link. Not a cancel — see the confirm copy on the board. */
+  unassign: (jobId: string) =>
+    fleetRequest<BoardJobRow>(`jobs/${jobId}/unassign`, { method: "POST" }),
+
+  redispatch: (jobId: string) =>
+    fleetRequest<BoardJobRow>(`jobs/${jobId}/redispatch`, { method: "POST" }),
+
+  importJobs: (content: string) =>
+    fleetRequest<{ created: number; delivery_ids: string[] }>("jobs/import", {
+      method: "POST",
+      body: { content },
+    }),
+};
+
+function query(params?: Record<string, string | number | undefined>): string {
+  if (!params) return "";
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const out = search.toString();
+  return out ? `?${out}` : "";
+}

@@ -8,7 +8,7 @@ import {
   Notice,
   StatusChip,
   formatDate,
-} from "@/components/developers/ui";
+} from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ApiError, developerApi, type ApiKey } from "@/lib/api";
 

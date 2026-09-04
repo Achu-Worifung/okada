@@ -570,6 +570,22 @@ async def test_a_job_in_both_buckets_is_counted_once(
     assert body["total"] == 1
 
 
+def test_scheduled_at_is_timezone_aware() -> None:
+    """The "late" bucket compares ``scheduled_at`` with an aware ``now()``, and
+    PostgreSQL refuses that against a naive column.
+
+    Asserted on the column type rather than through the endpoint on purpose:
+    the test above exercises exactly this comparison and **passes either way**
+    on SQLite, which has no timestamp type to disagree about. The bug it could
+    not see was a 500 on every real deployment, found by running the endpoint
+    against PostgreSQL 16 by hand. This is the cheapest guard that runs in the
+    offline suite.
+    """
+    from app.modules.deliveries.models import Delivery
+
+    assert Delivery.__table__.c.scheduled_at.type.timezone is True
+
+
 # -- earnings ---------------------------------------------------------------
 
 

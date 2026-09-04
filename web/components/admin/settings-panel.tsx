@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Button, Notice } from "@/components/developers/ui";
+import { Button, Notice } from "@/components/ui";
 import {
   ConfirmAction,
   Panel,
@@ -9,7 +9,7 @@ import {
   Toggle,
   UpdatedStamp,
   relativeTime,
-} from "@/components/admin/ui";
+} from "@/components/console/ui";
 import {
   SECTIONS,
   consequenceOf,

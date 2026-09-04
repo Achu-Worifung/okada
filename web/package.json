@@ -2,7 +2,7 @@
   "name": "soma-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Fleet OS \u2014 the web console and marketing site.",
+  "description": "Fleet OS — the web console and marketing site.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -25,6 +25,7 @@
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "eslint": "^9.12.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.8.0",

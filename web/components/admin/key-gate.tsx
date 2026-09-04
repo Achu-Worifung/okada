@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Notice } from "@/components/developers/ui";
+import { Button, Field, Notice } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ApiError, adminApi } from "@/lib/admin-api";
 

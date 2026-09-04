@@ -51,7 +51,15 @@ class Delivery(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     package_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
     recipient_phone: Mapped[str] = mapped_column(String(20), nullable=False)
-    scheduled_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Timezone-aware like every other timestamp in the schema. It was naive
+    # until migration 0052, which meant PostgreSQL refused to compare it with an
+    # aware ``now()`` — a 500 on the exceptions endpoint's "late" bucket that
+    # SQLite could not reproduce, and a Celery ETA
+    # (``_enqueue_dispatch_after_commit``) with no offset for a fleet the app
+    # does not run in the timezone of.
+    scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Lifecycle
     status: Mapped[DeliveryStatus] = mapped_column(

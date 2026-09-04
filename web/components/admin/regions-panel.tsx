@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Notice } from "@/components/developers/ui";
-import { Panel, RefreshButton, Toggle, UpdatedStamp } from "@/components/admin/ui";
+import { Button, Notice } from "@/components/ui";
+import { Panel, RefreshButton, Toggle, UpdatedStamp } from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,

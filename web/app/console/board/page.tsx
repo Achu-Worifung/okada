@@ -1,25 +1,45 @@
-import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { Board } from "@/components/console/board/board";
+import { ExceptionsStrip } from "@/components/console/board/exceptions";
 
 /**
- * Placeholder for the live board.
+ * The live board — the screen this whole pivot is aimed at.
  *
- * The board itself is the next slice; what this proves now is the runtime: a
- * request to `acme.<domain>/board` reaches a server component that knows which
- * fleet it is for, wearing that fleet's colours from the first byte.
+ * A server component wrapping two client ones, which is the split that matters:
+ * the fleet's colours come from `console/layout.tsx` on the server, so the page
+ * is already wearing them before any of this hydrates. What is live — the dots,
+ * the queue, the exceptions — is client-side, because it is fed by a socket.
+ *
+ * Exceptions sit **above** the board rather than on their own page. The
+ * console's job is to show what is wrong, and a dispatcher who has to navigate
+ * to find that out will find it out too late.
  */
-export default async function BoardPage() {
-  const slug = (await headers()).get("x-tenant-slug");
+
+export const metadata: Metadata = {
+  title: "Live board",
+  // The board is per-fleet, live and behind a session: there is nothing here
+  // for a crawler to index and a tenant's screen names should never be
+  // discoverable through search.
+  robots: { index: false, follow: false },
+};
+
+export default function BoardPage() {
   return (
-    <main className="page py-16">
-      <p className="text-micro font-bold uppercase tracking-[0.08em] text-signal">
-        Console
-      </p>
-      <h1 className="mt-3 text-h2 text-ink">Live board</h1>
-      <p className="measure mt-3 text-body text-secondary">
-        Signed in to <strong>{slug}</strong>. The board arrives in the next
-        slice; this page exists to prove the runtime resolves a fleet from its
-        subdomain and themes the console on the server.
-      </p>
+    <main className="page py-8 sm:py-10">
+      <header>
+        <p className="text-micro font-bold uppercase tracking-[0.08em] text-signal">
+          Console
+        </p>
+        <h1 className="mt-2 text-h2 text-ink">Live board</h1>
+        <p className="measure mt-2 text-body text-secondary">
+          Where your riders are, what is waiting, and what needs you.
+        </p>
+      </header>
+
+      <div className="mt-6 space-y-6">
+        <ExceptionsStrip />
+        <Board />
+      </div>
     </main>
   );
 }

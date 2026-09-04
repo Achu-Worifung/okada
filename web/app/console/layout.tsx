@@ -23,19 +23,41 @@ type Branding = {
   support_phone: string | null;
 };
 
-async function loadBranding(slug: string): Promise<Branding | null> {
+/**
+ * Three outcomes, not two, and the difference is the whole point:
+ *
+ * * the branding — paint the fleet's colours;
+ * * `"unknown"` — the API answered and has no such fleet, so this host names
+ *   nobody and the console must 404;
+ * * `"unreachable"` — the API said nothing. **Not a 404.** A dispatcher whose
+ *   backend blinks must not be told their fleet does not exist; they get the
+ *   console in our own colours, which is a worse brand moment and a far better
+ *   outage than a "not found" page on the screen they work from all day.
+ *
+ * Collapsing the last two is what made an API blip look like a deleted tenant.
+ */
+type BrandingResult = Branding | "unknown" | "unreachable";
+
+async function loadBranding(slug: string): Promise<BrandingResult> {
+  let response: Response;
   try {
-    const response = await fetch(
+    response = await fetch(
       `${API_BASE_URL}/public/tenants/${encodeURIComponent(slug)}/branding`,
       { cache: "no-store" },
     );
-    if (!response.ok) return null;
+  } catch {
+    return "unreachable";
+  }
+  // A 404 is the API telling us there is no such fleet — the only status that
+  // means the slug is wrong. Everything else (500, 502, a gateway timeout) is
+  // the API having a bad moment, and says nothing about whether the fleet
+  // exists.
+  if (response.status === 404) return "unknown";
+  if (!response.ok) return "unreachable";
+  try {
     return (await response.json()) as Branding;
   } catch {
-    // The API being briefly unreachable should not blank the console — the
-    // page renders in our own colours, which is a worse brand experience and a
-    // much better outage than a white screen.
-    return null;
+    return "unreachable";
   }
 }
 
@@ -53,15 +75,18 @@ export default async function ConsoleLayout({
   }
 
   const branding = await loadBranding(slug);
-  if (branding === null) {
-    // An unknown slug and an unreachable API are told apart above; this is the
-    // former. A 404 rather than a message, because the set of slugs is the
-    // customer list and "no such fleet" must read exactly like "that fleet
-    // told us nothing".
+  if (branding === "unknown") {
+    // A 404 rather than a message, because the set of slugs is the customer
+    // list and "no such fleet" must read exactly like "that fleet told us
+    // nothing".
     notFound();
   }
 
-  const tokens = brandTokens(branding.primary_color);
+  // Unbranded rather than absent while the API is down: `brandTokens` emits
+  // nothing for a colour it cannot parse, and the console falls back to our
+  // own palette, which is exactly the behaviour wanted here.
+  const tokens =
+    branding === "unreachable" ? {} : brandTokens(branding.primary_color);
   const css = Object.entries(tokens)
     .map(([name, value]) => `${name}:${value}`)
     .join(";");

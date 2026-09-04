@@ -4,6 +4,7 @@
 // site, and matters now that there is a server, a cookie and a proxy.
 import js from "@eslint/js";
 import next from "@next/eslint-plugin-next";
+import reactHooks from "eslint-plugin-react-hooks";
 import ts from "typescript-eslint";
 
 export default [
@@ -13,8 +14,13 @@ export default [
   js.configs.recommended,
   ...ts.configs.recommended,
   {
-    plugins: { "@next/next": next },
+    plugins: { "@next/next": next, "react-hooks": reactHooks },
     rules: {
+      // Added when the board arrived. A socket, three effects and a
+      // reducer is exactly the code where a missing dependency produces a
+      // dot that silently stops moving — the failure a dispatcher notices
+      // and cannot describe.
+      ...reactHooks.configs.recommended.rules,
       ...next.configs.recommended.rules,
       ...next.configs["core-web-vitals"].rules,
       // Unused args are usually a signature being honoured, not a mistake.
