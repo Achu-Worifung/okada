@@ -20,6 +20,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,12 +35,16 @@ from app.modules.enums import (
     DeliveryStatus,
     InvoiceStatus,
     PaymentRail,
+    TenantStatus,
     UsageKind,
 )
 from app.modules.metering.models import UsageEvent
 from app.modules.tenants.models import Plan, Tenant
 
 logger = get_logger(__name__)
+
+if TYPE_CHECKING:
+    from app.modules.billing.schemas import InvoiceRead
 
 #: How long a fleet has to make a bank transfer. Generous on purpose: collection
 #: is manual by design, and a due date that expires before a Ghanaian bank's own
@@ -288,6 +293,80 @@ class BillingService:
             )
         )
         return f"FO-{year}-{int(found.scalar_one()) + 1:04d}"
+
+
+    # -- the console's view ------------------------------------------------
+
+    async def to_read(self, invoice: Invoice) -> InvoiceRead:
+        """One invoice, with its tax itemised and its settlement resolved."""
+        from app.modules.billing.schemas import InvoiceRead, TaxLine
+
+        return InvoiceRead(
+            id=invoice.id,
+            number=invoice.number,
+            status=invoice.status,
+            currency=invoice.currency,
+            period_start=invoice.period_start,
+            period_end=invoice.period_end,
+            subscription_minor=invoice.subscription_minor,
+            overage_minor=invoice.overage_minor,
+            pass_through_minor=invoice.pass_through_minor,
+            subtotal_minor=invoice.subtotal_minor,
+            tax_lines=[
+                TaxLine(label="VAT", rate_bps=invoice.vat_rate_bps,
+                        amount_minor=invoice.vat_minor),
+                TaxLine(label="NHIL", rate_bps=invoice.nhil_rate_bps,
+                        amount_minor=invoice.nhil_minor),
+                TaxLine(label="GETFund", rate_bps=invoice.getfund_rate_bps,
+                        amount_minor=invoice.getfund_minor),
+            ],
+            tax_total_minor=invoice.tax_total_minor,
+            total_minor=invoice.total_minor,
+            settled_minor=await self.settled_minor(invoice.id),
+            issued_at=invoice.issued_at,
+            due_at=invoice.due_at,
+        )
+
+    async def payments_for(self, invoice_id: uuid.UUID) -> list[PaymentReceived]:
+        found = await self._session.execute(
+            select(PaymentReceived)
+            .where(PaymentReceived.invoice_id == invoice_id)
+            .order_by(PaymentReceived.received_at)
+        )
+        return list(found.scalars().all())
+
+    # -- dunning -----------------------------------------------------------
+
+    async def mark_overdue(self, now: datetime | None = None) -> bool:
+        """Move a fleet whose invoice has passed its due date to PAST_DUE.
+
+        Returns whether anything changed. **PAST_DUE does not stop dispatch.**
+        A fleet whose customers' parcels are stranded over an invoice dispute
+        will never renew, and word travels fast in a small market — so this
+        makes the console read-only and shows a banner, and nothing else, for
+        the grace period.
+        """
+        now = now or datetime.now(UTC)
+        tenant = await self._tenant()
+        if tenant.status not in (TenantStatus.ACTIVE, TenantStatus.TRIAL):
+            return False
+
+        found = await self._session.execute(
+            select(Invoice).where(
+                Invoice.status.in_((InvoiceStatus.OPEN, InvoiceStatus.PART_PAID)),
+                Invoice.due_at.is_not(None),
+            )
+        )
+        for invoice in found.scalars().all():
+            due = invoice.due_at
+            if due.tzinfo is None:  # SQLite hands back naive datetimes
+                due = due.replace(tzinfo=UTC)
+            if due < now:
+                tenant.status = TenantStatus.PAST_DUE
+                await self._session.flush()
+                logger.info("tenant_past_due", tenant_id=str(tenant.id))
+                return True
+        return False
 
 
 def _bounds(period: Period) -> tuple[datetime, datetime]:

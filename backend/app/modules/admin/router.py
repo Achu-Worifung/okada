@@ -36,6 +36,9 @@ from app.modules.admin.schemas import (
     BanRequest,
     DocumentReviewRequest,
 )
+from app.modules.billing.admin_schemas import RecordPaymentRequest
+from app.modules.billing.deps import BillingServiceDep
+from app.modules.billing.schemas import InvoiceRead
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
     AdminDisputePage,
@@ -466,3 +469,40 @@ async def list_impersonations(
         ImpersonationRead.model_validate(r)
         for r in await impersonations.for_tenant(tenant_id)
     ]
+
+
+# --- Recording money that landed -------------------------------------------
+
+
+@router.post(
+    "/billing/invoices/{invoice_id}/payments",
+    response_model=InvoiceRead,
+    status_code=201,
+)
+async def record_payment(
+    invoice_id: uuid.UUID,
+    payload: RecordPaymentRequest,
+    billing: BillingServiceDep,
+    actor: AdminActorDep,
+) -> InvoiceRead:
+    """Record a transfer that has arrived.
+
+    The manual half of how we get paid, and deliberately manual: collection by
+    bank transfer is what lets us invoice a Ghanaian fleet without a local
+    entity, a PSP or a card that their bank keeps re-blocking (risk B1). At this
+    number of tenants it is a five-minute job and should not pretend to be more.
+
+    Requires ``X-Tenant`` and a live impersonation session, like every other
+    cross-tenant admin read — the invoice belongs to a fleet, so reaching it
+    means being switched into that fleet, on the record.
+    """
+    invoice = await billing.record_payment(
+        invoice_id,
+        amount_minor=payload.amount_minor,
+        rail=payload.rail,
+        reference=payload.reference,
+        wht_amount_minor=payload.wht_amount_minor,
+        wht_certificate_ref=payload.wht_certificate_ref,
+        recorded_by=actor,
+    )
+    return await billing.to_read(invoice)

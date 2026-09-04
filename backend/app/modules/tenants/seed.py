@@ -126,6 +126,12 @@ def seed_default_tenant() -> dict[str, Any]:
     ``TRIAL`` rather than ``ACTIVE``: this tenant is the existing deployment,
     which has never been invoiced, and marking it active would be the first of
     many small lies about our own billing state.
+
+    On **Pro Max**, though, and that is not a contradiction. Every pre-pivot row
+    was backfilled onto this fleet, so it is the product as it already ran —
+    masked calling included — and entitlements deliberately fail *closed*: a
+    tenant with no plan gets no paid feature. Leaving this one planless would
+    switch off capabilities the existing deployment already has.
     """
     return {
         "id": DEFAULT_TENANT_ID,
@@ -136,7 +142,7 @@ def seed_default_tenant() -> dict[str, Any]:
         "currency": "GHS",
         "timezone": "Africa/Accra",
         "status": "trial",
-        "plan_id": None,
+        "plan_id": PLAN_IDS["pro_max"],
         "billing_mode": "direct",
         "sms_sender_id_status": "none",
     }

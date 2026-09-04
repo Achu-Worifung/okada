@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.deps import PaginationDep
 from app.core.exceptions import ValidationError
+from app.core.security import DbSession
 from app.modules.admin.deps import (
     AdminServiceDep,
     ImpersonationServiceDep,
@@ -49,6 +50,14 @@ from app.modules.admin.schemas import (
     AudienceSize,
     BanRequest,
 )
+from app.modules.billing.deps import BillingServiceDep
+from app.modules.billing.instructions import PAYMENT_INSTRUCTIONS
+from app.modules.billing.schemas import (
+    BillingOverview,
+    InvoiceRead,
+    PaymentRead,
+    PlanRead,
+)
 from app.modules.deliveries.schemas import DeliveryCreate
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
@@ -56,7 +65,12 @@ from app.modules.disputes.schemas import (
     AdminDisputeRead,
     DisputeResolve,
 )
-from app.modules.enums import DeliveryStatus, DisputeStatus, FleetRole
+from app.modules.enums import (
+    BillingMode,
+    DeliveryStatus,
+    DisputeStatus,
+    FleetRole,
+)
 from app.modules.fleet.csv_import import CsvImportError, parse_jobs
 from app.modules.fleet.deps import (
     BoardServiceDep,
@@ -83,6 +97,7 @@ from app.modules.fleet.schemas import (
     SenderIdUpdate,
     WsTicketRead,
 )
+from app.modules.metering.deps import MeteringServiceDep
 from app.modules.notifications.announcements import AnnouncementTarget
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
@@ -103,6 +118,7 @@ from app.modules.tenant_settings.schemas import (
 )
 from app.modules.tenants.deps import TenantServiceDep
 from app.modules.tenants.impersonation_service import ImpersonationRead
+from app.modules.tenants.models import Plan
 from app.modules.users.router import UserServiceDep
 
 # Every route needs a session; the dependency is declared once here rather than
@@ -727,3 +743,79 @@ async def apply_for_sender_id(
         applied_at=tenant.sms_sender_id_applied_at,
         fallback_sender_id=settings.arkesel_sender_id,
     )
+
+
+# --- Billing --------------------------------------------------------------
+
+
+@router.get("/billing", response_model=BillingOverview)
+async def billing_overview(
+    billing: BillingServiceDep,
+    tenants: TenantServiceDep,
+    metering: MeteringServiceDep,
+    session: DbSession,
+    _: Owner,
+) -> BillingOverview:
+    """What this fleet is on, what it owes, and how to pay it.
+
+    In cedis, VAT-inclusive, with the three Ghanaian tax lines itemised — and
+    with the bank details on the page, because on the rail we ship there is
+    nothing to click. A `RESELLER` tenant is billed by nobody here and gets no
+    invoice at all.
+    """
+    tenant = await tenants.current()
+    plan = (
+        await session.get(Plan, tenant.plan_id) if tenant.plan_id else None
+    )
+    spend = await metering.spend_this_month()
+
+    current = None
+    if tenant.billing_mode is not BillingMode.RESELLER:
+        invoices = await billing.list_invoices(limit=1)
+        if invoices:
+            current = await billing.to_read(invoices[0])
+
+    return BillingOverview(
+        billing_mode=tenant.billing_mode,
+        tenant_status=tenant.status,
+        plan=PlanRead.model_validate(plan) if plan else None,
+        current=current,
+        provider_spend_minor=spend.spent_minor,
+        provider_budget_minor=spend.budget_minor,
+        payment_instructions=(
+            None
+            if tenant.billing_mode is BillingMode.RESELLER
+            else PAYMENT_INSTRUCTIONS
+        ),
+    )
+
+
+@router.get("/billing/invoices", response_model=list[InvoiceRead])
+async def list_invoices(billing: BillingServiceDep, _: Owner) -> list[InvoiceRead]:
+    return [await billing.to_read(i) for i in await billing.list_invoices()]
+
+
+@router.get("/billing/invoices/{invoice_id}", response_model=InvoiceRead)
+async def get_invoice(
+    invoice_id: uuid.UUID, billing: BillingServiceDep, _: Owner
+) -> InvoiceRead:
+    """One invoice. Another fleet's is not found rather than forbidden."""
+    return await billing.to_read(await billing.get(invoice_id))
+
+
+@router.get(
+    "/billing/invoices/{invoice_id}/payments", response_model=list[PaymentRead]
+)
+async def invoice_payments(
+    invoice_id: uuid.UUID, billing: BillingServiceDep, _: Owner
+) -> list[PaymentRead]:
+    """What has been received against it, and under what reference.
+
+    A fleet that transferred money and has not seen the invoice close needs to
+    see whether we recorded it — that question, asked by email, is most of what
+    manual collection costs.
+    """
+    await billing.get(invoice_id)  # 404s if it is not this fleet's
+    return [
+        PaymentRead.model_validate(p) for p in await billing.payments_for(invoice_id)
+    ]

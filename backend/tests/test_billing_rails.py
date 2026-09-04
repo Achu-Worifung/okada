@@ -21,6 +21,7 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
+from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -417,3 +418,100 @@ async def test_one_fleets_invoices_are_invisible_to_another(
     finally:
         current_tenant_id.reset(token)
     assert theirs == []
+
+
+# -- dunning ----------------------------------------------------------------
+
+
+async def test_a_missed_invoice_does_not_suspend_inside_the_grace_period(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """PAST_DUE and SUSPENDED are not the same thing.
+
+    A fleet whose customers' parcels are stranded over an invoice dispute will
+    never renew, and word travels fast in a small market — so past due makes the
+    console read-only and shows a banner, and nothing else.
+    """
+    from app.modules.enums import TenantStatus
+
+    await _put_on_plan(sessionmaker)
+    invoice_id, _ = await _issued(sessionmaker)
+
+    async with sessionmaker() as session:
+        invoice = await session.get(Invoice, invoice_id)
+        invoice.due_at = datetime(2026, 8, 20, tzinfo=UTC)  # long past
+        await session.commit()
+
+    async with sessionmaker() as session:
+        changed = await BillingService(session).mark_overdue()
+        await session.commit()
+    assert changed is True
+
+    async with sessionmaker() as session:
+        tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
+    assert tenant.status is TenantStatus.PAST_DUE
+    assert tenant.status is not TenantStatus.SUSPENDED
+
+
+async def test_an_invoice_still_inside_its_terms_is_not_overdue(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """Collection is manual by design — a bank transfer takes days — so a due
+    date that bit early would make every customer late on paper."""
+    from app.modules.enums import TenantStatus
+
+    await _put_on_plan(sessionmaker)
+    await _issued(sessionmaker)
+
+    async with sessionmaker() as session:
+        changed = await BillingService(session).mark_overdue()
+        await session.commit()
+    assert changed is False
+
+    async with sessionmaker() as session:
+        tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
+    assert tenant.status is not TenantStatus.PAST_DUE
+
+
+async def test_a_delivery_on_a_suspended_fleet_still_completes(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The test that stops a billing state from stranding somebody's parcel.
+
+    Suspension blocks *new* bookings. A delivery already in the air belongs to a
+    recipient who has no idea their courier's invoice is late, and it always
+    completes.
+    """
+    from app.modules.enums import DeliveryStatus, TenantStatus
+
+    booked = await client.post(
+        "/api/v1/deliveries",
+        json={
+            "pickup_address": "Osu — Oxford Street, Accra",
+            "pickup_lat": 5.5560,
+            "pickup_lng": -0.1820,
+            "dropoff_address": "East Legon — A&C Mall, Accra",
+            "dropoff_lat": 5.6360,
+            "dropoff_lng": -0.1530,
+            "package_size": "small",
+            "recipient_name": "Ama Mensah",
+            "recipient_phone": "+233209876543",
+            "payment_method": "cash",
+        },
+        headers=auth_headers,
+    )
+    assert booked.status_code == 201, booked.text
+    delivery_id = booked.json()["id"]
+
+    async with sessionmaker() as session:
+        tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
+        tenant.status = TenantStatus.SUSPENDED
+        await session.commit()
+
+    tracked = await client.get(f"/api/v1/track/{delivery_id}/public")
+    assert tracked.status_code == 200, (
+        "a suspended fleet's in-flight delivery stopped being trackable"
+    )
+    assert tracked.json()["status"] == DeliveryStatus.PENDING

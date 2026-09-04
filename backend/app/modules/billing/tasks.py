@@ -55,6 +55,11 @@ async def _roll_up(today: date | None = None) -> str:
                     await service.issue(previous)
                     outcome = f"issued:{previous.number}"
 
+            # Dunning runs after issuing, so an invoice that has just gone out
+            # is judged on its own due date rather than last period's.
+            if await service.mark_overdue():
+                outcome = f"{outcome}+past_due"
+
             await session.commit()
             return outcome
         except Exception:
