@@ -1,3 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any --
+ * The Google Maps JS SDK is fetched at runtime by this file (see the
+ * note below) precisely so the site keeps its three dependencies, which
+ * means there are no @types/google.maps to annotate against. `any` here
+ * is the honest description of an object we genuinely cannot type, and
+ * inventing interfaces for someone else's SDK would be a fiction that
+ * drifts. Scoped to this file only. */
 "use client";
 
 /**

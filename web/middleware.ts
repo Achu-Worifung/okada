@@ -1,0 +1,56 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { tenantFromHostname } from "@/lib/tenant";
+
+/**
+ * Decides, per request, whether this is the marketing site or one fleet's
+ * console — and if it is a console, which fleet.
+ *
+ * The tenant travels on a **request header this middleware sets**, never a
+ * query parameter. A header cannot be forged by a link somebody clicks, and
+ * the proxy cross-checks it against the tenant the backend resolves from the
+ * session, so a mismatch is caught rather than trusted.
+ *
+ * Our own operations console stays at `/admin` on the apex rather than moving
+ * to `admin.<base>`. That is deliberate: as a path it can never collide with a
+ * tenant slug, so there is no reserved-name list to keep in sync and no
+ * customer called "Admin Couriers" who breaks our console by signing up.
+ */
+
+const BASE_DOMAIN = process.env.CONSOLE_BASE_DOMAIN ?? "localhost:3000";
+
+/** The header the console layout and the API proxy read. */
+export const TENANT_HEADER = "x-tenant-slug";
+
+export function middleware(request: NextRequest) {
+  const slug = tenantFromHostname(
+    request.headers.get("host"),
+    BASE_DOMAIN,
+  );
+
+  if (slug === null) {
+    // The apex (and anything not under our domain): marketing, /admin, /track.
+    // A console URL here has no fleet to be about, so it is not a page.
+    if (request.nextUrl.pathname.startsWith("/console")) {
+      return NextResponse.rewrite(new URL("/not-found", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // A tenant subdomain. Everything it serves is the console, so `/` is the
+  // board rather than a marketing page a fleet operator has no use for.
+  const url = request.nextUrl.clone();
+  if (!url.pathname.startsWith("/console")) {
+    url.pathname = `/console${url.pathname === "/" ? "" : url.pathname}`;
+  }
+
+  const headers = new Headers(request.headers);
+  headers.set(TENANT_HEADER, slug);
+  return NextResponse.rewrite(url, { request: { headers } });
+}
+
+export const config = {
+  // Everything except Next's own assets and the files that must be served from
+  // the apex as-is. Route handlers under /api ARE matched: the proxy needs the
+  // tenant header too.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.png$).*)"],
+};

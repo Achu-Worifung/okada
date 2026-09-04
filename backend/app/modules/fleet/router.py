@@ -11,6 +11,8 @@ import uuid
 from fastapi import APIRouter, Depends, status
 
 from app.core.deps import PaginationDep
+from app.core.exceptions import NotFoundError
+from app.core.security import DbSession
 from app.modules.api_keys.schemas import (
     ApiKeyIssuedResponse,
     ApiKeyRead,
@@ -22,6 +24,7 @@ from app.modules.deliveries.schemas import DeliveryRead
 from app.modules.email.deps import email_verify_send_rate_limit
 from app.modules.email.schemas import VerificationSentResponse, VerifyEmailRequest
 from app.modules.fleet.deps import (
+    CurrentFleetSession,
     CurrentFleetUser,
     FleetUserServiceDep,
     developer_auth_rate_limit,
@@ -31,8 +34,10 @@ from app.modules.fleet.schemas import (
     FleetKeyCreateRequest,
     FleetLoginRequest,
     FleetRegisterRequest,
+    FleetSessionRead,
     FleetUserRead,
 )
+from app.modules.fleet.session_service import FleetSessionService
 
 router = APIRouter(prefix="/fleet", tags=["fleet"])
 
@@ -159,3 +164,78 @@ async def list_deliveries(
         account.user_id, limit=pagination.limit, offset=pagination.offset
     )
     return [DeliveryRead.model_validate(d) for d in booked]
+
+
+# --- Ending a session ------------------------------------------------------
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(record: CurrentFleetSession, session: DbSession) -> None:
+    """End the session behind this request.
+
+    Slice 5 made sessions rows precisely so they could be ended, then never
+    exposed the door. Without this, signing out could only ever clear a cookie
+    while leaving the token live — the *appearance* of signing out, which is
+    worse than not offering it, because someone who thinks they signed out on a
+    shared machine stops worrying about it.
+
+    Idempotent: revoking an already-revoked session is a no-op, so a double
+    click on Sign out is not an error.
+    """
+    await FleetSessionService(session).revoke(record)
+
+
+@router.get("/sessions", response_model=list[FleetSessionRead])
+async def list_sessions(
+    record: CurrentFleetSession, session: DbSession
+) -> list[FleetSessionRead]:
+    """Every browser currently signed in as this person.
+
+    The Team page reads this so an owner can answer "where am I signed in?" and
+    end anything they do not recognise — the laptop left in a taxi, the machine
+    at an internet café.
+    """
+    rows = await FleetSessionService(session).list_for_user(record.fleet_user_id)
+    return [
+        FleetSessionRead(
+            **{
+                f: getattr(row, f)
+                for f in (
+                    "id",
+                    "token_prefix",
+                    "created_at",
+                    "last_seen_at",
+                    "expires_at",
+                    "user_agent",
+                )
+            },
+            current=row.id == record.id,
+        )
+        for row in rows
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_session(
+    session_id: uuid.UUID, record: CurrentFleetSession, session: DbSession
+) -> None:
+    """End one of *your own* sessions.
+
+    Scoped to the caller's own rows rather than the fleet's: ending a
+    colleague's session is a different act with different consequences, and it
+    belongs to the owner-only member management in the console, not here. A
+    session id that is not yours is not found rather than forbidden — knowing
+    that an id exists is already more than a caller needs.
+    """
+    service = FleetSessionService(session)
+    target = next(
+        (
+            row
+            for row in await service.list_for_user(record.fleet_user_id)
+            if row.id == session_id
+        ),
+        None,
+    )
+    if target is None:
+        raise NotFoundError("Session not found.")
+    await service.revoke(target)

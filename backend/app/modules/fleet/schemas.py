@@ -252,3 +252,25 @@ class SenderIdUpdate(BaseModel):
     the rest is a conversation with the operator."""
 
     sender_id: str = Field(min_length=3, max_length=11)
+
+
+class FleetSessionRead(BaseModel):
+    """One signed-in browser, as its owner sees it on the Team page.
+
+    Carries a prefix and a coarse fingerprint, never anything replayable: the
+    point is to let someone recognise *which* session is which — "Chrome on
+    Windows, from an address ending 41" — so they can end the one they no
+    longer trust.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    token_prefix: str
+    created_at: datetime
+    last_seen_at: datetime | None
+    expires_at: datetime
+    user_agent: str | None
+    #: True for the session making this request, so the UI can label it "this
+    #: device" and think twice before offering to end it.
+    current: bool = False

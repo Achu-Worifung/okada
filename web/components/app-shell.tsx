@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { StatusChip } from "@/components/developers/ui";
 import { Icon, SomaMark } from "@/components/icons";
@@ -118,13 +119,13 @@ export function AppShell<Id extends string>({
             instead of missing it by 28px. */}
         <div className="page mx-auto flex h-16 max-w-[calc(64rem+2*var(--space-gutter))] items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            <a
+            <Link
               href="/"
               aria-label="OkadaDrop home"
               className="flex-none text-signal transition-opacity duration-150 hover:opacity-80"
             >
               <SomaMark />
-            </a>
+            </Link>
             <span
               aria-hidden="true"
               className="hidden h-6 w-px flex-none bg-divider sm:block"
@@ -400,7 +401,7 @@ export function BareShell({
     <>
       <div className="border-b border-border bg-surface">
         <div className="page flex h-16 items-center justify-between gap-4">
-          <a
+          <Link
             href="/"
             aria-label="OkadaDrop home"
             className="flex items-center gap-2.5 text-signal transition-opacity duration-150 hover:opacity-80"
@@ -409,7 +410,7 @@ export function BareShell({
             <span className="text-body font-extrabold tracking-[-0.02em] text-ink">
               OkadaDrop
             </span>
-          </a>
+          </Link>
           {onSignOut && (
             <button
               type="button"

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { VerifyEmail } from "@/components/verify-email";
 
@@ -27,12 +28,12 @@ export default function VerifyEmailPage() {
               OkadaDrop API from your browser. Open this link in another browser,
               or ask for a new one from your dashboard.
             </p>
-            <a
+            <Link
               href="/"
               className="mt-5 inline-block text-small font-bold text-secondary underline decoration-border underline-offset-2"
             >
               Back to OkadaDrop
-            </a>
+            </Link>
           </div>
         </div>
       </noscript>

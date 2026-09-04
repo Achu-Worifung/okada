@@ -180,6 +180,14 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      # Both new here. `next lint` had been declared since the site was built
+      # and never had a config to run against, so it silently did nothing —
+      # which mattered less when tsc guarded a static site, and matters now
+      # that there is a server, a session cookie and an authenticated proxy.
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
       - name: Build
         run: npm run build
         env:

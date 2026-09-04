@@ -279,3 +279,128 @@ async def test_an_owner_can_do_everything_below_them(
         "/api/v1/fleet/settings", json={"pricing_base_fare": 7.5}, headers=headers
     )
     assert changed.status_code == 200, changed.text
+
+
+# -- ending a session -----------------------------------------------------
+
+
+async def test_signing_out_actually_signs_out(client: AsyncClient) -> None:
+    """The door Slice 5 built and never opened.
+
+    Clearing a cookie while the token stays live is the *appearance* of signing
+    out — worse than not offering it, because somebody on a shared machine
+    stops worrying about it.
+    """
+    token = await _sign_in(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert (await client.get("/api/v1/fleet/me", headers=headers)).status_code == 200
+
+    out = await client.post("/api/v1/fleet/logout", headers=headers)
+    assert out.status_code == 204, out.text
+    assert (await client.get("/api/v1/fleet/me", headers=headers)).status_code == 401
+
+
+async def test_signing_out_twice_is_not_an_error(client: AsyncClient) -> None:
+    """A double click on Sign out is a double click, not a failure."""
+    token = await _sign_in(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert (await client.post("/api/v1/fleet/logout", headers=headers)).status_code == 204
+    # The second call is unauthenticated now, which is the same outcome by a
+    # different route — the session is gone either way.
+    assert (await client.post("/api/v1/fleet/logout", headers=headers)).status_code == 401
+
+
+async def test_signing_out_of_one_browser_leaves_the_other_signed_in(
+    client: AsyncClient,
+) -> None:
+    """Sessions are per browser. Ending one must not end the rest, or "sign out"
+    on a shared machine would knock someone off their own phone."""
+    first = await _sign_in(client)
+    second = (
+        await client.post(
+            "/api/v1/fleet/login",
+            json={"email": _SIGNUP["email"], "password": _SIGNUP["password"]},
+        )
+    ).json()["access_token"]
+
+    await client.post(
+        "/api/v1/fleet/logout", headers={"Authorization": f"Bearer {first}"}
+    )
+    assert (
+        await client.get(
+            "/api/v1/fleet/me", headers={"Authorization": f"Bearer {second}"}
+        )
+    ).status_code == 200
+
+
+async def test_a_person_can_see_where_they_are_signed_in(
+    client: AsyncClient,
+) -> None:
+    token = await _sign_in(client)
+    await client.post(
+        "/api/v1/fleet/login",
+        json={"email": _SIGNUP["email"], "password": _SIGNUP["password"]},
+    )
+
+    listed = await client.get(
+        "/api/v1/fleet/sessions", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert listed.status_code == 200, listed.text
+    rows = listed.json()
+    assert len(rows) == 2
+    assert sum(1 for r in rows if r["current"]) == 1, "exactly one is this device"
+    # Nothing replayable is handed back — a prefix recognises a session, it does
+    # not authenticate one.
+    assert all(not r["token_prefix"].endswith(token[-8:]) for r in rows)
+    assert token not in listed.text
+
+
+async def test_revoking_the_laptop_left_in_a_taxi(client: AsyncClient) -> None:
+    keep = await _sign_in(client)
+    lost = (
+        await client.post(
+            "/api/v1/fleet/login",
+            json={"email": _SIGNUP["email"], "password": _SIGNUP["password"]},
+        )
+    ).json()["access_token"]
+
+    mine = {"Authorization": f"Bearer {keep}"}
+    rows = (await client.get("/api/v1/fleet/sessions", headers=mine)).json()
+    other = next(r for r in rows if not r["current"])
+
+    gone = await client.delete(f"/api/v1/fleet/sessions/{other['id']}", headers=mine)
+    assert gone.status_code == 204, gone.text
+
+    assert (
+        await client.get(
+            "/api/v1/fleet/me", headers={"Authorization": f"Bearer {lost}"}
+        )
+    ).status_code == 401
+    assert (await client.get("/api/v1/fleet/me", headers=mine)).status_code == 200
+
+
+async def test_you_cannot_revoke_a_session_that_is_not_yours(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """Somebody else's session is *not found*, not forbidden — confirming an id
+    exists is already more than a caller needs."""
+    mine = await _account_with_role(
+        client, sessionmaker, email="a@acme.gh", role="owner"
+    )
+    theirs_token = (
+        await client.post(
+            "/api/v1/fleet/register",
+            json={
+                "email": "b@acme.gh",
+                "password": "hunter2hunter2",
+                "company": "A Fleet",
+            },
+        )
+    ).json()["access_token"]
+    theirs = {"Authorization": f"Bearer {theirs_token}"}
+
+    their_id = (await client.get("/api/v1/fleet/sessions", headers=theirs)).json()[0]["id"]
+    refused = await client.delete(f"/api/v1/fleet/sessions/{their_id}", headers=mine)
+    assert refused.status_code == 404, refused.text
+    # And theirs still works.
+    assert (await client.get("/api/v1/fleet/me", headers=theirs)).status_code == 200
