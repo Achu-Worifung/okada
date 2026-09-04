@@ -414,6 +414,101 @@ class DeliveryService:
         self._enqueue_dispatch_after_commit(delivery_id, eta=None)
         return unassigned
 
+    async def redispatch(
+        self, delivery_id: uuid.UUID, *, offers: DispatchState | None = None
+    ) -> Delivery:
+        """Put a job back out to the whole pool, forgetting who has refused it.
+
+        Not an alias for :meth:`unassign`, though it was one until the console
+        made the difference visible. Unassign starts from a rider holding the
+        job; redispatch starts from a job that is **not moving**, and the
+        commonest way for that to happen has no rider at all: the dispatch loop
+        offered it to everyone nearby, they all declined or timed out, and it
+        has sat in PENDING ever since. That is the largest bucket on the
+        exceptions strip, and "try again" is the console's only remedy for it —
+        so refusing it because nobody had accepted the job would refuse it
+        exactly when it is needed.
+
+        From ACCEPTED it is an unassign: the rider loses it and the pool gets
+        it back. From PENDING there is no transition to make and no rider to
+        tell — the whole job is to clear the tried-set, which is what makes the
+        next sweep offer it to riders who have already seen it, and re-announce.
+        """
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+
+        if delivery.status is DeliveryStatus.ACCEPTED:
+            return await self.unassign(
+                delivery_id, offers=offers, note="Redispatched"
+            )
+        if delivery.status is not DeliveryStatus.PENDING:
+            raise ConflictError(
+                "Only a job that is waiting, or one a rider has accepted but "
+                "not yet collected, can be sent out again.",
+                details={"status": delivery.status},
+            )
+
+        # Already PENDING: no transition, and no rider to tell. Clearing the
+        # tried-set is the entire point — without it the next sweep starts from
+        # "everyone nearby has already refused" and the job sits exactly where
+        # the dispatcher found it.
+        if offers is not None:
+            await offers.cleanup(delivery_id)
+        self._enqueue_dispatch_after_commit(delivery_id, eta=None)
+        return delivery
+
+    async def cancel_by_dispatcher(
+        self,
+        delivery_id: uuid.UUID,
+        *,
+        offers: DispatchState | None = None,
+        note: str = "Cancelled by dispatcher",
+    ) -> Delivery:
+        """Kill a job the fleet no longer wants delivered.
+
+        Distinct from :meth:`cancel`, which answers "the customer changed their
+        mind" and is therefore scoped to the sender who booked. A dispatcher is
+        acting for the *fleet*, so the job need only belong to the tenant — the
+        row is already tenant-filtered by the time it is loaded, and requiring
+        the console's own service account as sender would refuse to cancel a job
+        that arrived through the rider app or a partner key, which is most of
+        them.
+
+        Two things it does that ``cancel`` does not, and both matter:
+
+        * **The offer state is cleared.** Without it a live offer outlives the
+          job, and a rider tapping accept a second later takes a delivery that
+          is already dead — from their side an accepted job that immediately
+          vanishes, from the recipient's side nothing at all.
+        * **The transition table decides what is cancellable**, so an
+          ``IN_TRANSIT`` job is refused here exactly as it is everywhere else.
+          A rider on the final leg with the parcel in their bag finishes the
+          leg; cancelling underneath them would leave somebody's package with
+          no delivery to belong to.
+        """
+        delivery = await self._repository.get_with_events(delivery_id)
+        if delivery is None:
+            raise NotFoundError("Delivery not found.")
+
+        rider_id = delivery.rider_id
+        # Not pre-checked against a hand-written list of statuses: ``_transition``
+        # reads DELIVERY_TRANSITIONS, which is the single source of truth, and a
+        # second copy of the rule here is a second thing to keep in step.
+        cancelled = await self._transition(
+            delivery,
+            DeliveryStatusUpdate(status=DeliveryStatus.CANCELLED, note=note),
+        )
+
+        if rider_id is not None:
+            await self._broadcaster.publish_channel(
+                rider_channel(rider_id),
+                {"type": "cancel", "delivery_id": str(delivery_id)},
+            )
+        if offers is not None:
+            await offers.cleanup(delivery_id)
+        return cancelled
+
     async def expire(self, delivery_id: uuid.UUID) -> Delivery | None:
         """Move PENDING → EXPIRED when no rider was found. No-op if already resolved."""
         delivery = await self._repository.get_with_events(delivery_id)

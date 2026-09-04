@@ -41,6 +41,16 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    /**
+     * The `details` object from the backend's error envelope.
+     *
+     * Carried because some errors are not one sentence. The CSV import
+     * refuses a whole file and returns `details.errors` — a row, a field and
+     * a message for each bad line — and dropping it left the console saying
+     * "fix these rows and upload again" with no rows named, which is the
+     * least useful possible version of a per-row error report.
+     */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";

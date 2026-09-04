@@ -26,15 +26,25 @@ class DeliveryEventRead(BaseModel):
     created_at: datetime
 
 
+# A delivery is a real rider going to a real address with a package for a real
+# person, so the strings that say who and where are required to *say* something.
+# ``max_length`` alone let an empty one through on every booking path — app,
+# Partner API and console alike — and an empty recipient name is a rider at a
+# door with a parcel for nobody.
+_ADDRESS = Field(min_length=1, max_length=255)
+_NAME = Field(min_length=1, max_length=120)
+_PHONE = Field(min_length=1, max_length=20)
+
+
 class DeliveryStopCreate(BaseModel):
     """An earlier drop-off (waypoint) in a multi-stop delivery — visited before
     the delivery's final destination, in the order supplied."""
 
-    dropoff_address: str = Field(max_length=255)
+    dropoff_address: str = _ADDRESS
     dropoff_lat: float
     dropoff_lng: float
-    recipient_name: str = Field(max_length=120)
-    recipient_phone: str = Field(max_length=20)
+    recipient_name: str = _NAME
+    recipient_phone: str = _PHONE
     package_size: PackageSize
     package_description: str | None = None
 
@@ -71,17 +81,17 @@ class DeliveryCreate(BaseModel):
     The fare is computed server-side from the route, never trusted from the client.
     """
 
-    pickup_address: str = Field(max_length=255)
+    pickup_address: str = _ADDRESS
     pickup_lat: float
     pickup_lng: float
-    dropoff_address: str = Field(max_length=255)
+    dropoff_address: str = _ADDRESS
     dropoff_lat: float
     dropoff_lng: float
 
     package_size: PackageSize
     package_description: str | None = None
-    recipient_name: str = Field(max_length=120)
-    recipient_phone: str = Field(max_length=20)
+    recipient_name: str = _NAME
+    recipient_phone: str = _PHONE
     scheduled_at: datetime | None = None
 
     # How the handover is confirmed. Defaults to no verification.

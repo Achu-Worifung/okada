@@ -57,6 +57,20 @@ class ImportRowError(BaseModel):
     message: str
 
 
+class RowFieldError(ValueError):
+    """A refusal that knows which column it is about.
+
+    A plain ``ValueError`` loses that: the message names the column in prose,
+    but ``ImportRowError.field`` comes back null, so the console can tell the
+    dispatcher *which row* is wrong and not *which cell*. On a twelve-column
+    file that is the difference between a fix and a hunt.
+    """
+
+    def __init__(self, field: str, message: str) -> None:
+        self.field = field
+        super().__init__(message)
+
+
 class CsvImportError(Exception):
     """The file was refused. Carries every reason, not just the first.
 
@@ -129,6 +143,10 @@ def parse_jobs(content: str) -> list[DeliveryCreate]:
                 )
                 for detail in caught.errors()
             )
+        except RowFieldError as caught:
+            errors.append(
+                ImportRowError(row=index, field=caught.field, message=str(caught))
+            )
         except ValueError as caught:
             errors.append(ImportRowError(row=index, message=str(caught)))
 
@@ -167,8 +185,8 @@ def _coordinate(values: dict[str, str], field: str) -> float:
     try:
         return float(raw)
     except ValueError:
-        raise ValueError(
-            f"'{raw}' is not a coordinate — {field} needs a number like 5.6037."
+        raise RowFieldError(
+            field, f"'{raw}' is not a coordinate — {field} needs a number like 5.6037."
         ) from None
 
 
@@ -180,4 +198,6 @@ def _choice(values: dict[str, str], field: str, enum, default):  # noqa: ANN001,
         return enum(raw.lower())
     except ValueError:
         allowed = ", ".join(member.value for member in enum)
-        raise ValueError(f"'{raw}' is not a valid {field} — use one of: {allowed}.") from None
+        raise RowFieldError(
+            field, f"'{raw}' is not a valid {field} — use one of: {allowed}."
+        ) from None

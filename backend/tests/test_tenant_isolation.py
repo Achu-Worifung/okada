@@ -526,10 +526,11 @@ async def test_a_rival_console_cannot_act_on_our_job(
 ) -> None:
     """Reading is not the only way to reach across.
 
-    Assign, unassign and redispatch all change a job; a console that could drive
-    them on someone else's work would be worse than one that could merely read
-    it. All three answer 404, not 403 — confirming the job exists is itself the
-    leak, and a rival who learns a delivery id is real has learned something.
+    Assign, unassign, redispatch and cancel all change a job; a console that
+    could drive them on someone else's work would be worse than one that could
+    merely read it. All four answer 404, not 403 — confirming the job exists is
+    itself the leak, and a rival who learns a delivery id is real has learned
+    something.
     """
     booked = await client.post(
         "/api/v1/deliveries", json=_BOOKING, headers=auth_headers
@@ -542,7 +543,7 @@ async def test_a_rival_console_cannot_act_on_our_job(
     finally:
         current_tenant_id.reset(token)
 
-    for action in ("unassign", "redispatch"):
+    for action in ("unassign", "redispatch", "cancel"):
         refused = await client.post(
             f"/api/v1/fleet/jobs/{job_id}/{action}", headers=rival
         )
@@ -695,3 +696,109 @@ async def test_a_colour_that_is_not_a_colour_is_refused(
         headers=session,
     )
     assert response.status_code == 422
+
+
+# -- addresses --------------------------------------------------------------
+
+
+async def test_the_console_looks_addresses_up_as_its_own_fleet(
+    client: AsyncClient,
+    rival_tenant: uuid.UUID,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The reason ``/fleet/places`` exists at all.
+
+    ``/places/autocomplete`` is unauthenticated, which is right for the rider
+    and sender apps and wrong for a console: no session means no tenant, so
+    every lookup resolves under the founding fleet. Slice 6's cascade consults
+    the caller's own address book first and writes its geocode cache per
+    tenant — so a console booking through the public route would be suggested
+    another fleet's addresses and would spend its lookups filling that fleet's
+    cache.
+
+    Nothing here is new behaviour. The whole difference is that the request
+    carries a tenant, and this is the test that says so.
+    """
+    from app.core.config import get_settings
+    from app.modules.enums import UserRole
+    from app.modules.places.models import SavedPlace
+    from app.modules.tenant_settings.repository import TenantSettingsRepository
+
+    settings = get_settings()
+
+    async def address_book(tenant_id: uuid.UUID, label: str, phone: str) -> None:
+        """One saved place on one fleet, with the free cascade switched on so
+        the address-book step actually runs."""
+        token = current_tenant_id.set(tenant_id)
+        try:
+            async with sessionmaker() as session:
+                row = await TenantSettingsRepository(session).get_or_create(settings)
+                row.maps_live = True
+                user = User(phone=phone, name="Dispatcher", role=UserRole.SENDER)
+                session.add(user)
+                await session.flush()
+                session.add(
+                    SavedPlace(
+                        user_id=user.id,
+                        label=label,
+                        address=f"{label}, Accra",
+                        lat=5.6,
+                        lng=-0.19,
+                    )
+                )
+                await session.commit()
+        finally:
+            current_tenant_id.reset(token)
+
+    await address_book(DEFAULT_TENANT_ID, "Ours Pharmacy", "+233201230001")
+    await address_book(rival_tenant, "Rivals Depot", "+233201230002")
+
+    ours = await _console_session(client, "owner@places.gh")
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        theirs = await _console_session(client, "owner@rivalplaces.gh")
+    finally:
+        current_tenant_id.reset(token)
+
+    def titles(response) -> set[str]:
+        assert response.status_code == 200, response.text
+        return {row["title"] for row in response.json()}
+
+    # One query that matches *both* fleets' saved places — every address here
+    # ends ", Accra". The cascade short-circuits on the address book when it
+    # finds anything, so each side answers from its own book and neither
+    # reaches a provider; what each one is missing is therefore a fact about
+    # tenancy, not about a lookup that failed.
+    mine = titles(
+        await client.get(
+            "/api/v1/fleet/places/autocomplete",
+            params={"q": "Accra"},
+            headers=ours,
+        )
+    )
+    theirs_seen = titles(
+        await client.get(
+            "/api/v1/fleet/places/autocomplete",
+            params={"q": "Accra"},
+            headers=theirs,
+        )
+    )
+
+    assert mine == {"Ours Pharmacy"}, (
+        "one fleet's console must not be suggested another fleet's addresses"
+    )
+    # Asserted from both sides, so the line above cannot pass merely because
+    # the address-book step never ran at all.
+    assert theirs_seen == {"Rivals Depot"}
+
+
+async def test_address_lookup_needs_a_session(client: AsyncClient) -> None:
+    """Not merely tidiness: an unauthenticated call is an untenanted one, and
+    the cascade would answer it out of — and cache it into — the founding
+    fleet."""
+    for path, params in (
+        ("autocomplete", {"q": "Osu"}),
+        ("resolve", {"place_id": "osm:node:1"}),
+    ):
+        refused = await client.get(f"/api/v1/fleet/places/{path}", params=params)
+        assert refused.status_code == 401, (path, refused.text)

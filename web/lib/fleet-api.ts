@@ -57,12 +57,20 @@ export async function fleetRequest<T>(
 
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (payload as { error?: { code?: string; message?: string } } | null)
-      ?.error;
+    const error = (
+      payload as {
+        error?: {
+          code?: string;
+          message?: string;
+          details?: Record<string, unknown>;
+        };
+      } | null
+    )?.error;
     throw new ApiError(
       error?.message ?? `Request failed (${response.status}).`,
       response.status,
       error?.code ?? "http_error",
+      error?.details ?? {},
     );
   }
   return payload as T;
@@ -89,12 +97,20 @@ async function postJson<T = unknown>(url: string, body?: unknown): Promise<T> {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (payload as { error?: { code?: string; message?: string } } | null)
-      ?.error;
+    const error = (
+      payload as {
+        error?: {
+          code?: string;
+          message?: string;
+          details?: Record<string, unknown>;
+        };
+      } | null
+    )?.error;
     throw new ApiError(
       error?.message ?? `Request failed (${response.status}).`,
       response.status,
       error?.code ?? "http_error",
+      error?.details ?? {},
     );
   }
   return payload as T;
@@ -136,6 +152,47 @@ export type BoardJobRow = {
 
 export type JobPage = { total: number; items: BoardJobRow[] };
 
+export type JobEvent = {
+  status: string;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  created_at: string;
+};
+
+/** `GET /fleet/jobs/{id}` — the list row, opened up. */
+export type JobDetail = BoardJobRow & {
+  base_fare: number;
+  distance_km: number;
+  distance_fee: number;
+  service_fee: number;
+  package_size: string;
+  package_description: string | null;
+  payment_method: string;
+  payment_status: string;
+  scheduled_at: string | null;
+  stop_count: number;
+  sender_name: string | null;
+  sender_phone: string | null;
+  rider_phone: string | null;
+  events: JobEvent[];
+};
+
+export type PlaceSuggestion = {
+  place_id: string;
+  title: string;
+  subtitle: string;
+};
+
+export type ResolvedPlace = { address: string; lat: number; lng: number };
+
+/** One `{row, field, message}` the backend refused an import over. */
+export type ImportRowError = {
+  row: number;
+  field: string | null;
+  message: string;
+};
+
 export type FleetAccount = {
   id: string;
   email: string;
@@ -156,15 +213,15 @@ export const fleetApi = {
   jobs: (params?: { status?: string; q?: string; limit?: number; offset?: number }) =>
     fleetRequest<JobPage>(`jobs${query(params)}`),
 
-  job: (id: string) => fleetRequest<Record<string, unknown>>(`jobs/${id}`),
+  job: (id: string) => fleetRequest<JobDetail>(`jobs/${id}`),
 
   exceptions: () => fleetRequest<JobExceptions>("jobs/exceptions"),
 
   createJob: (body: Record<string, unknown>) =>
-    fleetRequest<BoardJobRow>("jobs", { method: "POST", body }),
+    fleetRequest<JobDetail>("jobs", { method: "POST", body }),
 
   assign: (jobId: string, riderId: string) =>
-    fleetRequest<BoardJobRow>(`jobs/${jobId}/assign`, {
+    fleetRequest<JobDetail>(`jobs/${jobId}/assign`, {
       method: "POST",
       body: { rider_id: riderId },
     }),
@@ -172,10 +229,22 @@ export const fleetApi = {
   /** Back to the pool, keeping the job, its history and the recipient's
    *  tracking link. Not a cancel — see the confirm copy on the board. */
   unassign: (jobId: string) =>
-    fleetRequest<BoardJobRow>(`jobs/${jobId}/unassign`, { method: "POST" }),
+    fleetRequest<JobDetail>(`jobs/${jobId}/unassign`, { method: "POST" }),
 
   redispatch: (jobId: string) =>
-    fleetRequest<BoardJobRow>(`jobs/${jobId}/redispatch`, { method: "POST" }),
+    fleetRequest<JobDetail>(`jobs/${jobId}/redispatch`, { method: "POST" }),
+
+  /** Kill the job. Unlike unassign, this ends the recipient's tracking too. */
+  cancel: (jobId: string) =>
+    fleetRequest<JobDetail>(`jobs/${jobId}/cancel`, { method: "POST" }),
+
+  /** Addresses, resolved as *this* fleet — see the console router's note on
+   *  why the public /places routes cannot be used here. */
+  addresses: (q: string) =>
+    fleetRequest<PlaceSuggestion[]>(`places/autocomplete${query({ q })}`),
+
+  resolveAddress: (placeId: string) =>
+    fleetRequest<ResolvedPlace>(`places/resolve${query({ place_id: placeId })}`),
 
   importJobs: (content: string) =>
     fleetRequest<{ created: number; delivery_ids: string[] }>("jobs/import", {

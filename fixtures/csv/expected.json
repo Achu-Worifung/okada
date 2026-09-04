@@ -1,0 +1,8 @@
+{
+  "good-minimal.csv": { "ok": true, "rows": 1 },
+  "good-full.csv": { "ok": true, "rows": 2 },
+  "bad-coordinate.csv": { "ok": false, "row": 3, "field": "dropoff_lat" },
+  "bad-missing-column.csv": { "ok": false, "row": 1, "field": "recipient_phone" },
+  "bad-empty-field.csv": { "ok": false, "row": 2, "field": "recipient_name" },
+  "bad-package-size.csv": { "ok": false, "row": 2, "field": "package_size" }
+}

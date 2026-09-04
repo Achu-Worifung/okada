@@ -99,6 +99,8 @@ from app.modules.fleet.schemas import (
 )
 from app.modules.metering.deps import MeteringServiceDep
 from app.modules.notifications.announcements import AnnouncementTarget
+from app.modules.places.router import PlaceServiceDep
+from app.modules.places.schemas import PlaceSuggestionRead, ResolvedPlaceRead
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
 from app.modules.riders.deps import DeliveryServiceDep, OptionalOfferStoreDep
@@ -185,6 +187,45 @@ async def get_job(
     leak.
     """
     return await service.get_delivery(delivery_id)
+
+
+# --- Addresses ------------------------------------------------------------
+#
+# The public ``/places`` routes exist and are unauthenticated, which is right
+# for the rider and sender apps and wrong here. Unauthenticated means no tenant,
+# so a console booking through them would resolve under the founding fleet:
+# Slice 6's cascade would read *its* saved places as step one, and the geocode
+# cache row would be written to *its* tenant. One fleet paying to look up
+# another's addresses, and seeing them suggested.
+#
+# So the console gets its own door onto the same ``PlaceService``. No new
+# behaviour — the entire difference is that the request carries a session, and
+# therefore a tenant.
+
+
+@router.get("/places/autocomplete", response_model=list[PlaceSuggestionRead])
+async def address_suggestions(
+    service: PlaceServiceDep,
+    q: Annotated[str, Query(max_length=120)] = "",
+) -> list[PlaceSuggestionRead]:
+    """Addresses matching what the dispatcher is typing.
+
+    No caller-supplied bias point: a dispatcher is at a desk, not at the
+    pickup, so their own coordinates would rank results around the office
+    rather than around the job. The fleet's configured bias — which is the
+    city it works in — is the right centre, and ``PlaceService`` already falls
+    back to it.
+    """
+    return await service.autocomplete(q)
+
+
+@router.get("/places/resolve", response_model=ResolvedPlaceRead)
+async def resolve_address(
+    service: PlaceServiceDep,
+    place_id: Annotated[str, Query(min_length=1)],
+) -> ResolvedPlaceRead:
+    """Turn a chosen suggestion into the coordinates a job is booked against."""
+    return await service.resolve(place_id)
 
 
 # --- Riders ---------------------------------------------------------------
@@ -556,13 +597,36 @@ async def redispatch_job(
 ) -> AdminDeliveryDetail:
     """Put a job back out to the whole pool, forgetting who has already refused.
 
-    Mechanically an unassign — named for what a dispatcher thinks they are
-    doing, because "unassign then wait" and "try again" are the same action with
-    two different intentions behind them.
+    Works on a job nobody has taken as well as one a rider is holding, and the
+    first case is the important one: a job stuck in PENDING because everyone
+    nearby declined is the biggest bucket on the exceptions strip, and this is
+    the console's only remedy for it.
     """
-    delivery = await deliveries.unassign(
-        delivery_id, offers=offers, note="Redispatched"
-    )
+    delivery = await deliveries.redispatch(delivery_id, offers=offers)
+    return await admin.get_delivery(delivery.id)
+
+
+@router.post("/jobs/{delivery_id}/cancel", response_model=AdminDeliveryDetail)
+async def cancel_job(
+    delivery_id: uuid.UUID,
+    deliveries: DeliveryServiceDep,
+    offers: OptionalOfferStoreDep,
+    admin: AdminServiceDep,
+    _: Dispatcher,
+) -> AdminDeliveryDetail:
+    """Kill a job that should not be delivered — a duplicate booking, a customer
+    who called back, a package that never arrived at the pickup.
+
+    Not the same call the sender's own cancel makes: that one is scoped to
+    whoever booked, and a dispatcher is acting for the fleet, so it must reach a
+    job however it arrived — console, rider app or partner key.
+
+    An ``IN_TRANSIT`` job is refused, by the transition table rather than by a
+    rule written out again here. A rider on the final leg is carrying the
+    parcel; cancelling underneath them would leave a real package with no
+    delivery to belong to, and the right answer there is to let the leg finish.
+    """
+    delivery = await deliveries.cancel_by_dispatcher(delivery_id, offers=offers)
     return await admin.get_delivery(delivery.id)
 
 

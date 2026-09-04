@@ -136,6 +136,182 @@ async def test_assigning_clears_an_offer_the_dispatch_loop_had_in_flight(
     assert await offers.claim_offer(uuid.UUID(job_id), other_rider) is False
 
 
+# -- redispatch -------------------------------------------------------------
+
+
+async def test_redispatch_works_on_a_job_nobody_took(
+    client: AsyncClient, fake_redis
+) -> None:
+    """The case the exceptions strip is mostly made of.
+
+    A job everyone nearby declined sits in PENDING with a tried-set naming all
+    of them, and the next sweep starts from "no one is left". Redispatch was an
+    alias for unassign, which requires a rider — so the console's only remedy
+    for its largest exception bucket refused to run on it.
+    """
+    headers = await console(client)
+    job_id = await _job(client, headers)
+
+    offers = OfferStore(fake_redis, state_ttl_s=240)
+    await offers.add_tried(uuid.UUID(job_id), uuid.uuid4())
+    await offers.add_tried(uuid.UUID(job_id), uuid.uuid4())
+
+    again = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/redispatch", headers=headers
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["status"] == DeliveryStatus.PENDING
+    assert await offers.get_tried(uuid.UUID(job_id)) == set(), (
+        "the whole point: the riders who already refused are forgotten"
+    )
+    # No transition, so no invented event — the job did not change state, it
+    # was simply announced again.
+    assert [e["status"] for e in again.json()["events"]] == [
+        DeliveryStatus.PENDING
+    ]
+
+
+async def test_redispatching_an_accepted_job_takes_it_off_its_rider(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    rider_id = await _rider(sessionmaker)
+    await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/assign",
+        json={"rider_id": str(rider_id)},
+        headers=headers,
+    )
+
+    again = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/redispatch", headers=headers
+    )
+    assert again.status_code == 200, again.text
+    body = again.json()
+    assert body["status"] == DeliveryStatus.PENDING
+    assert body["rider_id"] is None
+    assert body["events"][-1]["note"] == "Redispatched"
+
+
+async def test_a_finished_job_cannot_be_sent_out_again(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    from app.modules.deliveries.models import Delivery
+
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    async with sessionmaker() as session:
+        delivery = await session.get(Delivery, uuid.UUID(job_id))
+        delivery.status = DeliveryStatus.DELIVERED
+        await session.commit()
+
+    refused = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/redispatch", headers=headers
+    )
+    assert refused.status_code == 409, refused.text
+
+
+# -- cancel -----------------------------------------------------------------
+
+
+async def test_a_dispatcher_can_cancel_a_job_they_did_not_book(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """The reason this is not ``DeliveryService.cancel``.
+
+    That one is scoped to the sender who booked, which answers "the customer
+    changed their mind". A dispatcher acts for the *fleet*, so a job that
+    arrived through the rider app or a partner key — most of them — has to be
+    cancellable too, and under the sender-scoped call it simply would not be.
+    """
+    from app.modules.deliveries.models import Delivery
+
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    # Re-owned to somebody who is not the console's service account, which is
+    # exactly the case the sender-scoped cancel refuses.
+    async with sessionmaker() as session:
+        stranger = User(phone="+233207654321", name="Someone Else")
+        session.add(stranger)
+        await session.flush()
+        delivery = await session.get(Delivery, uuid.UUID(job_id))
+        delivery.sender_id = stranger.id
+        await session.commit()
+
+    cancelled = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/cancel", headers=headers
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == DeliveryStatus.CANCELLED
+
+
+async def test_cancelling_clears_a_live_offer(
+    client: AsyncClient,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    fake_redis,
+) -> None:
+    """An offer that outlives its job is a rider accepting a delivery that is
+    already dead — an accepted job that vanishes from their screen, and a
+    recipient who never hears anything at all."""
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    rider_id = await _rider(sessionmaker)
+
+    offers = OfferStore(fake_redis, state_ttl_s=240)
+    await offers.create_offer(uuid.UUID(job_id), rider_id, ttl_s=60)
+    assert await offers.get_offer(uuid.UUID(job_id)) == rider_id
+
+    await client.post(f"/api/v1/fleet/jobs/{job_id}/cancel", headers=headers)
+    assert await offers.get_offer(uuid.UUID(job_id)) is None
+    assert await offers.claim_offer(uuid.UUID(job_id), rider_id) is False
+
+
+async def test_cancelling_tells_the_assigned_rider(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    from app.modules.tracking.broadcaster import get_broadcaster, rider_channel
+
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    rider_id = await _rider(sessionmaker)
+    await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/assign",
+        json={"rider_id": str(rider_id)},
+        headers=headers,
+    )
+
+    broadcaster = get_broadcaster()
+    async with broadcaster.subscribe_channel(rider_channel(rider_id)) as queue:
+        await client.post(f"/api/v1/fleet/jobs/{job_id}/cancel", headers=headers)
+        event = queue.get_nowait()
+    assert event == {"type": "cancel", "delivery_id": job_id}
+
+
+async def test_a_job_in_transit_cannot_be_cancelled(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """The rider is on the final leg with the parcel in their bag.
+
+    Enforced by DELIVERY_TRANSITIONS rather than by a status list written out
+    again in the console — a second copy of the rule is a second thing to keep
+    in step, and this is the case where being out of step strands a real
+    package.
+    """
+    from app.modules.deliveries.models import Delivery
+
+    headers = await console(client)
+    job_id = await _job(client, headers)
+    async with sessionmaker() as session:
+        delivery = await session.get(Delivery, uuid.UUID(job_id))
+        delivery.status = DeliveryStatus.IN_TRANSIT
+        await session.commit()
+
+    refused = await client.post(
+        f"/api/v1/fleet/jobs/{job_id}/cancel", headers=headers
+    )
+    assert refused.status_code == 409, refused.text
+
+
 # -- unassign ---------------------------------------------------------------
 
 
