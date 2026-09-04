@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from app.core.database import Base
 from app.modules.api_keys.models import ApiKey
+from app.modules.billing.models import Invoice, PaymentReceived
 from app.modules.calls.models import CallEvent, CallSession
 from app.modules.deliveries.models import Delivery, DeliveryEvent, DeliveryStop
 from app.modules.demand.models import DemandCell
@@ -54,6 +55,8 @@ __all__ = [
     "DeviceToken",
     "Notification",
     "GeocodeCache",
+    "Invoice",
+    "PaymentReceived",
     "UsageEvent",
     "RiderDocument",
     "CallSession",

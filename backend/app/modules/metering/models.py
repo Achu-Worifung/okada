@@ -77,6 +77,14 @@ class UsageEvent(TenantScoped, UUIDPrimaryKeyMixin, Base):
     provider: Mapped[str] = mapped_column(
         String(30), default="", server_default="", nullable=False
     )
+    #: The invoice that has claimed this row, once one has. NULL means unbilled.
+    #: This is what makes the nightly aggregation safe to re-run and stops a
+    #: later period re-billing an earlier one's usage — the alternative, keying
+    #: off a date range alone, double-bills the moment a job is retried across
+    #: a period boundary.
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("invoices.id", ondelete="SET NULL"), index=True, nullable=True
+    )
 
 
 class GeocodeCache(TenantScoped, UUIDPrimaryKeyMixin, Base):

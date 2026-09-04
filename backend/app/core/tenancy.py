@@ -290,6 +290,8 @@ _TABLES_ADDED_SINCE: tuple[str, ...] = (
     "fleet_sessions",  # 0046
     "usage_events",  # 0049
     "geocode_cache",  # 0049
+    "invoices",  # 0050
+    "payments_received",  # 0050
 )
 
 TENANT_TABLES: tuple[str, ...] = tuple(

@@ -91,14 +91,29 @@ class Plan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     # --- Tax --------------------------------------------------------------
-    # Basis points, so 2000 = 20%. Ghana charges VAT on non-resident digital
+    # Basis points, so 1500 = 15%. Ghana charges VAT on non-resident digital
     # services with no registration threshold, on B2B as well as B2C.
+    #
+    # Three components rather than one blended 20%, and the split is not
+    # cosmetic. Ghana's VAT Act 2025 (in force 1 January 2026) is VAT 15% +
+    # NHIL 2.5% + GETFund 2.5% — all on the same base, now that the reform
+    # removed cascading and repealed the 1% COVID levy — and it made NHIL and
+    # GETFund **reclaimable as input tax** for the first time. A fleet handed a
+    # single "VAT 20%" line therefore cannot reclaim the 5%, which is a real
+    # cost to them and an avoidable one to us.
     vat_rate_bps: Mapped[int] = mapped_column(
-        Integer, default=2000, server_default="2000", nullable=False
+        Integer, default=1500, server_default="1500", nullable=False
     )
-    # Whether a SaaS subscription is a royalty (15%) or a service fee (20%) is
-    # genuinely arguable and decides a five-point swing, so it is data set once
-    # counsel characterises it — not a constant someone guessed.
+    nhil_rate_bps: Mapped[int] = mapped_column(
+        Integer, default=250, server_default="250", nullable=False
+    )
+    getfund_rate_bps: Mapped[int] = mapped_column(
+        Integer, default=250, server_default="250", nullable=False
+    )
+    # Whether a SaaS subscription is a royalty, a service fee or a technical
+    # fee is genuinely arguable, and Ghana withholds 15%, 20% and 25% on those
+    # respectively — a ten-point spread on every invoice. So it is data set once
+    # counsel characterises it, not a constant someone guessed.
     wht_rate_bps: Mapped[int] = mapped_column(
         Integer, default=1500, server_default="1500", nullable=False
     )
@@ -122,6 +137,16 @@ class Plan(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_public: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
+
+    @property
+    def tax_rate_bps(self) -> int:
+        """The effective rate a customer actually pays — 20% today.
+
+        Derived rather than stored so the components stay the single source of
+        truth: a total that could drift from its own parts is a total somebody
+        will eventually have to reconcile by hand.
+        """
+        return self.vat_rate_bps + self.nhil_rate_bps + self.getfund_rate_bps
 
 
 class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, Base):

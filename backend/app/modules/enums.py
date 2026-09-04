@@ -321,3 +321,43 @@ class UsageKind(StrEnum):
     SMS = "sms"
     GEOCODE = "geocode"
     CALL_MINUTE = "call_minute"
+
+
+class InvoiceStatus(StrEnum):
+    """Where an invoice stands.
+
+    ``PART_PAID`` is a first-class state rather than an error, and that is the
+    whole of Ghana's withholding tax in one enum member: a customer here
+    withholds tax at source and remits it to the GRA, so an invoice can be
+    settled in full while less than face value ever reaches our account. Coding
+    that as a shortfall would put every correctly-paying customer permanently in
+    arrears.
+    """
+
+    DRAFT = "draft"
+    OPEN = "open"
+    PAID = "paid"
+    PART_PAID = "part_paid"
+    VOID = "void"
+    UNCOLLECTIBLE = "uncollectible"
+
+
+class PaymentRail(StrEnum):
+    """How the money actually arrived.
+
+    Five of them, and card is one — never the assumption. Ghanaian banks disable
+    international online card payments by default and the setting resets, so a
+    product that assumes a card is a product that cannot be paid (risk B1).
+
+    ``BANK_TRANSFER`` is the default and always available: the invoice is
+    denominated in cedis, the transfer arrives in our account, and no local
+    entity, no PSP and no card is anywhere in the path. The others exist so that
+    moving to a reseller or a Ghanaian merchant account later is a new row in
+    this enum and an adapter, never a refactor.
+    """
+
+    BANK_TRANSFER = "bank_transfer"
+    PAYSTACK_GHS = "paystack_ghs"
+    MOBILE_MONEY = "mobile_money"
+    CARD = "card"
+    RESELLER = "reseller"

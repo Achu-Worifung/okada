@@ -81,6 +81,7 @@ celery_app = Celery(
         "app.modules.verification.tasks",
         "app.modules.riders.tasks",
         "app.modules.demand.tasks",
+        "app.modules.billing.tasks",
     ],
 )
 
@@ -117,6 +118,14 @@ celery_app.conf.update(
         "rebuild-demand-cells": {
             "task": "demand.rebuild_demand_cells",
             "schedule": crontab(hour=2, minute=30),
+        },
+        # Nightly, roll each fleet's metered usage onto its open invoice and
+        # issue the previous period once it has closed (01:15 UTC — after
+        # midnight has certainly passed in Ghana, and clear of the other
+        # sweeps).
+        "roll-up-invoices": {
+            "task": "billing.roll_up_invoices",
+            "schedule": crontab(hour=1, minute=15),
         },
     },
 )
