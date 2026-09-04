@@ -1,0 +1,77 @@
+import { cookies } from "next/headers";
+import { API_BASE_URL, envelope } from "@/lib/backend";
+import { clearedCookie, SESSION_COOKIE, sessionCookie } from "@/lib/session";
+
+/**
+ * Signing in and out.
+ *
+ * The only two places a session token is ever handled, and it never reaches the
+ * browser: `POST` exchanges credentials for a token and puts it straight into
+ * an httpOnly cookie, so the page that triggered the sign-in cannot read what
+ * it just obtained.
+ */
+
+export async function POST(request: Request) {
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return envelope(400, "validation_error", "Send an email and a password.");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/fleet/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+  } catch {
+    return envelope(502, "network_error", "Could not reach the API.");
+  }
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    // The backend's envelope, verbatim. A rewritten message here would mean
+    // "wrong password" and "your account is not verified" arriving as the same
+    // sentence.
+    return Response.json(body ?? {}, { status: response.status });
+  }
+
+  const token = (body as { access_token?: string } | null)?.access_token;
+  if (!token) {
+    return envelope(502, "bad_gateway", "The API did not return a session.");
+  }
+
+  const store = await cookies();
+  store.set(sessionCookie(token));
+  // Deliberately not the token: the client gets who it signed in as, and
+  // nothing it could replay. That is the entire reason this route exists.
+  return Response.json({ user: (body as { user?: unknown }).user ?? null });
+}
+
+export async function DELETE() {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+
+  if (token) {
+    // Revoke first, clear second. The other order leaves a live token behind
+    // whenever the second step fails — the browser looks signed out while the
+    // credential still works, which is the failure this endpoint exists to
+    // prevent.
+    try {
+      await fetch(`${API_BASE_URL}/fleet/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+    } catch {
+      // Best effort. A cookie we cannot revoke is still a cookie worth
+      // clearing, and the session expires on its own within the week.
+    }
+  }
+
+  store.set(clearedCookie());
+  return new Response(null, { status: 204 });
+}

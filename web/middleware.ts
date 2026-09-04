@@ -38,13 +38,23 @@ export function middleware(request: NextRequest) {
 
   // A tenant subdomain. Everything it serves is the console, so `/` is the
   // board rather than a marketing page a fleet operator has no use for.
-  const url = request.nextUrl.clone();
-  if (!url.pathname.startsWith("/console")) {
-    url.pathname = `/console${url.pathname === "/" ? "" : url.pathname}`;
-  }
-
   const headers = new Headers(request.headers);
   headers.set(TENANT_HEADER, slug);
+
+  const path = request.nextUrl.pathname;
+  // Route handlers keep their own paths. They are the session endpoint and the
+  // API proxy, which are not console *pages* — rewriting them under /console
+  // sends every proxied call to a route that does not exist, and the console
+  // then looks broken in a way that reads like an auth bug rather than a
+  // routing one. They still get the tenant header: the proxy cross-checks it.
+  if (path.startsWith("/api/")) {
+    return NextResponse.next({ request: { headers } });
+  }
+
+  const url = request.nextUrl.clone();
+  if (!path.startsWith("/console")) {
+    url.pathname = `/console${path === "/" ? "" : path}`;
+  }
   return NextResponse.rewrite(url, { request: { headers } });
 }
 

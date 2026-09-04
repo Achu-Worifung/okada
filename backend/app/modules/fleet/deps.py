@@ -12,8 +12,9 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ProviderError, UnauthorizedError
 from app.core.ratelimit import rate_limit
+from app.core.redis import get_redis
 from app.core.security import DbSession
 from app.modules.admin.deps import AdminServiceDep
 from app.modules.api_keys.deps import get_api_key_service
@@ -29,7 +30,7 @@ from app.modules.fleet.repository import FleetUserRepository
 from app.modules.fleet.service import FleetUserService
 from app.modules.fleet.session_service import FleetSessionService
 from app.modules.fleet.ws_tickets import WsTicketStore
-from app.modules.riders.deps import OptionalRiderLocationStoreDep, RedisDep
+from app.modules.riders.deps import OptionalRiderLocationStoreDep
 
 # A distinct scheme so the OpenAPI docs list the portal session separately from
 # both the mobile JWT and the partner API key.
@@ -147,7 +148,25 @@ def get_member_service(
 MemberServiceDep = Annotated[MemberService, Depends(get_member_service)]
 
 
-def get_ws_ticket_store(redis: RedisDep) -> WsTicketStore:
+def get_ws_ticket_store() -> WsTicketStore:
+    """The ticket store, or a clear refusal when Redis is not configured.
+
+    Tickets live in Redis, so without it the board's socket cannot be
+    authenticated at all. ``RedisDep`` would surface that as an opaque 500 — an
+    operator who has simply not set ``REDIS_URL`` deserves to be told which
+    thing is missing, not handed a stack trace.
+
+    Asks for a *client* rather than checking ``redis_enabled()``, because those
+    are different questions: the test suite pins a fake client without setting
+    a URL, and a check on the setting would refuse a Redis that is right there.
+    """
+    try:
+        redis = get_redis()
+    except RuntimeError as exc:
+        raise ProviderError(
+            "The live board needs Redis, which is not configured.",
+            details={"missing": "REDIS_URL"},
+        ) from exc
     return WsTicketStore(redis)
 
 
