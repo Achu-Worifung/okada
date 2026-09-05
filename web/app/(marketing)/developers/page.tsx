@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Developers",
   description:
-    "Book and track okada deliveries across Accra from your own systems. REST API, API keys, signed webhooks — and a dashboard you can sign up for yourself.",
+    "Send deliveries to your fleet from your own storefront. REST API, API keys, signed webhooks — and a dashboard you can sign up for yourself.",
   path: "/developers",
 });
 

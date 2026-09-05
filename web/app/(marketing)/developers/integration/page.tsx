@@ -14,7 +14,7 @@ import { integration } from "@/content/developers";
 export const metadata: Metadata = {
   title: "Integration guide",
   description:
-    "How an OkadaDrop integration fits together end to end: geocode, book, store the delivery id against your order, handle callbacks, and reconcile what you miss.",
+    "How a Fleet OS integration fits together end to end: geocode, book, store the delivery id against your order, handle callbacks, and reconcile what you miss.",
   alternates: { canonical: "/developers/integration" },
   robots: { index: false, follow: false },
 };

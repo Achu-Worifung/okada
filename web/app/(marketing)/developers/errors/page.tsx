@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Errors",
   description:
-    "The OkadaDrop API error envelope, every code it returns, and which failures are worth retrying.",
+    "The Fleet OS API error envelope, every code it returns, and which failures are worth retrying.",
   path: "/developers/errors",
 });
 

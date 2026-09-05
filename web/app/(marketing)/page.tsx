@@ -1,12 +1,11 @@
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Benefits } from "@/components/sections/benefits";
-import { DownloadCta } from "@/components/sections/download-cta";
+import { ContactCta } from "@/components/sections/contact-cta";
 import { Faq } from "@/components/sections/faq";
 import { Features } from "@/components/sections/features";
 import { Hero } from "@/components/sections/hero";
 import { HowItWorks } from "@/components/sections/how-it-works";
-import { Screenshots } from "@/components/sections/screenshots";
 import { faq, site } from "@/content/site";
 
 /**
@@ -40,10 +39,9 @@ export default function Page() {
         <Hero />
         <Features />
         <HowItWorks />
-        <Screenshots />
         <Benefits />
         <Faq />
-        <DownloadCta />
+        <ContactCta />
       </main>
       <SiteFooter />
       <script

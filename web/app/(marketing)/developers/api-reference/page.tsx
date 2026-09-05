@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "API reference",
   description:
-    "Every OkadaDrop Partner API endpoint: quotes, booking, listing, cancellation and webhook configuration, with request and response bodies.",
+    "Every Fleet OS Partner API endpoint: quotes, booking, listing, cancellation and webhook configuration, with request and response bodies.",
   path: "/developers/api-reference",
 });
 
@@ -211,8 +211,10 @@ export default function ApiReferencePage() {
 
       <h2>Book a delivery</h2>
       <p>
-        The one call that matters. OkadaDrop prices the route, charges it to the
-        payment method you name, and starts looking for a rider immediately.
+        The one call that matters. Fleet OS prices the route against the
+        fleet&rsquo;s own rate card and starts looking for one of their riders
+        immediately. Nothing is charged here: how the recipient pays is between
+        them and the fleet, and cash on delivery is the default.
       </p>
       <CodeTabs
         samples={[
@@ -240,7 +242,7 @@ export default function ApiReferencePage() {
 
       <Callout title="Coordinates do the work">
         The addresses are labels for the rider to read; the coordinates are what
-        OkadaDrop prices and navigates on. If your own data only has a text
+        Fleet OS prices and navigates on. If your own data only has a text
         address, resolve it before booking rather than sending an approximate
         pin — a wrong pickup pin is the single most common cause of a slow
         collection. The two endpoints below do the resolving.

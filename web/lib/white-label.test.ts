@@ -23,20 +23,20 @@ const WEB = resolve(__dirname, "..");
 /** Everything a fleet or its customers can see. */
 const WHITE_LABEL_ENTRIES = [
   "app/layout.tsx", // the shell every one of them inherits
+  "app/not-found.tsx", // bundled into every route's payload
   "app/console/layout.tsx",
   "app/track/[reference]/page.tsx",
 ];
 
 /**
- * `app/not-found.tsx` is the deliberate exception.
+ * The 404 boundary is in the list rather than exempt from it.
  *
- * It imports the branded 404 *and* a plain one, and picks between them per
- * request from the tenant header — so our markup is never rendered into a
- * tenant's payload, only reachable from a module that is. Verified by hand
- * against a running server: zero occurrences of our name on both the console
- * and a tracking page.
+ * It is how this bug shipped: Next bundles the nearest `not-found` into every
+ * route's payload, so a branded 404 put our header and footer inside the
+ * tracking page and the console. It is now plain, and holding it to the same
+ * rule as everything else is what keeps it that way.
  */
-const RUNTIME_BRANCHED = new Set(["app/not-found.tsx"]);
+const RUNTIME_BRANCHED = new Set<string>();
 
 const FORBIDDEN = ["@/content/site", "@/components/site-footer", "@/components/site-header"];
 

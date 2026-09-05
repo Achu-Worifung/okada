@@ -4,7 +4,7 @@ import { Dashboard } from "@/components/developers/dashboard";
 export const metadata: Metadata = {
   title: "Developer dashboard",
   description:
-    "Create a OkadaDrop developer account, mint and revoke Partner API keys, and point your delivery webhooks.",
+    "Create a Fleet OS developer account, mint and revoke Partner API keys, and point your delivery webhooks.",
   alternates: { canonical: "/developers/dashboard" },
   // Nothing here is worth indexing, and the signed-in view is per-account.
   robots: { index: false, follow: true },
@@ -26,7 +26,7 @@ export default function DashboardPage() {
         <div className="page py-16">
           <div className="mx-auto max-w-[34rem] text-center">
             <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
-              The dashboard needs JavaScript — it talks to the OkadaDrop API from
+              The dashboard needs JavaScript — it talks to the Fleet OS API from
               your browser. The documentation pages work without it, and you can
               manage keys entirely from the API itself.
             </p>

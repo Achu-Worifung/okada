@@ -1,7 +1,7 @@
 import { PhoneFrame, TrackingScreen } from "@/components/app-screens";
 import { Icon } from "@/components/icons";
-import { StoreBadges } from "@/components/store-badges";
-import { hero, screens } from "@/content/site";
+import Link from "next/link";
+import { hero } from "@/content/site";
 
 export function Hero() {
   return (
@@ -41,7 +41,15 @@ export function Hero() {
             className="reveal mt-9 flex flex-wrap items-center gap-3"
             style={{ "--i": 3 } as React.CSSProperties}
           >
-            <StoreBadges variant="light" />
+            {/* App-store badges went with the consumer product. A fleet owner
+                does not download anything — they talk to somebody and get a
+                console with their name on it. */}
+            <Link
+              href="/contact"
+              className="inline-flex h-14 items-center rounded-[13px] bg-signal-bright px-6 text-body font-bold text-field transition-transform duration-200 hover:scale-[1.02] active:scale-[0.99]"
+            >
+              Book a walkthrough
+            </Link>
             <a
               href="#features"
               className="group inline-flex h-14 items-center gap-2 rounded-[13px] border border-field-line-hi px-5 text-body font-bold text-on-field transition-colors duration-200 hover:border-signal-bright hover:text-signal-bright"
@@ -87,7 +95,13 @@ export function Hero() {
             }}
             aria-hidden="true"
           />
-          <PhoneFrame priority label={screens.items[3].alt}>
+          {/* The tracking screen, because that is what a fleet owner is
+              buying: their customer, holding their brand, watching their
+              rider. The booking screens went with the consumer product. */}
+          <PhoneFrame
+            priority
+            label="A recipient's tracking screen. The rider's marker is moving along the route on the map, the delivery is In transit arriving 10:47, and Rider found and Picked up are already complete."
+          >
             <TrackingScreen />
           </PhoneFrame>
         </div>

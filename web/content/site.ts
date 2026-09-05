@@ -3,37 +3,40 @@
  *
  * Edit this file to change copy; no JSX needs touching. Section components
  * read from these exports and lay out whatever they're given, so adding or
- * removing a feature / step / quote / question just works.
+ * removing a feature / step / question just works.
+ *
+ * **This is a B2B site now.** It used to sell okada deliveries to whoever
+ * needed a parcel moved across Accra. It now sells software to the companies
+ * that move them — which is not a change of tone, it is a change of what kind
+ * of company we are. §6 of the pivot plan puts it plainly: our own marketing
+ * copy is evidence. A page that says *we* deliver is a page arguing we are the
+ * courier, which is the exposure the whole pivot exists to remove (risk A9).
+ * So nothing here says we deliver anything. The fleet delivers; we are what
+ * they run on.
  */
 
 import type { IconName } from "@/components/icons";
 
 export const site = {
-  name: "OkadaDrop",
-  /** Used for canonical URLs, sitemap and Open Graph. Point this at the real domain. */
+  name: "Fleet OS",
+  /**
+   * Used for canonical URLs, sitemap and Open Graph.
+   *
+   * Still the old domain, deliberately: it is the one we actually own and
+   * serve from, and a canonical pointing at a domain that does not resolve is
+   * worse than an unfashionable one. Change it here on the day the new domain
+   * is live and every reference follows.
+   */
   url: "https://okadadrop.com",
-  tagline: "Okada package delivery across Accra.",
+  tagline: "Dispatch software for Ghanaian delivery fleets.",
   description:
-    "OkadaDrop puts your package on the back of a verified okada in minutes. Fixed price before you book, live status the whole way, and payment by cash or Mobile Money.",
-  /** Replace with the real store listings once the apps are published. */
-  stores: {
-    /**
-     * THE PRE-LAUNCH SWITCH. While this is false the store badges read "Coming
-     * soon" and are not links — a badge that says "Download on the App Store"
-     * and lands you on Apple's front page is a promise the site can't keep, and
-     * it competes with the waitlist for the same click.
-     *
-     * Set to true on the day the apps are actually published, in the same edit
-     * that replaces the two placeholder URLs below with the real listings.
-     */
-    published: false,
-    appStore: "https://apps.apple.com/",
-    googlePlay: "https://play.google.com/store/apps",
-  },
+    "Fleet OS is the dispatch, tracking and proof-of-delivery software Ghanaian delivery fleets run on. Your riders, your brand, your licence — priced in cedis.",
   contactEmail: "hello@okadadrop.com",
   supportEmail: "support@okadadrop.com",
   phone: "+233 30 000 0000",
   address: "Osu, Accra, Ghana",
+  /** Fleets run roughly 6am–10pm local, and we are not in that timezone (E2). */
+  supportHours: "8am–8pm GMT, Monday to Saturday",
 } as const;
 
 /**
@@ -42,27 +45,26 @@ export const site = {
  * point at an anchor that isn't on the page.
  */
 export const nav = [
-  { label: "Features", href: "/#features" },
+  { label: "What it does", href: "/#features" },
   { label: "How it works", href: "/#how-it-works" },
-  { label: "The app", href: "/#screens" },
+  { label: "Pricing", href: "/pricing" },
   { label: "FAQ", href: "/#faq" },
-  { label: "Track", href: "/track" },
   { label: "Developers", href: "/developers" },
 ] as const;
 
 export const hero = {
-  status: "Live in Accra",
-  headline: ["Send it across town.", "Watch it the whole way."],
-  lead: "OkadaDrop puts your parcel on the back of a verified okada in minutes. You see the price before you book, the rider on the map the whole time, and you pay with cash or Mobile Money.",
+  status: "Built in Accra",
+  headline: ["Dispatch, track and prove", "every delivery."],
+  lead: "Fleet OS is the software your delivery company runs on. Your riders, your brand, your licence — we never touch a parcel and never take a cedi of your customers' money.",
   proof: [
-    "Free to download",
-    "Every rider verified",
-    "Price fixed before you book",
+    "Your brand on every tracking link",
+    "Priced in cedis, VAT inclusive",
+    "Works on one bar of signal",
   ],
-  /** The live status rail across the bottom of the hero — the app's real delivery states. */
+  /** The live status rail — the real delivery states a dispatcher watches. */
   rail: [
     { label: "Finding a rider", detail: "8s" },
-    { label: "On the way to you", detail: "4 min" },
+    { label: "Rider on the way", detail: "4 min" },
     { label: "In transit", detail: "21 min" },
     { label: "Delivered", detail: "Osu → Madina" },
   ],
@@ -77,142 +79,213 @@ export type Feature = {
 
 // Not `as const`: the `satisfies Feature[]` checks below need mutable literals.
 export const features = {
-  heading: "Built for the way Accra actually moves",
-  lead: "Every part of OkadaDrop is shaped by one thing: knowing where your parcel is, and trusting the person carrying it.",
+  heading: "Built for how Ghanaian fleets actually work",
+  lead: "Onfleet, Shipday and the rest sell dispatch software everywhere. None of them were built for a market where addresses are digital codes, customers pay cash, and an SMS costs a fraction of a pesewa.",
   /** The two lead features get their own larger tiles; the rest sit in a row beneath. */
   lead_features: [
     {
-      id: "live",
-      icon: "route",
-      title: "Live status, not guesswork",
-      body: "Finding a rider, on the way, in transit, delivered — every change lands on your phone the moment it happens. You never have to wonder whether the app is stuck.",
+      id: "board",
+      icon: "grid",
+      title: "A live board your dispatcher can work",
+      body: "Every rider as a moving dot, every job in the queue, and what is going wrong at the top. Assign a job by hand, take it off a rider whose bike broke down, or send it back to the pool — without cancelling anything or losing the customer's tracking link.",
     },
     {
-      id: "price",
-      icon: "receipt",
-      title: "The price is the price",
-      body: "Fare is worked out from the real distance and shown before you confirm. No surge, no haggling at the door, no surprise at drop-off.",
+      id: "branding",
+      icon: "shield",
+      title: "Your name on it, not ours",
+      body: "The tracking link your customer opens carries your name, your colours and your support number. So does the text message that sends it. They never learn we exist, because there is no reason they should.",
     },
   ] satisfies Feature[],
   supporting: [
     {
-      id: "pay",
+      id: "addresses",
+      icon: "pin",
+      title: "Addresses Ghanaians actually use",
+      body: "GhanaPostGPS digital codes, your own saved places first, and a free geocoder underneath. No paid lookup for the pharmacy you deliver to every week.",
+    },
+    {
+      id: "cash",
       icon: "wallet",
-      title: "Cash or Mobile Money",
-      body: "MTN, Telecel and AirtelTigo, or plain cash on delivery. Whatever your recipient actually has on them.",
+      title: "Cash, reconciled",
+      body: "Most deliveries here are paid in cash to the rider. Every one is recorded against the job, so the end of the day is a report rather than an argument.",
     },
     {
-      id: "riders",
-      icon: "shield",
-      title: "Riders you can check",
-      body: "Name, photo, plate number and rating, on screen before the bike arrives. Call them from inside the app.",
+      id: "sms",
+      icon: "mail",
+      title: "Local SMS, local prices",
+      body: "Texts go through a Ghanaian aggregator at Ghanaian rates — a fraction of what an international gateway charges to reach the same phone.",
     },
     {
-      id: "data",
+      id: "proof",
+      icon: "check",
+      title: "Proof at the door",
+      body: "A photo, a signature, or a code the recipient reads out. Attached to the job, kept, and there when a customer says it never arrived.",
+    },
+    {
+      id: "signal",
       icon: "signal",
       title: "Works on a weak signal",
-      body: "Lean screens and small updates. OkadaDrop keeps working on one bar and doesn't burn through your bundle.",
+      body: "Lean screens and small updates. Your riders are on mobile data that is metered and often scarce, and the app is built for that rather than around it.",
+    },
+    {
+      id: "api",
+      icon: "code",
+      title: "Or no console at all",
+      body: "Your customers' orders can arrive straight from their storefront through the API, or from a spreadsheet you already keep. Meeting the WhatsApp list where it is beats asking anyone to change how they work.",
     },
   ] satisfies Feature[],
 };
 
 export const howItWorks = {
-  heading: "Four steps, about a minute",
-  lead: "From opening the app to a rider on the way.",
+  heading: "Four things, and you are running",
+  lead: "From signing up to a rider on the road.",
   steps: [
     {
-      title: "Set pickup and drop-off",
-      body: "Type an address or drop a pin. OkadaDrop remembers the places you use most.",
+      title: "Your riders sign in",
+      body: "They download the app, enter your fleet code, and appear on your board. No approval queue on our side — they are your riders.",
     },
     {
-      title: "See your price",
-      body: "Pick a package size and get the fare, the distance and the arrival window up front.",
+      title: "Jobs arrive however they already do",
+      body: "Typed in from a phone call, imported from a spreadsheet, or posted by your customer's website through the API.",
     },
     {
-      title: "A rider accepts",
-      body: "The nearest available okada takes the job, usually in seconds. Their details appear straight away.",
+      title: "Dispatch, or let it dispatch itself",
+      body: "The loop offers each job to the nearest available rider and widens until someone takes it. Your dispatcher can override it at any point.",
     },
     {
-      title: "Follow it to the door",
-      body: "Watch the bike move on the map and get a confirmation the moment it's handed over.",
-    },
-  ],
-} as const;
-
-/**
- * Screens shown in the carousel. `screen` maps to a rendered component in
- * components/app-screens/index.tsx — swap that mapping for <Image> if you'd
- * rather ship real exported screenshots.
- */
-export const screens = {
-  heading: "The whole delivery, on one screen",
-  lead: "Booking, price, rider and live position — no flicking between tabs to work out what's going on.",
-  items: [
-    {
-      screen: "home",
-      title: "Start a delivery",
-      caption: "Recent places up front, so a repeat run takes two taps.",
-      alt: "The OkadaDrop home screen. Pickup is set to Osu, Oxford Street, the destination field is empty, and three recent places are listed below: Madina Market, Accra Mall and Mum's house.",
-    },
-    {
-      screen: "route",
-      title: "Route and price",
-      caption: "Distance, arrival window and fare, before you commit to anything.",
-      alt: "The route screen. A map shows the line from Osu to Madina, 7.4 km, arriving about 24 minutes after pickup. Package size Small and pickup time Now are selected, and the fixed fare reads GHS 24.00.",
-    },
-    {
-      screen: "pay",
-      title: "Confirm and pay",
-      caption: "Mobile Money or cash, chosen per delivery.",
-      alt: "The confirm and pay screen. Pickup Osu, drop-off Madina Market for Naa Adjeley. MTN Mobile Money ending 4821 is selected over Cash, with a note for the rider, and the button reads Confirm, GHS 24.00.",
-    },
-    {
-      screen: "tracking",
-      title: "Live tracking",
-      caption: "The rider's position and the current state of the delivery.",
-      alt: "The live tracking screen. The rider's green marker is moving along the route on the map. The delivery is In transit, arriving 10:47, with Rider found and Picked up already complete and Delivered still to come. Yaw Ofori, plate GR 4821-22, rated 4.9, can be called from the screen.",
-    },
-    {
-      screen: "delivered",
-      title: "Delivered",
-      caption: "Handover confirmed, receipt saved, rider rated.",
-      alt: "The delivered screen. A green tick confirms the package was handed to Naa Adjeley at 10:46 at Madina Market. The receipt shows Osu to Madina, 27 minutes, GHS 24.00 paid by Mobile Money, and the rider has been rated four stars.",
+      title: "Prove it landed",
+      body: "The recipient follows a link in your name, and the handover is captured at the door. You have the record; we have none of the liability.",
     },
   ],
 } as const;
 
 export const benefits = {
-  heading: "The alternatives all ask you to trust something you can't see",
-  lead: "Sending a parcel across Accra usually means calling a rider you half know, putting it in a taxi and hoping, or queuing at a courier office for a next-day promise. OkadaDrop replaces all three.",
+  heading: "What you are replacing",
+  lead: "Most Ghanaian fleets dispatch from a WhatsApp list and a phone. It works until it does not — and the day it does not is the day a customer asks where their package is and nobody can say.",
   points: [
     {
-      title: "You know the price before it leaves",
-      body: "Not after, and not after a negotiation at the door.",
+      title: "You know where every rider is",
+      body: "Not who answered their phone last.",
     },
     {
-      title: "You know who has it",
-      body: "A named, verified rider with a plate number — not an anonymous stranger.",
+      title: "You know what is going wrong",
+      body: "Late, stuck, unassigned and failed, at the top of the screen, before your customer calls about it.",
     },
     {
-      title: "You know where it is",
-      body: "A moving pin on a map beats a phone call that goes unanswered.",
+      title: "Your customer stops calling you",
+      body: "They have a link with your name on it that answers the question themselves.",
     },
     {
-      title: "You know when it lands",
-      body: "Confirmation the second it changes hands, with a receipt you can keep.",
+      title: "You can prove it was delivered",
+      body: "A photo or a code, attached to the job, months later.",
     },
   ],
   comparison: {
-    caption: "How OkadaDrop compares with the usual ways of sending a parcel in Accra",
-    columns: ["OkadaDrop", "Taxi drop", "Courier office"],
+    caption: "Fleet OS against how dispatch usually works here, and against software built elsewhere",
+    columns: ["Fleet OS", "WhatsApp + phone", "Global dispatch tools"],
     rows: [
-      { label: "Price known before it leaves", values: [true, false, true] },
-      { label: "Live position on a map", values: [true, false, false] },
-      { label: "Verified, rated rider", values: [true, false, true] },
-      { label: "Mobile Money accepted", values: [true, false, false] },
-      { label: "Arrives same hour", values: [true, true, false] },
+      { label: "Live map of your riders", values: [true, false, true] },
+      { label: "Tracking link in your brand", values: [true, false, true] },
+      { label: "GhanaPostGPS addresses", values: [true, true, false] },
+      { label: "Cash reconciliation built in", values: [true, false, false] },
+      { label: "SMS at Ghanaian rates", values: [true, true, false] },
+      { label: "Priced and invoiced in cedis", values: [true, true, false] },
+      { label: "Support in your working hours", values: [true, true, false] },
     ],
   },
+} as const;
+
+/**
+ * The four tiers, from `backend/app/modules/tenants/seed.py`.
+ *
+ * Prices are GHS, VAT-inclusive, per month. Quoting VAT-inclusive is
+ * deliberate (§3.3): Ghana's 2026 rate is 20% once NHIL and GETFund are
+ * counted, and a fleet seeing a number that grows by a fifth at checkout has
+ * been quoted twice.
+ *
+ * The cheap tier is cheap because the fleet brings its own provider accounts
+ * and takes the free geocoding path — said out loud rather than implied,
+ * because it is the honest explanation of the gap and it is also the upsell.
+ */
+export const pricing = {
+  heading: "Priced in cedis, per month",
+  lead: "One number, VAT included, on an invoice your accountant can use. Pay by bank transfer — no card that your bank keeps blocking.",
+  note: "Every plan includes the live board, dispatch, proof of delivery and branded tracking. What changes is how many riders you run, and whether you bring your own provider accounts or use ours.",
+  plans: [
+    {
+      tier: "starter",
+      name: "Starter",
+      price: "GH₵600",
+      riders: "Up to 10 riders",
+      seats: "2 console seats",
+      pitch: "For a fleet moving off a WhatsApp list.",
+      includes: [
+        "Live board, dispatch and proof of delivery",
+        "Branded tracking links",
+        "GhanaPostGPS and free geocoding",
+        "1,000 deliveries included",
+        "Email support",
+      ],
+      excludes: ["You bring your own SMS account", "No API access"],
+    },
+    {
+      tier: "growth",
+      name: "Growth",
+      price: "GH₵1,500",
+      riders: "Up to 40 riders",
+      seats: "5 console seats",
+      pitch: "For a fleet with customers who want to integrate.",
+      includes: [
+        "Everything in Starter",
+        "Partner API and webhooks",
+        "SMS on our account, then passed through at cost",
+        "Escalated geocoding on a hard address",
+        "5,000 deliveries included",
+      ],
+      excludes: ["No masked calling", "No WhatsApp messaging"],
+      featured: true,
+    },
+    {
+      tier: "pro",
+      name: "Pro",
+      price: "GH₵4,000",
+      riders: "Up to 120 riders",
+      seats: "15 console seats",
+      pitch: "For a fleet where dispatch is somebody's whole job.",
+      includes: [
+        "Everything in Growth",
+        "Masked calling between rider and recipient",
+        "WhatsApp messages as well as SMS",
+        "Google-grade address search",
+        "Demand heatmap and analytics",
+        "20,000 deliveries included",
+        "Support in business hours",
+      ],
+      excludes: [],
+    },
+    {
+      tier: "pro_max",
+      name: "Pro Max",
+      price: "GH₵9,000",
+      riders: "Unlimited riders",
+      seats: "Unlimited console seats",
+      pitch: "For a fleet running across several cities.",
+      includes: [
+        "Everything in Pro",
+        "60,000 deliveries included",
+        "Bring your own Twilio for calls",
+        "A named contact",
+      ],
+      excludes: [],
+    },
+  ],
+  /** The honest bit, and the reason the table above is believable. */
+  smallprint: [
+    "Prices are VAT-inclusive at Ghana's 2026 rate — 15% VAT plus 2.5% NHIL and 2.5% GETFund, itemised on every invoice so you can reclaim what is reclaimable.",
+    "Deliveries over your plan's allowance are charged per delivery, shown on the same invoice.",
+    "Billed quarterly by bank transfer. If your finance team withholds tax at source, send the certificate and the invoice settles in full.",
+    "Riders already on your roster keep working if you go over your plan's limit. The cap applies when you add somebody new.",
+  ],
 } as const;
 
 export const faq = {
@@ -220,54 +293,55 @@ export const faq = {
   lead: "Anything else, mail us at " + site.supportEmail + ".",
   items: [
     {
-      q: "Which parts of Accra does OkadaDrop cover?",
-      a: "OkadaDrop runs across Greater Accra — Osu, Labone, East Legon, Madina, Tema, Achimota, Dansoman and everywhere between. If both your pickup and drop-off are inside the zone, you can book. Enter an address in the app and it will tell you straight away.",
+      q: "Do you deliver anything yourselves?",
+      a: "No. Fleet OS is software. You hold the courier licence, you employ or contract the riders, you set the price your customer pays, and their money goes to you — never through us. We are not a party to any delivery on your system.",
     },
     {
-      q: "How much does a delivery cost?",
-      a: "Fares are worked out from the real road distance and the package size, and the full amount is shown before you confirm. There's no surge pricing and no separate booking fee. A typical cross-town run — say Osu to Madina — sits in the GHS 20–35 range.",
+      q: "Will my customers know you exist?",
+      a: "No, and that is deliberate. The tracking page carries your name, your colours and your support number; so does the text message that links to it. Once your sender ID is approved, the message comes from your name too.",
     },
     {
-      q: "What can I send?",
-      a: "Anything a rider can carry safely on a bike: documents, phones and laptops, food, medicine, market shopping, spare parts, small appliances. OkadaDrop doesn't carry cash, live animals, or anything illegal, hazardous or fragile beyond what a bike can protect.",
+      q: "How long does the sender ID take?",
+      a: "About four weeks. Ghanaian networks approve alphanumeric sender IDs individually, and they refuse anything resembling a bank or a network. We start the application when you sign, and until it clears your texts go out under a generic ID — never ours. The console shows you exactly where the application stands.",
     },
     {
-      q: "How do I pay?",
-      a: "Mobile Money — MTN, Telecel or AirtelTigo — or cash to the rider on delivery. You choose per delivery at the confirmation step, and the receipt is saved in the app either way.",
+      q: "How do I pay you?",
+      a: "Bank transfer against an invoice, quarterly by default. No card — Ghanaian banks disable international online card payments by default and reset the setting, so building around a card would mean your subscription failing every few months for reasons neither of us controls.",
     },
     {
-      q: "How are riders vetted?",
-      a: "Every rider is verified with a Ghana Card, a valid licence and their registered plate before they can accept a single job. Their name, photo, plate and rating show on your screen as soon as they accept, and every delivery is rated afterwards.",
+      q: "What happens to my riders' pay?",
+      a: "It stays yours. Fleet OS records shifts and deliveries and gives you a per-rider report and a CSV, and you mark a period paid when you have paid it. No money moves through us in either direction.",
     },
     {
-      q: "What if something goes wrong?",
-      a: "You can cancel free of charge until a rider accepts, and reach the rider directly from the tracking screen at any point. If a delivery goes wrong, contact support from the app and we'll investigate the specific trip — every one has a full record attached.",
+      q: "Can my customers book straight from their own website?",
+      a: "Yes, on Growth and above. The Partner API takes a pickup, a drop-off and a recipient, prices the job against your rate card, and webhooks every status change back to their server. Their customers see your brand throughout.",
     },
     {
-      q: "Can I ride for OkadaDrop?",
-      a: "Yes. The OkadaDrop app has a rider mode. You'll need a working motorbike, a valid licence, your Ghana Card and a smartphone. Sign up in the app and choose 'I want to deliver' to start verification.",
+      q: "What if my internet goes down?",
+      a: "Deliveries already in flight keep going — your riders' app talks to us directly, not through your office. When your console comes back, everything that happened while you were away is on the board.",
+    },
+    {
+      q: "Can I try it before signing anything?",
+      a: "Yes. There are two design-partner slots, free for 90 days, in exchange for a weekly call and a reference we can name. After 90 days you move onto a paid plan like everybody else.",
     },
   ],
 } as const;
 
-export const downloadCta = {
-  heading: "Your next delivery is about a minute away",
-  lead: "Download OkadaDrop, set two addresses, and watch it go. Free to download, and you only pay for what you send.",
-  // Sits directly under the store badges, so it has to agree with them. Put
-  // "Available on iPhone and Android" back when `site.stores.published` is true.
-  note: "Coming to iPhone and Android. Ghana first.",
+export const contactCta = {
+  heading: "See your own riders on a screen",
+  lead: "Tell us how many riders you run and how jobs reach you today. We will set up a console with your name on it and show you your own operation moving — it takes about a week to go from that call to your first real delivery.",
+  note: "Two design-partner slots are open. Support is " + site.supportHours + ".",
 } as const;
 
 export const footer = {
-  blurb: "Peer-to-peer okada package delivery, built in Accra for Accra.",
+  blurb: "Dispatch software for Ghanaian delivery fleets. Your riders, your brand, your licence.",
   columns: [
     {
       title: "Product",
       links: [
-        { label: "Features", href: "/#features" },
+        { label: "What it does", href: "/#features" },
         { label: "How it works", href: "/#how-it-works" },
-        { label: "The app", href: "/#screens" },
-        { label: "Track a package", href: "/track" },
+        { label: "Pricing", href: "/pricing" },
         { label: "FAQ", href: "/#faq" },
       ],
     },
@@ -284,7 +358,6 @@ export const footer = {
       title: "Company",
       links: [
         { label: "Contact", href: "/contact" },
-        { label: "Ride with OkadaDrop", href: "/contact#riders" },
         { label: "Support", href: "/contact#support" },
       ],
     },

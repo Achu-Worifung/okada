@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Webhooks",
   description:
-    "Receive signed delivery status callbacks from OkadaDrop, verify the HMAC signature, and handle retries idempotently.",
+    "Receive signed delivery status callbacks from Fleet OS, verify the HMAC signature, and handle retries idempotently.",
   path: "/developers/webhooks",
 });
 
@@ -126,7 +126,7 @@ export default function WebhooksPage() {
       title={webhooks.title}
       intro={webhooks.intro}
     >
-      <h2>Pointing OkadaDrop at your endpoint</h2>
+      <h2>Pointing Fleet OS at your endpoint</h2>
       <p>
         Set the URL once, either from the dashboard or from the API. Setting it
         returns a signing secret — capture it from that response, because it is

@@ -34,7 +34,7 @@ export const developers = {
 export const docsNav = [
   { label: "Overview", href: "/developers", blurb: "What the API does and a five-minute quickstart." },
   { label: "Authentication", href: "/developers/authentication", blurb: "API keys, rotation and rate limits." },
-  { label: "Paying for deliveries", href: "/developers/payments", blurb: "Prepaid by Mobile Money, and the account we debit." },
+  { label: "Paying for deliveries", href: "/developers/payments", blurb: "Who collects, and why none of it goes through us." },
   { label: "API reference", href: "/developers/api-reference", blurb: "Every endpoint, with request and response bodies." },
   { label: "Webhooks", href: "/developers/webhooks", blurb: "Status callbacks and signature verification." },
   { label: "Tracking", href: "/developers/tracking", blurb: "Status only, or the rider's live position on your own map." },
@@ -58,7 +58,7 @@ export const docsConsole = {
 /* ============================================================== overview === */
 
 export const overview = {
-  title: "OkadaDrop for developers",
+  title: "Fleet OS for developers",
   intro:
     "Book and track okada deliveries from your own systems. One POST puts a parcel on a verified rider in Accra; a webhook tells you the moment it lands.",
   useCases: [
@@ -82,7 +82,7 @@ export const overview = {
   principles: [
     {
       title: "The same pipeline as the app",
-      body: "A partner delivery is dispatched, priced, tracked and paid for by exactly the code that serves the OkadaDrop app. There is no second-class queue: your parcel and a walk-up sender's compete for the same riders on the same terms.",
+      body: "A partner delivery is dispatched, priced, tracked and paid for by exactly the code that serves the Fleet OS app. There is no second-class queue: your parcel and a walk-up sender's compete for the same riders on the same terms.",
     },
     {
       title: "Server to server",
@@ -95,7 +95,7 @@ export const overview = {
   ],
   quickstart: {
     heading: "Quickstart",
-    lead: "From nothing to a rider on the way — and a customer watching them — in six steps.",
+    lead: "From nothing to a job on your fleet's board — and their customer watching the rider — in six steps.",
     steps: [
       {
         title: "Create an account",
@@ -148,7 +148,7 @@ export const authentication = {
     },
     {
       heading: "Storing it",
-      body: "The secret is returned exactly once, in the response that creates it. OkadaDrop stores only a SHA-256 hash, so we cannot show it to you again and a stolen copy of our database yields nothing usable. If you lose it, revoke the key and mint another.",
+      body: "The secret is returned exactly once, in the response that creates it. Fleet OS stores only a SHA-256 hash, so we cannot show it to you again and a stolen copy of our database yields nothing usable. If you lose it, revoke the key and mint another.",
     },
     {
       heading: "Rotating",
@@ -250,62 +250,48 @@ export const integration = {
 /* ================================================================ payments = */
 
 export const payments = {
-  title: "Paying for deliveries",
+  title: "Who gets paid, and by whom",
   intro:
-    "Every delivery is prepaid by Mobile Money: we debit an account you have registered, at the moment you book. Riders never handle money, so there is nothing to collect at the door, nothing invoiced and nothing settled later.",
+    "Nobody's money goes through us. The fleet's rider collects from your recipient at the door, on the fleet's own terms, and the fleet settles with you however you already agreed. A booking records the amount so both of you have the number; it never moves it.",
   /**
-   * One method, deliberately. Riders carry no cash — see the same promise in
-   * the app's own help — so billing is a prerequisite for booking at all, not a
-   * choice made per delivery. The docs say so once, loudly, rather than leaving
-   * a reader to discover it from their first 400.
+   * This page used to say the exact opposite — "every delivery is prepaid by
+   * Mobile Money: we debit an account you have registered" — and documented a
+   * `/partner/payment-methods` endpoint that no longer exists. Slice 1 removed
+   * the whole collection path, and `_resolve_billing` now *refuses* anything
+   * other than cash.
+   *
+   * That was not merely stale copy. Taking a customer's fare into our own
+   * balance and paying a rider out of it is the behaviour that makes us the
+   * courier rather than the courier's software — the single most
+   * licence-triggering thing in the codebase, and the reason for the pivot.
+   * Documentation that still describes it is documentation arguing we do it.
    */
   prepaid: {
-    heading: "There is one way to pay",
-    body: "OkadaDrop is prepaid. A delivery is charged to a Mobile Money account you registered, through Paystack, as it is booked — the recipient is never asked for anything and the rider never carries a shilling. There is no cash on delivery, no invoicing and no account terms.",
-    consequence: "This makes billing a prerequisite rather than a preference: until an account is registered, every booking you make is refused. Register one before you write the booking call, not after it starts failing.",
+    heading: "We do not collect fares",
+    body: "Every booking is recorded as cash. That is a bookkeeping fact about money moving between the fleet and your recipient — two parties that are not us — rather than a transaction we are part of. There is no charge at booking, no stored card, no wallet to top up and no balance to run down.",
+    consequence: "So there is nothing to set up before your first booking. No billing step, no account to register, no state where a booking is refused because payment is not configured.",
   },
-  /**
-   * The part that catches people out, so it is stated rather than implied: the
-   * app can leave the account unset because a human finishes a checkout on
-   * their phone. Nobody is holding a phone on a server-to-server booking.
-   */
   registration: {
-    heading: "Register the account we debit",
-    body: "A booking has to name an account to take the money from. Register one first — from the dashboard or with a POST — and every booking after that debits it without naming anything. There is no hosted checkout on the Partner API: there is no one on your side of the request to complete it.",
+    heading: "What to send",
+    body: "Book with `payment_method: \"cash\"`. An explicit `paystack` is refused with a clear error rather than quietly downgraded — a caller asking us to take a card is working from the old contract, and silently booking it as cash would leave them believing a fare had been collected when none had.",
     steps: [
-      "Register a MoMo account on your partner account. The first one you add becomes the default.",
-      "Book with `payment_method: \"paystack\"` and no `payment_method_id`. The default is debited.",
-      "Or name a specific account with `payment_method_id` when you keep more than one — a separate account per storefront, say.",
+      "Send `payment_method: \"cash\"` on every booking. There is no other accepted value.",
+      "The fare on the response is what the fleet's rate card prices the job at — the number their rider expects at the door.",
+      "Settle with the fleet on whatever terms you agreed with them. That arrangement is between the two of you and we hold no part of it.",
     ],
   },
-  fields: [
-    { name: "provider", type: "mtn | vodafone | airteltigo", note: "The network the number belongs to. Registration fails if the number is not on it." },
-    { name: "phone", type: "string", note: "The MoMo number to debit, in Ghana format." },
-    { name: "account_name", type: "string", note: "The name on the account. Replaced by the name the network holds when it has one, since that is the copy a debit is checked against." },
-    { name: "is_default", type: "boolean", note: "Debit this one when a booking names none. The first account you register becomes the default regardless." },
-  ],
-  verification: {
-    heading: "Accounts are checked before they are saved",
-    body: "Registering an account resolves it with the network first. A number that does not exist, or belongs to a different network than the one you named, is refused with a 400 right there — rather than being accepted and failing at your first booking, when a rider is already on the way to a pickup. If the account resolves under a different holder's name, that name is what gets stored: it is the copy the debit is checked against, and a mismatch is the usual reason one is declined.",
-    caveat: "If the check itself cannot be completed — the payment provider being unreachable — the account is saved unverified rather than refused. An outage on our side should not stop you setting billing up. It does mean a saved account is not an absolute guarantee of a working one.",
-  },
-  statuses: [
-    { status: "pending", meaning: "The debit has been requested and Paystack has not confirmed it yet. Normal for a few seconds after booking." },
-    { status: "paid", meaning: "The money is in — usually within seconds of booking." },
-    { status: "failed", meaning: "The debit was declined: an empty wallet, a wrong number, a network outage. The delivery is still booked and a rider may already be riding to it." },
-  ],
   rules: [
     {
-      heading: "Booking is not blocked on payment",
-      body: "A delivery dispatches as soon as it is booked, in parallel with the debit. That keeps riders moving, but it means a `failed` payment can belong to a delivery already on its way — and since the rider collects nothing at the door, a failed debit is money you will have to chase yourself. Watch `payment_status` on the webhook payload rather than assuming a booked delivery is a paid one.",
+      heading: "The fare is information, not a charge",
+      body: "`total_fare` on a booking is what the fleet's rate card prices that route at. It tells your customer what to have ready and gives you both the same number to reconcile against. Nothing is taken from anyone when you receive it.",
     },
     {
-      heading: "Removing an account is not a refund",
-      body: "Deleting a registered account stops future bookings debiting it. Deliveries already booked against it are untouched, and money already taken stays taken.",
+      heading: "Cancelling costs nothing to unwind",
+      body: "There is no debit to reverse and no refund endpoint, because there was never a charge. Cancelling a delivery stops the delivery. Whether the fleet still bills you for a job their rider had already ridden to is between you and them.",
     },
     {
-      heading: "Cancelling does not refund you",
-      body: `A delivery is debited when it is booked, not when a rider accepts, so by the time you cancel the money has usually already moved. Cancellation stops the delivery; it does not return the fare, and there is no refund endpoint. Mail ${developers.supportEmail} to have one returned.`,
+      heading: "Your customer never pays us",
+      body: "The recipient pays the fleet's rider. The fleet pays us a subscription. Those are two separate relationships and no money crosses between them, which is precisely why the fleet holds the courier licence and we do not.",
     },
   ],
 } as const;
@@ -427,7 +413,7 @@ export const reference = {
    */
   geocoding: {
     heading: "Turning an address into coordinates",
-    body: "Booking takes latitude and longitude, so text addresses have to be resolved first. Two open endpoints do it — no API key, and they are the same ones the OkadaDrop app searches with, so they know Ghanaian addresses that a general geocoder does not.",
+    body: "Booking takes latitude and longitude, so text addresses have to be resolved first. Two open endpoints do it — no API key, and they are the same ones the Fleet OS app searches with, so they know Ghanaian addresses that a general geocoder does not.",
     endpoints: [
       {
         method: "GET",
@@ -513,7 +499,7 @@ export const tracking = {
 export const webhooks = {
   title: "Webhooks",
   intro:
-    "Point OkadaDrop at an HTTPS endpoint on your server and every status change arrives there within a second of happening — signed, so you can prove it came from us.",
+    "Point Fleet OS at an HTTPS endpoint on your server and every status change arrives there within a second of happening — signed, so you can prove it came from us.",
   events: [
     { event: "delivery.accepted", when: "A rider took the job. The payload names them." },
     { event: "delivery.picked_up", when: "The parcel is on the bike." },
@@ -533,7 +519,7 @@ export const webhooks = {
     },
     {
       heading: "Verify every request",
-      body: "Check the X-Soma-Signature header before you trust a single field. An unsigned or wrongly-signed request is not from OkadaDrop, whatever it claims in the body.",
+      body: "Check the X-Soma-Signature header before you trust a single field. An unsigned or wrongly-signed request is not from Fleet OS, whatever it claims in the body.",
     },
     {
       heading: "Rotating the secret",

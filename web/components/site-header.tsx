@@ -88,14 +88,14 @@ export function SiteHeader({
 
         <div className="flex items-center gap-2">
           <Link
-            href="/#download"
+            href="/contact"
             className={`hidden h-11 items-center rounded-button px-5 text-small font-bold transition-[transform,background-color] duration-200 ease-[var(--ease-out-quart)] active:scale-[0.97] sm:inline-flex ${
               light
                 ? "bg-signal-bright text-field hover:bg-[#5ce49f]"
                 : "bg-signal text-white hover:bg-[#00693c]"
             }`}
           >
-            Get the app
+            Book a walkthrough
           </Link>
 
           <button
@@ -148,11 +148,11 @@ export function SiteHeader({
             ))}
           </ul>
           <Link
-            href="/#download"
+            href="/contact"
             onClick={() => setOpen(false)}
             className="mt-4 flex h-14 items-center justify-center gap-2 rounded-button bg-signal text-body font-bold text-white shadow-[0_10px_22px_rgba(0,128,72,0.28)]"
           >
-            Get the app
+            Book a walkthrough
             <Icon name="arrowRight" size={20} strokeWidth={2.2} />
           </Link>
         </nav>

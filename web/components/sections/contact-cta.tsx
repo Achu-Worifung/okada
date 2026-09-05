@@ -1,10 +1,10 @@
-import { StoreBadges } from "@/components/store-badges";
-import { downloadCta } from "@/content/site";
+import Link from "next/link";
+import { contactCta } from "@/content/site";
 
-export function DownloadCta() {
+export function ContactCta() {
   return (
     <section
-      id="download"
+      id="talk"
       className="on-field relative isolate overflow-hidden bg-field text-on-field"
     >
       {/* One green wash rising from the base, echoing the hero's glow. */}
@@ -19,23 +19,26 @@ export function DownloadCta() {
 
       <div className="page section-y flex flex-col items-center text-center">
         <h2 className="reveal max-w-[16ch] text-h2 text-on-field">
-          {downloadCta.heading}
+          {contactCta.heading}
         </h2>
         <p
           className="reveal measure mt-6 text-lead text-on-field-secondary"
           style={{ "--i": 1 } as React.CSSProperties}
         >
-          {downloadCta.lead}
+          {contactCta.lead}
         </p>
-        <StoreBadges
-          variant="light"
-          className="reveal mt-10 justify-center"
-        />
+        <Link
+          href="/contact"
+          className="reveal mt-10 inline-flex h-14 items-center rounded-[13px] bg-signal-bright px-6 text-body font-bold text-field transition-transform duration-200 hover:scale-[1.02] active:scale-[0.99]"
+          style={{ "--i": 2 } as React.CSSProperties}
+        >
+          Talk to us
+        </Link>
         <p
           className="reveal mt-6 text-small text-on-field-muted"
           style={{ "--i": 3 } as React.CSSProperties}
         >
-          {downloadCta.note}
+          {contactCta.note}
         </p>
       </div>
     </section>
