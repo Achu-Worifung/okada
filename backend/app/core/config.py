@@ -24,10 +24,18 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
     api_v1_prefix: str = "/api/v1"
-    # Public base URL of the marketing/web site, used to build the recipient
-    # tracking links texted on rider assignment (``{web_base_url}/track?id=...``).
-    # No trailing slash. Point this at the deployed site in production.
+    # Public base URL of the marketing site. No trailing slash. Also the
+    # fallback for recipient tracking links where no console base domain is
+    # configured (see below), which keeps every link already sitting in
+    # somebody's text messages working.
     web_base_url: str = "https://okadadrop.com"
+    # The domain fleets' consoles and tracking pages hang off, as
+    # ``{slug}.{console_base_domain}`` — the same value the web tier reads as
+    # CONSOLE_BASE_DOMAIN. Empty means single-domain, which is the deployment
+    # as it stands. Set it and a recipient's tracking link carries the fleet's
+    # own address rather than ours; see modules/tenants/presentation.py for why
+    # that is not cosmetic.
+    console_base_domain: str = ""
     # NoDecode: skip pydantic-settings' automatic JSON decode so the
     # comma-separated string form is handled by _split_origins below.
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])

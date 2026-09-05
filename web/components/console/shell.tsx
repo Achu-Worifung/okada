@@ -23,7 +23,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 import { Badge, ShellHeader, useIsDesktop } from "@/components/shell-parts";
 import { fleetApi, sessionApi } from "@/lib/fleet-api";
 import { CONSOLE_LOGIN } from "@/lib/console-session";

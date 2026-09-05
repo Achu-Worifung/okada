@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 import type {
   DeliveryStatus,
   VerificationStatus,

@@ -292,6 +292,21 @@ export type PublicTracking = {
   rider: TrackingRider | null;
   events: TrackingEvent[];
   stops: TrackingStop[];
+  /**
+   * Whose delivery this is.
+   *
+   * The page a recipient opens belongs to the fleet, not to us — they are the
+   * customer of our customer's customer and have no reason to have heard of
+   * us. Carried on this payload rather than fetched separately because the
+   * endpoint has already resolved the fleet in order to read the delivery.
+   */
+  fleet: {
+    slug: string;
+    display_name: string;
+    logo_url: string | null;
+    primary_color: string | null;
+    support_phone: string | null;
+  } | null;
 };
 
 /** A delivery id, tolerant of a pasted "SOMA-xxxxxxxx" reference or a full

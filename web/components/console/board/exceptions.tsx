@@ -19,7 +19,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 import { DeliveryStatusPill, relativeTime } from "@/components/console/ui";
 import { fleetApi, type BoardJobRow, type JobExceptions } from "@/lib/fleet-api";
 import { useLiveQuery, POLL_ELSEWHERE } from "@/lib/live/use-live-query";

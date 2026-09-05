@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.core.config import Settings, get_settings
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
@@ -26,6 +27,7 @@ from app.modules.calls.schemas import CallConnection, CallRequest
 from app.modules.deliveries.models import Delivery
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.enums import DeliveryStatus
+from app.modules.tenants.presentation import fleet_presence
 from app.modules.users.repository import UserRepository
 from app.providers.sms.base import SmsSender
 from app.providers.telephony.base import CallProvider
@@ -62,6 +64,7 @@ class CallService:
         provider: CallProvider,
         sms_sender: SmsSender,
         session_ttl_s: int,
+        settings: Settings | None = None,
     ) -> None:
         self._deliveries = deliveries
         self._users = users
@@ -69,6 +72,7 @@ class CallService:
         self._provider = provider
         self._sms = sms_sender
         self._ttl_s = session_ttl_s
+        self._settings = settings or get_settings()
 
     # ----- public API --------------------------------------------------------
 
@@ -103,7 +107,10 @@ class CallService:
         code from it), so it reveals nothing about the caller's real number.
         """
         _, caller, target = await self._resolve(delivery_id, caller_id, request)
-        who = "Your OkadaDrop rider" if caller.role == "rider" else "Your OkadaDrop sender"
+        # The fleet's name, not ours: the person being nudged is a recipient,
+        # and the rider knocking on their door works for the fleet.
+        fleet = await fleet_presence(self._deliveries.session, self._settings)
+        who = f"Your {fleet.name} rider" if caller.role == "rider" else f"Your {fleet.name} sender"
         message = (
             f"{who} tried to reach you about your delivery and couldn't get "
             f"through. Please call back or stay reachable — they'll try again."

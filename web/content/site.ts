@@ -6,6 +6,8 @@
  * removing a feature / step / quote / question just works.
  */
 
+import type { IconName } from "@/components/icons";
+
 export const site = {
   name: "OkadaDrop",
   /** Used for canonical URLs, sitemap and Open Graph. Point this at the real domain. */
@@ -302,37 +304,3 @@ export const footer = {
   ],
   madeIn: "Made in Accra",
 } as const;
-
-export type IconName =
-  | "route"
-  | "receipt"
-  | "wallet"
-  | "shield"
-  | "signal"
-  | "pin"
-  | "package"
-  | "clock"
-  | "check"
-  | "arrowRight"
-  | "plus"
-  | "copy"
-  | "key"
-  | "code"
-  | "bolt"
-  | "alert"
-  | "mail"
-  | "logout"
-  | "chevronDown"
-  | "chevronLeft"
-  | "chevronRight"
-  | "phone"
-  | "star"
-  | "bike"
-  | "grid"
-  | "users"
-  | "refresh"
-  | "search"
-  | "whatsapp"
-  | "instagram"
-  | "x"
-  | "facebook";

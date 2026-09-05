@@ -802,3 +802,70 @@ async def test_address_lookup_needs_a_session(client: AsyncClient) -> None:
     ):
         refused = await client.get(f"/api/v1/fleet/places/{path}", params=params)
         assert refused.status_code == 401, (path, refused.text)
+
+
+# -- branded tracking -------------------------------------------------------
+
+
+async def test_a_tracking_link_wears_its_own_fleets_brand(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    rival_tenant: uuid.UUID,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """The page a recipient opens is the fleet's, not ours and not a rival's.
+
+    The tracking route is the one place that legitimately reads across tenants —
+    it resolves the fleet from the delivery row, because the id in the path is
+    the entire credential. That makes it the one place where getting the tenant
+    wrong would put one fleet's name and colours on another fleet's delivery, in
+    front of a member of the public. So the branding it returns is asserted from
+    both sides.
+    """
+    from app.modules.tenants.models import Tenant
+
+    async def brand(tenant_id: uuid.UUID, name: str, colour: str) -> None:
+        token = current_tenant_id.set(tenant_id)
+        try:
+            async with sessionmaker() as session:
+                tenant = await session.get(Tenant, tenant_id)
+                tenant.app_display_name = name
+                tenant.primary_color = colour
+                await session.commit()
+        finally:
+            current_tenant_id.reset(token)
+
+    await brand(DEFAULT_TENANT_ID, "Acme Couriers", "#7c3aed")
+    await brand(rival_tenant, "Beta Logistics", "#b91c1c")
+
+    ours = await client.post(
+        "/api/v1/deliveries", json=_BOOKING, headers=auth_headers
+    )
+    assert ours.status_code == 201, ours.text
+    job_id = ours.json()["id"]
+
+    tracked = await client.get(f"/api/v1/track/{job_id}/public")
+    assert tracked.status_code == 200, tracked.text
+    fleet = tracked.json()["fleet"]
+    assert fleet["display_name"] == "Acme Couriers"
+    assert fleet["primary_color"] == "#7c3aed"
+    assert fleet["display_name"] != "Beta Logistics"
+
+
+async def test_tracking_branding_needs_no_session(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """A recipient has no account and never will.
+
+    Worth its own assertion because the console's gate now redirects anything
+    without a session to a sign-in form, and doing that to somebody waiting for
+    a parcel would be the worst possible version of this feature.
+    """
+    booked = await client.post(
+        "/api/v1/deliveries", json=_BOOKING, headers=auth_headers
+    )
+    job_id = booked.json()["id"]
+    # No Authorization header at all.
+    tracked = await client.get(f"/api/v1/track/{job_id}/public")
+    assert tracked.status_code == 200, tracked.text
+    assert tracked.json()["fleet"]["display_name"]

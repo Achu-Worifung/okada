@@ -32,10 +32,4 @@ async def public_branding(
     """
     tenant = await service.public_branding(slug)
     response.headers["Access-Control-Allow-Origin"] = "*"
-    return PublicBrandingRead(
-        slug=tenant.slug,
-        display_name=tenant.app_display_name or tenant.name,
-        logo_url=tenant.logo_url,
-        primary_color=tenant.primary_color,
-        support_phone=tenant.support_phone,
-    )
+    return PublicBrandingRead.from_tenant(tenant)

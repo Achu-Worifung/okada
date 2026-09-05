@@ -3,6 +3,7 @@ import { tenantFromHostname } from "@/lib/tenant";
 import { SESSION_COOKIE } from "@/lib/session";
 import { CONSOLE_UNFRAMED_HEADER, TENANT_HEADER } from "@/lib/console-headers";
 import { CONSOLE_LOGIN, consoleRedirect } from "@/lib/console-session";
+import { isUnder } from "@/lib/paths";
 
 /**
  * Decides, per request, whether this is the marketing site or one fleet's
@@ -50,6 +51,17 @@ export function middleware(request: NextRequest) {
   // then looks broken in a way that reads like an auth bug rather than a
   // routing one. They still get the tenant header: the proxy cross-checks it.
   if (path.startsWith("/api/")) {
+    return NextResponse.next({ request: { headers } });
+  }
+
+  // Tracking is public, and on a fleet's own subdomain on purpose — that is
+  // where the link in a recipient's text message points, so the address they
+  // see reads as the fleet's rather than ours. It is served from `/track`
+  // rather than rewritten under `/console` because a recipient is not a
+  // console user: they have no session, no account, and no prospect of one.
+  // Sending somebody waiting for a parcel to a sign-in form would be the worst
+  // possible version of this feature, so this returns before the gate below.
+  if (isUnder(path, "/track")) {
     return NextResponse.next({ request: { headers } });
   }
 

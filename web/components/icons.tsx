@@ -1,5 +1,50 @@
 import type { SVGProps } from "react";
-import type { IconName } from "@/content/site";
+
+/**
+ * The names this set draws.
+ *
+ * Declared here rather than in `content/site.ts`, where it used to live. That
+ * file is the marketing site's copy — our name, tagline and social links — and
+ * every component that wanted an icon name had to import from it. Type imports
+ * are erased at build, so nothing leaked; but it meant the console and the
+ * tracking page a fleet's customer opens both listed our own branding in their
+ * import graph, which made the rule "white-label surfaces do not reach our
+ * identity" unenforceable. A type belongs with the thing it describes.
+ */
+export type IconName =
+  | "route"
+  | "receipt"
+  | "wallet"
+  | "shield"
+  | "signal"
+  | "pin"
+  | "package"
+  | "clock"
+  | "check"
+  | "arrowRight"
+  | "plus"
+  | "copy"
+  | "key"
+  | "code"
+  | "bolt"
+  | "alert"
+  | "mail"
+  | "logout"
+  | "chevronDown"
+  | "chevronLeft"
+  | "chevronRight"
+  | "phone"
+  | "star"
+  | "bike"
+  | "grid"
+  | "users"
+  | "refresh"
+  | "search"
+  | "whatsapp"
+  | "instagram"
+  | "x"
+  | "facebook";
+
 
 /**
  * One icon set for the whole site.

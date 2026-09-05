@@ -22,7 +22,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { StatusChip } from "@/components/ui";
 import { Icon, SomaMark } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 
 /** A link in the account menu — where each console sends its own audience. */
 export type ShellLink = { href: string; label: string; icon: IconName };

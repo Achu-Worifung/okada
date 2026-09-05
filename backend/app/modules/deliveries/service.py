@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import event as sa_event
 
+from app.core.config import Settings
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
@@ -108,7 +109,7 @@ class DeliveryService:
         storage: FileStorage | None = None,
         call_teardown: CallTeardown | None = None,
         webhook_emitter: WebhookEmitter | None = None,
-        web_base_url: str = "https://okadadrop.com",
+        settings: Settings | None = None,
         max_delivery_distance_km: float = 0.0,
     ) -> None:
         self._repository = repository
@@ -128,7 +129,7 @@ class DeliveryService:
             repository=repository,
             storage=storage,
             sms_sender=sms_sender,
-            web_base_url=web_base_url,
+            settings=settings,
         )
         self._call_teardown = call_teardown or NullCallTeardown()
         self._webhook = webhook_emitter or NullWebhookEmitter()

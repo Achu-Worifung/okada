@@ -139,6 +139,23 @@ class PublicBrandingRead(BaseModel):
     primary_color: str | None = None
     support_phone: str | None = None
 
+    @classmethod
+    def from_tenant(cls, tenant: object) -> PublicBrandingRead:
+        """Built here rather than at each call site.
+
+        ``display_name`` is not a column: it is ``app_display_name`` — what the
+        fleet chose to be called — falling back to ``name``, what we filed them
+        under. Two places deriving that independently is two places for one of
+        them to show a customer the wrong name, so there is one.
+        """
+        return cls(
+            slug=tenant.slug,
+            display_name=tenant.app_display_name or tenant.name,
+            logo_url=tenant.logo_url,
+            primary_color=tenant.primary_color,
+            support_phone=tenant.support_phone,
+        )
+
 
 # --- The board ------------------------------------------------------------
 

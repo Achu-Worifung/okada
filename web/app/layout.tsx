@@ -1,7 +1,6 @@
-import type { Metadata, Viewport } from "next";
+import type { Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import { ScrollReveal } from "@/components/scroll-reveal";
-import { footer, site } from "@/content/site";
 import "./globals.css";
 
 /**
@@ -16,43 +15,16 @@ const hanken = Hanken_Grotesk({
   variable: "--font-hanken",
 });
 
-const title = `${site.name} — ${site.tagline}`;
-
-export const metadata: Metadata = {
-  metadataBase: new URL(site.url),
-  title: { default: title, template: `%s · ${site.name}` },
-  description: site.description,
-  applicationName: site.name,
-  keywords: [
-    "okada delivery",
-    "package delivery Accra",
-    "courier Ghana",
-    "send a parcel Accra",
-    "motorbike delivery",
-    "Mobile Money delivery",
-  ],
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    url: site.url,
-    siteName: site.name,
-    title,
-    description: site.description,
-    locale: "en_GH",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title,
-    description: site.description,
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true, "max-image-preview": "large" },
-  },
-  category: "technology",
-};
-
+/**
+ * The shell every page shares: the font, the design tokens, the skip link and
+ * the motion bootstrap. Nothing here says who we are.
+ *
+ * That is the point. This layout wraps three audiences with nothing in common
+ * — our own public site, a fleet's console, and the tracking page a fleet's
+ * customer's customer opens — and only the first of those should ever see our
+ * name. Site metadata and structured data therefore live in
+ * `app/(marketing)/layout.tsx`, which only our own pages inherit.
+ */
 export const viewport: Viewport = {
   themeColor: "#0d2317",
   colorScheme: "light",
@@ -61,86 +33,6 @@ export const viewport: Viewport = {
   // on every device, so the padding was decorative and the bar sat under the
   // indicator. `page` below takes the insets on the sides to match.
   viewportFit: "cover",
-};
-
-/**
- * Profile links, for the Organization's `sameAs`.
- *
- * The footer ships placeholder socials until the accounts exist — `x.com/` with
- * no handle, `instagram.com/` with no handle. Handing those to a search engine
- * as "this is us" is a claim about a page that isn't ours, so only links with
- * an actual path survive. Fill in a real handle in content/site.ts and it
- * starts appearing here on its own, with nothing to remember.
- */
-const profiles = footer.socials
-  .map((social) => social.href)
-  .filter((href) => new URL(href).pathname.length > 1);
-
-/**
- * Site-wide structured data.
- *
- * Only what is true on every page belongs here — page-specific types (the FAQ
- * on the homepage, the docs breadcrumbs) are emitted by those pages, because
- * Google requires the markup to describe content actually visible on the page
- * carrying it.
- */
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": `${site.url}/#organization`,
-      name: site.name,
-      url: site.url,
-      description: site.description,
-      email: site.contactEmail,
-      telephone: site.phone,
-      // The favicon is the only mark that exists as a file. It is a square SVG
-      // of the logo, which is what a logo property is meant to point at.
-      logo: `${site.url}/icon.svg`,
-      ...(profiles.length > 0 && { sameAs: profiles }),
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: "Osu",
-        addressLocality: "Accra",
-        addressCountry: "GH",
-      },
-      contactPoint: [
-        {
-          "@type": "ContactPoint",
-          contactType: "customer support",
-          email: site.supportEmail,
-          areaServed: "GH",
-          availableLanguage: "en",
-        },
-      ],
-    },
-    {
-      "@type": "WebSite",
-      "@id": `${site.url}/#website`,
-      name: site.name,
-      url: site.url,
-      description: site.description,
-      publisher: { "@id": `${site.url}/#organization` },
-      inLanguage: "en-GH",
-    },
-    {
-      "@type": "MobileApplication",
-      name: site.name,
-      applicationCategory: "TravelApplication",
-      operatingSystem: "iOS, Android",
-      description: site.description,
-      url: site.url,
-      publisher: { "@id": `${site.url}/#organization` },
-      offers: {
-        "@type": "Offer",
-        price: "0",
-        priceCurrency: "GHS",
-        description: "Free to download. You pay per delivery.",
-      },
-      areaServed: { "@type": "City", name: "Accra", addressCountry: "GH" },
-    },
-  ],
 };
 
 /**
@@ -182,10 +74,6 @@ export default function RootLayout({
         </a>
         {children}
         <ScrollReveal />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
         <script dangerouslySetInnerHTML={{ __html: revealScript }} />
       </body>
     </html>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { Icon, SomaMark } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 import { Badge, ShellHeader, useIsDesktop, type ShellLink } from "@/components/shell-parts";
 
 export type { ShellLink };

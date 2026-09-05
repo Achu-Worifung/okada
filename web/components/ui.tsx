@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useState } from "react";
 import { Icon } from "@/components/icons";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 
 /** The form and feedback primitives the dashboard is built from. */
 
