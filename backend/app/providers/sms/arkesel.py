@@ -97,20 +97,26 @@ class ArkeselSmsVerifier:
         sender_id: str,
         *,
         code_store: OtpCodeStore,
-        message: str = "Your {app} code is {code}. It expires in 5 minutes.",
-        app_name: str = "OkadaDrop",
+        # Names nobody, on purpose.
+        #
+        # This was "Your {app} code is {code}" with ``app_name`` defaulting to
+        # our own — so a rider signing in to *their fleet's* white-labelled app
+        # got a code from a company they have never heard of. Naming the fleet
+        # instead would be better still, and needs the tenant: the fleet code is
+        # known by then (Slice 4's ``POST /auth/otp/request`` takes one), but
+        # this factory is built from raw settings with no session. Until that is
+        # threaded through, saying nothing is correct for every fleet, which
+        # naming ourselves never was.
+        message: str = "Your login code is {code}. It expires in 5 minutes.",
     ) -> None:
         self._sender = ArkeselSmsSender(api_key, sender_id)
         self._codes = code_store
         self._message = message
-        self._app_name = app_name
 
     async def send_code(self, phone: str) -> None:
         code = f"{secrets.randbelow(1_000_000):06d}"
         await self._codes.put(phone, code)
-        await self._sender.send(
-            phone, self._message.format(app=self._app_name, code=code)
-        )
+        await self._sender.send(phone, self._message.format(code=code))
 
     async def check_code(self, phone: str, code: str) -> bool:
         return await self._codes.spend(phone, code)

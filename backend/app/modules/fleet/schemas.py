@@ -8,7 +8,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, computed_field, field_validator
 
 from app.modules.admin.schemas import AdminDeliveryRead
-from app.modules.enums import SenderIdStatus
+from app.modules.enums import FleetRole, SenderIdStatus
 
 # Deliberately permissive: this is a shape check, not an address validator. The
 # only address that matters is one the developer can actually read, and nothing
@@ -63,6 +63,11 @@ class FleetUserRead(BaseModel):
     created_at: datetime
     last_login_at: datetime | None
     email_verified_at: datetime | None = None
+    # What this person may do. Carried so the console can hide what the backend
+    # would refuse — a dispatcher shown a Billing tab that 403s has been told
+    # their software is broken, when it is working exactly as intended. The
+    # hiding is courtesy; ``require_role`` is the enforcement.
+    role: FleetRole = FleetRole.OWNER
 
     @computed_field  # type: ignore[prop-decorator]
     @property

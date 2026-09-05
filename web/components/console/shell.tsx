@@ -35,6 +35,8 @@ type Destination = {
   icon: IconName;
   /** True where a child route should still light the parent up. */
   match?: (pathname: string) => boolean;
+  /** Shown only to an owner. The backend enforces it regardless. */
+  owner?: boolean;
 };
 
 const DESTINATIONS: Destination[] = [
@@ -46,39 +48,37 @@ const DESTINATIONS: Destination[] = [
     // A job's detail page is still "Jobs" as far as the nav is concerned.
     match: (path) => isUnder(path, "/console/jobs"),
   },
+  { href: "/console/riders", label: "Riders", icon: "bike" },
+  {
+    href: "/console/settings",
+    label: "Settings",
+    icon: "bolt",
+    match: (path) => isUnder(path, "/console/settings"),
+    // Owner-only on the server too. Hidden here rather than shown and
+    // refused: a dispatcher does not need to discover a page that would 403,
+    // and the backend is still what actually decides.
+    owner: true,
+  },
+  { href: "/console/billing", label: "Billing", icon: "receipt", owner: true },
+  { href: "/console/team", label: "Team", icon: "users", owner: true },
 ];
 
 export function ConsoleShell({
   fleetName,
+  email,
+  role,
   children,
 }: {
   fleetName: string;
+  /** Both resolved on the server — see the note in app/console/layout.tsx. */
+  email: string;
+  role: string | null;
   children: React.ReactNode;
 }) {
   const desktop = useIsDesktop();
   const router = useRouter();
   const pathname = usePathname();
-  const [email, setEmail] = useState("");
   const [exceptions, setExceptions] = useState(0);
-
-  // Who is signed in. One request on mount, not a poll: an account's email does
-  // not change under it, and the shell is not where a stale session is caught —
-  // the surfaces below poll, and `onAuthError` handles it centrally.
-  useEffect(() => {
-    let alive = true;
-    fleetApi
-      .me()
-      .then((account) => alive && setEmail(account.email))
-      .catch(() => {
-        // A failure here is not worth acting on: either the API is down, in
-        // which case the page below says so far better than a missing initial
-        // in the account button, or the session is dead, in which case the
-        // first poll below will redirect.
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // The badge on Jobs. Slow, because it is a count in a nav bar, not the
   // exceptions strip itself — that lives on the board and polls at its own rate.
@@ -108,6 +108,12 @@ export function ConsoleShell({
   // `/console/board/` while the href is `/console/board`, and comparing them
   // directly leaves the current page unmarked — no underline, and nothing for
   // a screen reader to announce as current.
+  // Until /fleet/me answers, show only what everybody can see. Flashing
+  // Billing and Team and then removing them would read as something breaking.
+  const destinations = DESTINATIONS.filter(
+    (destination) => !destination.owner || role === "owner",
+  );
+
   const isCurrent = (destination: Destination) =>
     destination.match?.(pathname) ?? samePath(pathname, destination.href);
 
@@ -125,7 +131,7 @@ export function ConsoleShell({
         {desktop && (
           <div className="page mx-auto max-w-[calc(64rem+2*var(--space-gutter))]">
             <nav aria-label="Console" className="-mb-px flex gap-6">
-              {DESTINATIONS.map((destination) => {
+              {destinations.map((destination) => {
                 const current = isCurrent(destination);
                 return (
                   <Link
@@ -166,7 +172,7 @@ export function ConsoleShell({
           // bottom for the home indicator, the sides for a landscape notch.
           className="fixed inset-x-0 bottom-0 z-30 flex border-t border-divider bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
         >
-          {DESTINATIONS.map((destination) => {
+          {destinations.map((destination) => {
             const current = isCurrent(destination);
             return (
               <Link

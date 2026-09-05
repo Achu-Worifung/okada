@@ -211,8 +211,20 @@ class Settings(BaseSettings):
     # The alphanumeric name a recipient sees the text from. Max 11 characters,
     # and the networks must approve it — roughly four weeks (risk C3), which is
     # why onboarding starts the application at contract signature and messages
-    # fall back to this generic ID meanwhile.
-    arkesel_sender_id: str = "OkadaDrop"
+    # fall back to this shared ID meanwhile.
+    #
+    # **Deliberately not our brand.** This defaulted to "OkadaDrop", which put
+    # our name on the sender line of every text a fleet's customer received —
+    # the same defect as the message body that said "Your OkadaDrop delivery",
+    # and less visible because nobody reads a sender line as copy. A recipient
+    # in Accra has no idea who we are and should not learn from a text message
+    # they did not ask for.
+    #
+    # Whatever this is set to must be an ID actually registered with the
+    # networks; an unapproved one is rejected with code 1003. Generic on
+    # purpose, so a fleet still waiting on its own approval is at worst
+    # anonymous rather than advertising somebody else.
+    arkesel_sender_id: str = "Delivery"
     # What one text costs us, in minor units of our own currency, for metering
     # and the per-fleet spend cap. Arkesel bills GHS 0.0219-0.031 depending on
     # bundle size; 3 pesewas is the conservative end of that. A setting rather

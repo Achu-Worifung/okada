@@ -15,10 +15,9 @@ import {
   consequenceOf,
   type Field,
   type SettingKey,
-} from "@/components/admin/settings-fields";
+} from "@/components/console/settings-fields";
 import {
   ApiError,
-  adminApi,
   type TenantSettings,
   type TenantSettingsChange,
   type TenantSettingsUpdate,
@@ -41,12 +40,28 @@ type Draft = Record<SettingKey, string | boolean | null>;
  * this many inputs, hand-building each one is how a missing bound or a stale
  * label gets in.
  */
+/**
+ * Where the settings come from and go to.
+ *
+ * Injected rather than imported, because this one form now serves two
+ * consoles with two different locks: our operations console reads through
+ * `adminApi` with a shared `X-Admin-Key`, and a fleet's own console reads
+ * through the cookie-authenticated proxy. The *form* has no reason to differ —
+ * it is the same 27 fields, the same bounds, the same confirm-gating — and two
+ * copies of it would be two places for a bound to drift away from the server's.
+ */
+export type SettingsSource = {
+  read: () => Promise<TenantSettings>;
+  update: (patch: Partial<TenantSettings>) => Promise<TenantSettings>;
+  history: () => Promise<TenantSettingsChange[]>;
+};
+
 export function SettingsPanel({
-  adminKey,
+  source,
   onAuthError,
   onSaved,
 }: {
-  adminKey: string;
+  source: SettingsSource;
   onAuthError: () => void;
   onSaved?: (settings: TenantSettings) => void;
 }) {
@@ -71,8 +86,8 @@ export function SettingsPanel({
       setBusy(true);
       try {
         const [next, log] = await Promise.all([
-          adminApi.settings(adminKey),
-          adminApi.settingsHistory(adminKey),
+          source.read(),
+          source.history(),
         ]);
         setHistory(log);
         // A background re-read must never overwrite something half-typed.
@@ -93,7 +108,7 @@ export function SettingsPanel({
         setLoading(false);
       }
     },
-    [adminKey, apply, onAuthError],
+    [source, apply, onAuthError],
   );
 
   useEffect(() => {
@@ -143,7 +158,7 @@ export function SettingsPanel({
     setError(null);
     setDone(null);
     try {
-      const next = await adminApi.updateSettings(adminKey, patch);
+      const next = await source.update(patch);
       apply(next);
       setArmed(false);
       onSaved?.(next);
@@ -151,7 +166,7 @@ export function SettingsPanel({
         `Saved. ${changed.length} setting${changed.length === 1 ? "" : "s"} ` +
           "now live across the platform.",
       );
-      setHistory(await adminApi.settingsHistory(adminKey));
+      setHistory(await source.history());
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) return onAuthError();
       setError(

@@ -198,6 +198,150 @@ export type FleetAccount = {
   email: string;
   company: string;
   email_verified: boolean;
+  /** What this person may do. The console hides what the backend would refuse. */
+  role?: "owner" | "dispatcher" | "viewer";
+};
+
+
+/* ------------------------------------------------------------- riders --- */
+
+export type Rider = {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  joined_at: string;
+  is_online: boolean;
+  vehicle: string | null;
+  verification_status: string;
+  is_banned: boolean;
+  ban_reason: string | null;
+  waitlisted: boolean;
+  region_id: string | null;
+  total_deliveries?: number;
+  rating?: number | null;
+};
+
+export type RiderPage = { total: number; items: Rider[] };
+
+export type EarningsRow = {
+  user_id: string;
+  name: string | null;
+  phone: string;
+  shifts: number;
+  hours: number;
+  shift_earnings: number;
+  /** Not money — the fleet may pay per delivery, per hour or neither — but it
+   *  is the number they check the wage against. */
+  deliveries: number;
+  unpaid_shifts: number;
+  unpaid_earnings: number;
+};
+
+export type EarningsReport = {
+  from_date: string;
+  to_date: string;
+  riders: EarningsRow[];
+  total_earnings: number;
+  total_unpaid: number;
+};
+
+/* ----------------------------------------------------------- settings --- */
+
+/** 27 fields, all optional on the way in. Shapes mirror TenantSettingsRead. */
+export type FleetSettings = Record<string, string | number | boolean | null>;
+
+export type Region = {
+  id: string;
+  name: string;
+  center_lat: number;
+  center_lng: number;
+  radius_km: number;
+  is_active: boolean;
+  rider_cap: number | null;
+  rider_count?: number;
+};
+
+export type Integrations = {
+  sms_provider: string;
+  sms_api_key_set: boolean;
+  sms_api_key_hint: string | null;
+  maps_api_key_set: boolean;
+  maps_api_key_hint: string | null;
+  locationiq_api_key_set: boolean;
+  locationiq_api_key_hint: string | null;
+  ghanapost_resolver_url: string;
+};
+
+export type SenderId = {
+  sender_id: string | null;
+  status: "none" | "pending" | "approved" | "rejected";
+  applied_at: string | null;
+  fallback_sender_id: string;
+};
+
+/* ------------------------------------------------------------ billing --- */
+
+export type TaxLine = { label: string; rate_bps: number; amount_minor: number };
+
+export type Invoice = {
+  id: string;
+  number: string | null;
+  status: string;
+  currency: string;
+  period_start: string;
+  period_end: string;
+  subscription_minor: number;
+  overage_minor: number;
+  pass_through_minor: number;
+  subtotal_minor: number;
+  tax_lines: TaxLine[];
+  tax_total_minor: number;
+  total_minor: number;
+  settled_minor: number;
+  issued_at: string | null;
+  due_at: string | null;
+};
+
+export type Plan = {
+  id: string;
+  name: string;
+  tier: string;
+  price_minor: number;
+  currency: string;
+  billing_interval: string;
+  included_dispatches: number | null;
+  max_active_riders: number | null;
+  max_console_seats: number | null;
+};
+
+export type BillingOverview = {
+  billing_mode: "direct" | "reseller";
+  tenant_status: string;
+  plan: Plan | null;
+  current: Invoice | null;
+  provider_spend_minor: number;
+  provider_budget_minor: number | null;
+  payment_instructions: string | null;
+};
+
+/* --------------------------------------------------------------- team --- */
+
+export type Member = {
+  id: string;
+  email: string;
+  role: "owner" | "dispatcher" | "viewer";
+  created_at: string;
+  last_login_at: string | null;
+  email_verified_at: string | null;
+};
+
+export type FleetSession = {
+  id: string;
+  token_prefix: string;
+  created_at: string;
+  last_seen_at: string | null;
+  expires_at: string;
+  user_agent: string | null;
 };
 
 export const fleetApi = {
@@ -245,6 +389,98 @@ export const fleetApi = {
 
   resolveAddress: (placeId: string) =>
     fleetRequest<ResolvedPlace>(`places/resolve${query({ place_id: placeId })}`),
+
+
+  /* -- riders ------------------------------------------------------------ */
+
+  riders: (params?: { q?: string; limit?: number; offset?: number }) =>
+    fleetRequest<RiderPage>(`riders${query(params)}`),
+
+  rider: (userId: string) => fleetRequest<Rider>(`riders/${userId}`),
+
+  banRider: (userId: string, reason: string) =>
+    fleetRequest<Rider>(`riders/${userId}/ban`, {
+      method: "POST",
+      body: { reason },
+    }),
+
+  unbanRider: (userId: string) =>
+    fleetRequest<Rider>(`riders/${userId}/unban`, { method: "POST" }),
+
+  /** The report that replaced payouts. No money moves through us. */
+  earnings: (from: string, to: string) =>
+    fleetRequest<EarningsReport>(
+      `riders/earnings${query({ from, to, format: "json" })}`,
+    ),
+
+  markPaid: (userId: string, from: string, to: string) =>
+    fleetRequest<{ shifts: number; amount: number }>(
+      `riders/${userId}/earnings/mark-paid`,
+      { method: "POST", body: { from_date: from, to_date: to } },
+    ),
+
+  /* -- settings ---------------------------------------------------------- */
+
+  settings: () => fleetRequest<FleetSettings>("settings"),
+
+  updateSettings: (patch: FleetSettings) =>
+    fleetRequest<FleetSettings>("settings", { method: "PATCH", body: patch }),
+
+  /** The audit trail behind the settings form. Same shape the admin console
+   *  reads, because it is the same table. */
+  settingsHistory: () =>
+    fleetRequest<import("@/lib/admin-api").TenantSettingsChange[]>(
+      "settings/history",
+    ),
+
+  regions: () => fleetRequest<Region[]>("regions"),
+
+  createRegion: (body: Record<string, unknown>) =>
+    fleetRequest<Region>("regions", { method: "POST", body }),
+
+  updateRegion: (id: string, body: Record<string, unknown>) =>
+    fleetRequest<Region>(`regions/${id}`, { method: "PATCH", body }),
+
+  integrations: () => fleetRequest<Integrations>("integrations"),
+
+  /** Write-only: an empty string clears a key, omission leaves it alone. */
+  updateIntegrations: (body: Record<string, string>) =>
+    fleetRequest<Integrations>("integrations", { method: "PUT", body }),
+
+  senderId: () => fleetRequest<SenderId>("comms/sender-id"),
+
+  applyForSenderId: (senderId: string) =>
+    fleetRequest<SenderId>("comms/sender-id", {
+      method: "PUT",
+      body: { sender_id: senderId },
+    }),
+
+  /* -- billing ----------------------------------------------------------- */
+
+  billing: () => fleetRequest<BillingOverview>("billing"),
+
+  invoices: () => fleetRequest<Invoice[]>("billing/invoices"),
+
+  invoice: (id: string) => fleetRequest<Invoice>(`billing/invoices/${id}`),
+
+  /* -- team -------------------------------------------------------------- */
+
+  members: () => fleetRequest<Member[]>("members"),
+
+  invite: (email: string, role: string) =>
+    fleetRequest<Member>("members", { method: "POST", body: { email, role } }),
+
+  setRole: (id: string, role: string) =>
+    fleetRequest<Member>(`members/${id}`, { method: "PATCH", body: { role } }),
+
+  removeMember: (id: string) =>
+    fleetRequest<void>(`members/${id}`, { method: "DELETE" }),
+
+  /** This user's own signed-in browsers — the "laptop in a taxi" screen. */
+  sessions: () => fleetRequest<FleetSession[]>("sessions"),
+
+  revokeSession: (id: string) =>
+    fleetRequest<void>(`sessions/${id}`, { method: "DELETE" }),
 
   importJobs: (content: string) =>
     fleetRequest<{ created: number; delivery_ids: string[] }>("jobs/import", {

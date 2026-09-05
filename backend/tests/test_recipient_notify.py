@@ -208,3 +208,39 @@ async def test_no_sms_sender_is_a_noop(sender: None) -> None:
     session either, since the early return happens first."""
     service = DeliveryProofService(repository=None, sms_sender=sender)
     await service.notify_recipients(_delivery(VerificationMethod.OTP, code="1234"))
+
+
+def test_no_recipient_facing_default_names_us() -> None:
+    """The rule, asserted on the defaults rather than one message at a time.
+
+    Three separate strings put our name in front of a fleet's customer, and
+    each was found separately: the SMS body, the sender line every text goes
+    out under, and the login code a rider gets from their fleet's own
+    white-labelled app. They are one rule — *nothing a recipient or a rider
+    sees names us* — and the way to stop finding the fourth one by accident is
+    to assert the rule where the defaults live.
+
+    Emails are excluded deliberately and are not an oversight: they go to fleet
+    *operators*, who are our customers, signed our contract, and know exactly
+    who we are.
+    """
+    from app.core.config import get_settings
+    from app.providers.sms.arkesel import ArkeselSmsVerifier
+
+    settings = get_settings()
+    ours = "okadadrop"
+
+    assert ours not in settings.arkesel_sender_id.lower(), (
+        "the shared sender ID is the name on every text a fleet sends until "
+        "their own is approved — about four weeks of somebody else's brand"
+    )
+
+    default_login_message = (
+        ArkeselSmsVerifier.__init__.__kwdefaults__["message"]
+        if ArkeselSmsVerifier.__init__.__kwdefaults__
+        else ""
+    )
+    assert ours not in default_login_message.lower()
+    assert "{app}" not in default_login_message, (
+        "an app-name slot with our name behind it is how this got here"
+    )

@@ -8,7 +8,7 @@ import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { RegionsPanel } from "@/components/admin/regions-panel";
-import { SettingsPanel } from "@/components/admin/settings-panel";
+import { SettingsPanel } from "@/components/console/settings-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
 import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/console/ui";
 import { Icon, SomaMark } from "@/components/icons";
@@ -254,7 +254,12 @@ export function AdminConsole() {
         )}
         {tab === "settings" && (
           <SettingsPanel
-            adminKey={adminKey}
+            // Our lock: the shared admin key, on whichever tenant is bound.
+            source={{
+              read: () => adminApi.settings(adminKey),
+              update: (patch) => adminApi.updateSettings(adminKey, patch),
+              history: () => adminApi.settingsHistory(adminKey),
+            }}
             onAuthError={signOut}
             onSaved={setSettings}
           />

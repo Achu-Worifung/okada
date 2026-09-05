@@ -1,9 +1,10 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ConsoleShell } from "@/components/console/shell";
 import { brandTokens } from "@/lib/branding";
 import { API_BASE_URL } from "@/lib/backend";
 import { CONSOLE_UNFRAMED_HEADER } from "@/lib/console-headers";
+import { SESSION_COOKIE } from "@/lib/session";
 
 /**
  * The console shell, rendered on the server so a fleet's brand is in the first
@@ -63,6 +64,37 @@ async function loadBranding(slug: string): Promise<BrandingResult> {
   }
 }
 
+/**
+ * Who is signed in, resolved on the server.
+ *
+ * The shell used to ask for this after hydration, which meant an owner saw a
+ * three-item nav and then a six-item one — Billing and Team appearing a beat
+ * late, on the screen where they are most likely to be looked for. The cookie
+ * is readable here, so the answer can be in the first byte, for the same
+ * reason the fleet's colours are.
+ *
+ * A failure is not a sign-out: the middleware has already checked the cookie
+ * exists, and the surfaces below turn a real 401 into a redirect through
+ * `onSessionLost`. Returning null here just means the nav shows what everyone
+ * can see, which is the safe direction.
+ */
+async function loadAccount(
+  token: string | undefined,
+): Promise<{ email: string; role: string } | null> {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_BASE_URL}/fleet/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const account = (await response.json()) as { email: string; role: string };
+    return { email: account.email, role: account.role };
+  } catch {
+    return null;
+  }
+}
+
 export default async function ConsoleLayout({
   children,
 }: {
@@ -80,7 +112,10 @@ export default async function ConsoleLayout({
     notFound();
   }
 
-  const branding = await loadBranding(slug);
+  const [branding, account] = await Promise.all([
+    loadBranding(slug),
+    loadAccount((await cookies()).get(SESSION_COOKIE)?.value),
+  ]);
   if (branding === "unknown") {
     // A 404 rather than a message, because the set of slugs is the customer
     // list and "no such fleet" must read exactly like "that fleet told us
@@ -114,7 +149,17 @@ export default async function ConsoleLayout({
       {/* The login page is branded but not framed: a shell with an account
           menu and a nav, shown to somebody who is not signed in, offers two
           destinations that will bounce them straight back here. */}
-      {signedOut ? children : <ConsoleShell fleetName={fleetName}>{children}</ConsoleShell>}
+      {signedOut ? (
+        children
+      ) : (
+        <ConsoleShell
+          fleetName={fleetName}
+          email={account?.email ?? ""}
+          role={account?.role ?? null}
+        >
+          {children}
+        </ConsoleShell>
+      )}
     </>
   );
 }
