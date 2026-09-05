@@ -869,3 +869,21 @@ async def test_tracking_branding_needs_no_session(
     tracked = await client.get(f"/api/v1/track/{job_id}/public")
     assert tracked.status_code == 200, tracked.text
     assert tracked.json()["fleet"]["display_name"]
+
+
+def test_cors_does_not_default_to_a_wildcard() -> None:
+    """The console stopped needing one when it got a proxy.
+
+    ``["*"]`` was right while the console was a static site calling this API
+    from the browser. Slice 8 put a Next server in front of it, so every console
+    call is same-origin now and the rider app is not a browser at all. A
+    wildcard left behind is a grant nothing is asking for.
+
+    The public tracking endpoint is the deliberate exception and sets its own
+    ``Access-Control-Allow-Origin: *`` — see
+    ``test_public_tracking_is_readable_from_any_origin``, which is what stops
+    this narrowing from breaking a fleet's customer opening a link.
+    """
+    from app.core.config import Settings
+
+    assert "*" not in Settings().cors_origins

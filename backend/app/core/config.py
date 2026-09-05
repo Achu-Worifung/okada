@@ -36,9 +36,24 @@ class Settings(BaseSettings):
     # own address rather than ours; see modules/tenants/presentation.py for why
     # that is not cosmetic.
     console_base_domain: str = ""
-    # NoDecode: skip pydantic-settings' automatic JSON decode so the
-    # comma-separated string form is handled by _split_origins below.
-    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
+    # Browser origins allowed to call this API cross-origin. NoDecode: skip
+    # pydantic-settings' automatic JSON decode so the comma-separated string
+    # form is handled by _split_origins below.
+    #
+    # **No longer a wildcard.** It defaulted to ``["*"]`` because the console
+    # was a static site talking straight to this API from the browser. Slice 8
+    # put a Next server in front of it: every console call now goes through a
+    # same-origin proxy, so the console needs no CORS grant at all, and the
+    # rider app is not a browser. What is left is the marketing site and any
+    # local development server.
+    #
+    # The one genuinely cross-origin read — ``/track/{id}/public``, which a
+    # fleet's customer may open from anywhere and a shipper may plot on their
+    # own site — sets ``Access-Control-Allow-Origin: *`` on itself, on purpose
+    # and with the reasoning at the route. Narrowing here does not touch it.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["https://okadadrop.com", "https://www.okadadrop.com"]
+    )
 
     # Security
     jwt_secret: str = "change-me-in-production-please"

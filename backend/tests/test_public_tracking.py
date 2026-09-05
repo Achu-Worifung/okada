@@ -191,9 +191,12 @@ async def test_public_tracking_is_readable_from_any_origin(
     read it cross-origin — CORS_ORIGINS lists our front-ends, not theirs.
 
     Run against an app configured the way production is, with a *restricted*
-    origin list: under the suite's default of ``["*"]`` the CORS middleware
-    would answer for any origin anyway and the endpoint's own header would
-    prove nothing.
+    origin list. That used to be the interesting part because the default was
+    ``["*"]``, under which the CORS middleware answered for any origin anyway
+    and this endpoint's own header proved nothing. The default is now narrow —
+    the console goes through a same-origin proxy and needs no grant — so this
+    reads the same either way, and pins the one route that genuinely must stay
+    open to everyone.
     """
     created = await _create(client, auth_headers)
 

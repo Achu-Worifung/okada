@@ -19,10 +19,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
+from app.core.tenancy import bypass_tenant_scope
+from app.modules.enums import BillingMode, TenantStatus
 from app.modules.tenants.impersonation import ImpersonationSession
 from app.modules.tenants.models import Tenant
 
@@ -52,6 +54,28 @@ class ImpersonationRead(BaseModel):
     created_at: datetime
     expires_at: datetime
     ended_at: datetime | None = None
+
+
+class TenantSummary(BaseModel):
+    """One fleet, as our own operations console lists them.
+
+    Deliberately thin. This is the only endpoint that reads across every tenant
+    without an impersonation session behind it — a switcher cannot ask you to
+    switch before showing you what there is to switch to — so it carries what
+    identifies a fleet and nothing about their operation. Their jobs, riders,
+    settings and money still need the switch, on the record.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    slug: str
+    name: str
+    status: TenantStatus
+    billing_mode: BillingMode
+    created_at: datetime
+    #: Whether we are looking at this one right now.
+    impersonating: bool = False
 
 
 class ImpersonationService:
@@ -124,3 +148,30 @@ class ImpersonationService:
         # already owns the naive/aware datetime guard SQLite forces on us, and
         # two implementations of "is this still open" would eventually disagree.
         return [row for row in found.scalars().all() if row.is_live(now)]
+
+    async def list_tenants(self, actor: str, query: str | None = None) -> list[TenantSummary]:
+        """Every fleet, with the one this actor is currently inside marked.
+
+        Reads across tenants on purpose and by necessity: our operations
+        console cannot offer a switch without first listing what there is to
+        switch to. It is the *only* cross-tenant read with no impersonation
+        session behind it, which is why it returns identity and nothing else —
+        and why the flag is on the row, so the console can say plainly which
+        fleet's data the rest of its screens are showing.
+        """
+        with bypass_tenant_scope():
+            stmt = select(Tenant).order_by(Tenant.name)
+            if query:
+                needle = f"%{query.strip().lower()}%"
+                stmt = stmt.where(
+                    func.lower(Tenant.name).like(needle)
+                    | func.lower(Tenant.slug).like(needle)
+                )
+            rows = (await self._session.execute(stmt)).scalars().all()
+        inside = {row.tenant_id for row in await self._live_for(actor)}
+        return [
+            TenantSummary.model_validate(tenant).model_copy(
+                update={"impersonating": tenant.id in inside}
+            )
+            for tenant in rows
+        ]

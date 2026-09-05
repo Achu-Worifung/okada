@@ -62,6 +62,7 @@ from app.modules.tenant_settings.schemas import (
 from app.modules.tenants.impersonation_service import (
     ImpersonationRead,
     ImpersonationStart,
+    TenantSummary,
 )
 from app.modules.verification.deps import (
     AdminActorDep,
@@ -426,6 +427,27 @@ async def download_document(
 # --- Impersonation --------------------------------------------------------
 
 
+@router.get("/tenants", response_model=list[TenantSummary])
+async def list_tenants(
+    impersonations: ImpersonationServiceDep,
+    actor: AdminActorDep,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+) -> list[TenantSummary]:
+    """Every fleet on the platform, for our own operations console.
+
+    Impersonation could be *started* for a tenant id since Slice 5, and nothing
+    listed them — so the console could switch between fleets only if you already
+    knew a UUID. A switcher with no list is not a switcher.
+
+    Needs no impersonation session, and could not: you cannot ask somebody to
+    switch before showing them what there is to switch into. It carries only
+    what identifies a fleet, and the flag saying which one this key is currently
+    inside. Everything about their operation still goes through the switch, on
+    the record.
+    """
+    return await impersonations.list_tenants(actor, q)
+
+
 @router.post(
     "/tenants/{tenant_id}/impersonate",
     response_model=ImpersonationRead,
@@ -492,9 +514,11 @@ async def record_payment(
     entity, a PSP or a card that their bank keeps re-blocking (risk B1). At this
     number of tenants it is a five-minute job and should not pretend to be more.
 
-    Requires ``X-Tenant`` and a live impersonation session, like every other
-    cross-tenant admin read — the invoice belongs to a fleet, so reaching it
-    means being switched into that fleet, on the record.
+    An invoice belongs to a fleet, so reaching one means being bound to that
+    fleet — which for anybody but the founding tenant means ``X-Tenant`` **and**
+    a live impersonation session, on the record. Without the session the header
+    does nothing and the invoice is simply not found, which is the same answer
+    a made-up id gets.
     """
     invoice = await billing.record_payment(
         invoice_id,

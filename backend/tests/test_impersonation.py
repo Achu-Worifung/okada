@@ -219,3 +219,141 @@ async def _a_customer_in_each_fleet(
     await _customer_on(
         sessionmaker, rival_tenant, phone="+233201110002", name="Rival Customer"
     )
+
+
+# -- the switcher's own list ------------------------------------------------
+
+
+async def test_the_console_can_list_the_fleets_it_may_switch_into(
+    client: AsyncClient, rival_tenant: uuid.UUID, _admin_key: None
+) -> None:
+    """A switcher with no list is not a switcher.
+
+    Impersonation could be started for a tenant id since Slice 5 and nothing
+    listed them, so our own console could only switch between fleets if you
+    already knew a UUID. This is the one cross-tenant read with no session
+    behind it — you cannot ask somebody to switch before showing them what
+    there is to switch into — and it is thin for exactly that reason.
+    """
+    listed = await client.get("/api/v1/admin/tenants", headers=ADMIN)
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    slugs = {row["slug"] for row in body}
+    assert {"okadadrop", "rival"} <= slugs
+
+    # Identity only. Nothing about the fleet's operation rides on this.
+    assert set(body[0]) == {
+        "id",
+        "slug",
+        "name",
+        "status",
+        "billing_mode",
+        "created_at",
+        "impersonating",
+    }
+
+
+async def test_the_list_says_which_fleet_we_are_currently_inside(
+    client: AsyncClient, rival_tenant: uuid.UUID, _admin_key: None
+) -> None:
+    """The console shows this on a banner, and the banner is the whole
+    difference between a support tool and a back door — so the flag comes from
+    the same live rows that authorise the switch, not from what the browser
+    thinks it clicked."""
+    before = (await client.get("/api/v1/admin/tenants", headers=ADMIN)).json()
+    assert not any(row["impersonating"] for row in before)
+
+    started = await client.post(
+        f"/api/v1/admin/tenants/{rival_tenant}/impersonate",
+        json={"reason": _REASON},
+        headers=ADMIN,
+    )
+    assert started.status_code == 201, started.text
+
+    during = (await client.get("/api/v1/admin/tenants", headers=ADMIN)).json()
+    inside = [row["slug"] for row in during if row["impersonating"]]
+    assert inside == ["rival"]
+
+    await client.delete("/api/v1/admin/impersonate", headers=ADMIN)
+    after = (await client.get("/api/v1/admin/tenants", headers=ADMIN)).json()
+    assert not any(row["impersonating"] for row in after)
+
+
+async def test_listing_fleets_needs_the_admin_key(client: AsyncClient) -> None:
+    refused = await client.get("/api/v1/admin/tenants")
+    assert refused.status_code in (401, 403), refused.text
+
+
+async def test_the_list_can_be_searched(
+    client: AsyncClient, rival_tenant: uuid.UUID, _admin_key: None
+) -> None:
+    found = await client.get(
+        "/api/v1/admin/tenants", params={"q": "riv"}, headers=ADMIN
+    )
+    assert [row["slug"] for row in found.json()] == ["rival"]
+
+
+async def test_recording_a_payment_needs_the_switch(
+    client: AsyncClient,
+    rival_tenant: uuid.UUID,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    _admin_key: None,
+) -> None:
+    """The money path crosses tenants like everything else, and is not special.
+
+    Recording a transfer is the manual half of how we get paid (§3.3) — the
+    thing that lets us invoice a Ghanaian fleet with no local entity and no card
+    their bank keeps re-blocking. It is also a write against another company's
+    books, so it goes through the same door: without a live session the header
+    does nothing and the invoice is **not found**, which is exactly what a
+    made-up id returns. Nothing distinguishes "no such invoice" from "an invoice
+    you may not touch", because the difference is itself information.
+    """
+    from datetime import date
+
+    from app.modules.billing.service import BillingService, Period
+    from app.modules.enums import BillingMode
+    from app.modules.tenants.models import Plan, Tenant
+
+    token = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            tenant = await session.get(Tenant, rival_tenant)
+            tenant.billing_mode = BillingMode.DIRECT
+            plan = (await session.execute(select(Plan))).scalars().first()
+            tenant.plan_id = plan.id
+            await session.commit()
+        async with sessionmaker() as session:
+            async with session.begin():
+                billing = BillingService(session)
+                draft = await billing.draft_for_period(
+                    Period(start=date(2026, 6, 1), end=date(2026, 8, 31))
+                )
+                issued = await billing.issue(draft)
+                invoice_id = issued.id
+    finally:
+        current_tenant_id.reset(token)
+
+    path = f"/api/v1/admin/billing/invoices/{invoice_id}/payments"
+    body = {"amount_minor": 1000}
+
+    blind = await client.post(path, json=body, headers=ADMIN)
+    assert blind.status_code == 404, blind.text
+
+    # The header alone is not the authority — the audit row is.
+    headed = await client.post(
+        path, json=body, headers={**ADMIN, "X-Tenant": str(rival_tenant)}
+    )
+    assert headed.status_code == 404, headed.text
+
+    started = await client.post(
+        f"/api/v1/admin/tenants/{rival_tenant}/impersonate",
+        json={"reason": _REASON},
+        headers=ADMIN,
+    )
+    assert started.status_code == 201, started.text
+
+    allowed = await client.post(
+        path, json=body, headers={**ADMIN, "X-Tenant": str(rival_tenant)}
+    )
+    assert allowed.status_code == 201, allowed.text

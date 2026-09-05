@@ -214,3 +214,51 @@ async def test_every_tenant_table_is_actually_protected(probe) -> None:
         # fleet but the founding one, so the exemption is asserted rather than
         # left as a comment.
         assert not state[table][0], f"{table} is exempt but has RLS enabled"
+
+
+async def test_every_enum_a_model_declares_exists_in_the_database(probe) -> None:
+    """Models and migrations must agree about enum types.
+
+    ``0049`` and ``0050`` created ``usage_events.kind``, ``invoices.status`` and
+    ``payments_received.rail`` as ``VARCHAR(20)`` while their models declared
+    native PostgreSQL enums. SQLAlchemy therefore sent ``$5::invoice_status`` on
+    every insert, PostgreSQL had no such type, and **billing could not issue an
+    invoice and metering could not record a usage event** on any real
+    deployment.
+
+    Nothing caught it. The offline suite runs on SQLite, which renders an
+    ``Enum`` as VARCHAR plus a CHECK constraint — so the mismatch is not merely
+    undetected there, it is undetectable. It was found by trying to issue an
+    invoice by hand against PostgreSQL 16, which is not a repeatable way to
+    find the next one.
+
+    This is the repeatable way: read the names out of the mapped columns and
+    check the database has them. It is the same shape as the tenant-id and
+    row-level-security guards above, and for the same reason — a schema
+    invariant is worth asserting where it is actually enforced.
+    """
+    from sqlalchemy import Enum as SAEnum
+
+    import app.models  # noqa: F401 - registers every mapper
+    from app.core.database import Base
+
+    declared: dict[str, str] = {}
+    for table in Base.metadata.sorted_tables:
+        for column in table.columns:
+            if isinstance(column.type, SAEnum) and column.type.name:
+                declared[column.type.name] = f"{table.name}.{column.name}"
+    assert declared, "no enum columns found — this guard would pass vacuously"
+
+    async with probe.begin() as conn:
+        present = {
+            row[0]
+            for row in (
+                await conn.execute(text("SELECT typname FROM pg_type WHERE typtype = 'e'"))
+            ).all()
+        }
+
+    missing = {name: where for name, where in declared.items() if name not in present}
+    assert not missing, (
+        "these enum types are declared by a model and were never created by a "
+        f"migration, so every insert into the column fails: {missing}"
+    )

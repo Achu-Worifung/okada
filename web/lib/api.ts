@@ -10,8 +10,26 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
-/** Where the session token lives. Deliberately not a cookie: it is only ever
- *  read by this page's own JavaScript, never sent to the Next server. */
+/**
+ * Where the *partner portal's* session token lives.
+ *
+ * These stay, and the pivot plan was wrong to say they would go. Slice 8's
+ * plan promised deleting them "once the console screens replace them" — and the
+ * console screens did, with an httpOnly cookie the browser cannot read (see
+ * `lib/session.ts`). But `components/developers/dashboard.tsx` is the *partner*
+ * portal, which the pivot keeps and re-scopes to shippers, and a shipper's
+ * dashboard is a client-held bearer token by design: it is the same credential
+ * their server sends, held by the same person, and there is nothing for a
+ * server-side session to protect that a key in their own hands does not.
+ *
+ * The distinction worth keeping straight: a *fleet operator's* console session
+ * is opaque, revocable and never readable by JavaScript, because removing a
+ * dispatcher has to take effect on their next request. A *partner's* API
+ * credential is theirs to hold.
+ *
+ * Deliberately not a cookie: it is only ever read by this page's own
+ * JavaScript, never sent to the Next server.
+ */
 const TOKEN_KEY = "soma.developer.token";
 
 export function readToken(): string | null {

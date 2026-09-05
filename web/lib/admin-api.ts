@@ -13,6 +13,32 @@ import { ApiError, API_BASE_URL } from "@/lib/api";
 
 export { ApiError, API_BASE_URL };
 
+/* -------------------------------------------------------- impersonation --- */
+
+/**
+ * Which fleet this console is currently reading.
+ *
+ * Held here, and attached by `adminRequest` to **every** call, rather than
+ * threaded through each screen. That is deliberate: a screen that forgot the
+ * header would quietly answer about the founding tenant while the banner above
+ * it named somebody else — support looking at the wrong company's data and
+ * having no way to tell. One place to set it is one place to get it wrong.
+ *
+ * The header is only a name. `impersonation_sessions` decides whether this key
+ * may currently read that fleet, so a stale value here reads nothing it should
+ * not; it would simply answer about the founding tenant, which is what the
+ * banner then has to be honest about.
+ */
+let impersonated: string | null = null;
+
+export function setImpersonatedTenant(tenantId: string | null): void {
+  impersonated = tenantId;
+}
+
+export function impersonatedTenant(): string | null {
+  return impersonated;
+}
+
 const KEY_STORE = "soma.admin.key";
 
 export function readAdminKey(): string | null {
@@ -65,6 +91,8 @@ export async function adminRequest<T>(
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         "X-Admin-Key": key,
+        // Attached to everything, never per call — see the note above.
+        ...(impersonated ? { "X-Tenant": impersonated } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -488,7 +516,54 @@ export async function fetchDocumentObjectUrl(
   return URL.createObjectURL(await response.blob());
 }
 
+export type TenantSummary = {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  billing_mode: "direct" | "reseller";
+  created_at: string;
+  /** Whether this key is currently switched into that fleet. */
+  impersonating: boolean;
+};
+
 export const adminApi = {
+  /** Every fleet, for the switcher. The one cross-tenant read with no
+   *  impersonation session behind it — you cannot ask somebody to switch
+   *  before showing them what there is to switch into. */
+  tenants: (key: string, q?: string) =>
+    adminRequest<TenantSummary[]>(key, "/admin/tenants", {
+      params: q ? { q } : undefined,
+    }),
+
+  impersonate: (key: string, tenantId: string, reason: string) =>
+    adminRequest<{ id: string; expires_at: string }>(
+      key,
+      `/admin/tenants/${tenantId}/impersonate`,
+      { method: "POST", body: { reason } },
+    ),
+
+  endImpersonation: (key: string) =>
+    adminRequest<void>(key, "/admin/impersonate", { method: "DELETE" }),
+
+  /** The manual half of how we get paid (§3.3). A transfer landed; record it. */
+  recordPayment: (
+    key: string,
+    invoiceId: string,
+    body: {
+      amount_minor: number;
+      rail?: string;
+      reference?: string | null;
+      wht_amount_minor?: number;
+      wht_certificate_ref?: string | null;
+    },
+  ) =>
+    adminRequest<{ id: string; status: string; settled_minor: number }>(
+      key,
+      `/admin/billing/invoices/${invoiceId}/payments`,
+      { method: "POST", body },
+    ),
+
   overview: (key: string) => adminRequest<AdminOverview>(key, "/admin/overview"),
 
   deliveries: (
