@@ -8,7 +8,8 @@ import { ApiError, adminApi } from "@/lib/admin-api";
 /**
  * The console's front door. There is no admin *account* — the whole surface is
  * gated by the shared `X-Admin-Key` secret — so this verifies the key by making
- * one real request (`/admin/overview`) before letting the operator in, rather
+ * one real request (`/admin/tenants`, the one endpoint that answers
+ * platform-wide with no fleet chosen) before letting the operator in, rather
  * than storing an unverified string and failing on every panel.
  */
 export function KeyGate({ onUnlocked }: { onUnlocked: (key: string) => void }) {
@@ -26,7 +27,7 @@ export function KeyGate({ onUnlocked }: { onUnlocked: (key: string) => void }) {
     }
     setBusy(true);
     try {
-      await adminApi.overview(trimmed); // 403 → the key is wrong
+      await adminApi.tenants(trimmed); // 403 → the key is wrong
       onUnlocked(trimmed);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) {
@@ -51,8 +52,8 @@ export function KeyGate({ onUnlocked }: { onUnlocked: (key: string) => void }) {
         </span>
         <h1 className="mt-4 text-h3 text-ink">Admin console</h1>
         <p className="measure mt-1.5 text-small text-secondary">
-          This is the OkadaDrop operations surface. Enter the admin key to view live
-          orders and manage driver onboarding.
+          The Fleet OS platform console. Enter the admin key to provision and
+          bill fleets, or switch into one to support their operation.
         </p>
       </div>
 

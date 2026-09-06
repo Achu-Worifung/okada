@@ -40,8 +40,11 @@ export function TenantSwitcher({
   onSwitched,
 }: {
   adminKey: string;
-  /** Re-fetch everything on screen: it is now about a different company. */
-  onSwitched: () => void;
+  /** Called with the fleet's name whenever the impersonation state is (re)read
+   *  — on mount, and after starting or stopping a switch — so the console can
+   *  gate its fleet-scoped tabs on it, not just this banner. Null means nobody
+   *  is inside a fleet right now. */
+  onSwitched: (tenantName: string | null) => void;
 }) {
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [choice, setChoice] = useState("");
@@ -58,13 +61,14 @@ export function TenantSwitcher({
       // before a reload.
       const inside = rows.find((row) => row.impersonating);
       setImpersonatedTenant(inside?.id ?? null);
+      onSwitched(inside?.name ?? null);
       setError(null);
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "Couldn't list fleets.",
       );
     }
-  }, [adminKey]);
+  }, [adminKey, onSwitched]);
 
   useEffect(() => {
     void load();
@@ -79,8 +83,7 @@ export function TenantSwitcher({
       await adminApi.impersonate(adminKey, choice, reason.trim());
       setImpersonatedTenant(choice);
       setReason("");
-      await load();
-      onSwitched();
+      await load(); // re-reads the roster, and reports the new fleet via onSwitched
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "Couldn't switch.",
@@ -96,8 +99,7 @@ export function TenantSwitcher({
     try {
       await adminApi.endImpersonation(adminKey);
       setImpersonatedTenant(null);
-      await load();
-      onSwitched();
+      await load(); // re-reads the roster, and reports the switch is over via onSwitched
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "Couldn't stop.",
@@ -134,8 +136,9 @@ export function TenantSwitcher({
       <p className="text-small font-bold text-ink">Look at a fleet&rsquo;s data</p>
       <p className="measure mt-1 text-micro text-secondary">
         Time-boxed to 30 minutes, written down, and shown to the fleet on their
-        own Team page. Without this, every screen below answers about{" "}
-        {tenants[0]?.name ?? "the founding fleet"}.
+        own Team page. Without this, Overview, Jobs, Riders, Disputes, Regions,
+        Broadcasts and Settings stay hidden — each one belongs to a fleet, and
+        none of them will guess which.
       </p>
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="min-w-[14rem]">

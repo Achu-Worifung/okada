@@ -38,11 +38,11 @@ const STATUS_FILTERS = [
 ] as const;
 
 /**
- * The live-orders board: every delivery on the platform, filterable by state
- * and searchable across both parties, auto-refreshing on an 8-second poll while
- * "Live". A row expands to its fare breakdown and status timeline.
+ * The live job board: every job this fleet has on the books, filterable by
+ * state and searchable across both parties, auto-refreshing on an 8-second
+ * poll while "Live". A row expands to its fare breakdown and status timeline.
  */
-export function OrdersPanel({
+export function JobsPanel({
   adminKey,
   onAuthError,
 }: {
@@ -84,7 +84,7 @@ export function OrdersPanel({
       setError(null);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) return onAuthError();
-      setError(caught instanceof ApiError ? caught.message : "Could not load orders.");
+      setError(caught instanceof ApiError ? caught.message : "Could not load jobs.");
     } finally {
       setBusy(false);
     }
@@ -143,14 +143,14 @@ export function OrdersPanel({
         <div className="mt-6">
           <EmptyState
             icon="package"
-            title="No orders match"
-            body="Nothing here for this filter yet. Orders appear the moment a sender books, wherever they are."
+            title="No jobs match"
+            body="Nothing here for this filter yet. Jobs appear the moment one is booked, wherever they are."
           />
         </div>
       ) : (
         <ul className="mt-6 flex flex-col gap-3">
           {items.map((delivery) => (
-            <OrderRow
+            <JobRow
               key={delivery.id}
               delivery={delivery}
               adminKey={adminKey}
@@ -170,7 +170,7 @@ export function OrdersPanel({
   );
 }
 
-function OrderRow({
+function JobRow({
   delivery,
   adminKey,
   expanded,
@@ -227,7 +227,7 @@ function OrderRow({
         />
       </button>
 
-      {expanded && <OrderDetail id={delivery.id} adminKey={adminKey} />}
+      {expanded && <JobDetail id={delivery.id} adminKey={adminKey} />}
     </li>
   );
 }
@@ -245,7 +245,7 @@ function PaymentBadge({ method, status }: { method: string; status: string }) {
   );
 }
 
-function OrderDetail({ id, adminKey }: { id: string; adminKey: string }) {
+function JobDetail({ id, adminKey }: { id: string; adminKey: string }) {
   const [detail, setDetail] = useState<AdminDeliveryDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 

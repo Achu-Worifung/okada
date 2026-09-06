@@ -151,7 +151,7 @@ export function DisputesPanel({
           <EmptyState
             icon="shield"
             title="No disputes here"
-            body="Nothing for this filter. A dispute appears the moment a sender reports a problem with the rider on one of their deliveries."
+            body="Nothing for this filter. A dispute appears the moment a sender reports a problem with the rider on one of their jobs."
           />
         </div>
       ) : (
@@ -289,14 +289,14 @@ function DisputeDetail({
         </p>
 
         <h3 className="mt-5 text-micro font-bold uppercase tracking-[0.06em] text-muted">
-          Order
+          Job
         </h3>
         <p className="mt-2 text-small text-ink">
           {dispute.pickup_address} <span className="text-muted">→</span>{" "}
           {dispute.dropoff_address}
         </p>
         <p className="mt-1 text-micro text-muted">
-          {money(dispute.total_fare)} · order {dispute.delivery_status.replace(/_/g, " ")}
+          {money(dispute.total_fare)} · job {dispute.delivery_status.replace(/_/g, " ")}
         </p>
 
         <h3 className="mt-5 text-micro font-bold uppercase tracking-[0.06em] text-muted">
@@ -445,7 +445,7 @@ function ResolveForm({
               {
                 id: "refund_sender",
                 label: "Refund the sender",
-                hint: "Returns the fare through Paystack and keeps it off the rider’s balance. Cash orders can’t be refunded this way.",
+                hint: "Returns the fare through Paystack and keeps it off the rider’s balance. Cash jobs can’t be refunded this way.",
               },
             ] as const
           ).map((option) => (

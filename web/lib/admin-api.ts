@@ -297,71 +297,6 @@ export type AdminDriverPage = {
   items: AdminDriver[];
 };
 
-/** A customer row in the user roster (`GET /admin/users`). */
-export type AdminUser = {
-  user_id: string;
-  name: string | null;
-  phone: string;
-  avatar_initial: string | null;
-  joined_at: string;
-  /** Moderation: a banned user can't sign in or place an order. */
-  is_banned: boolean;
-  ban_reason: string | null;
-  banned_at: string | null;
-  /** The terms version they last accepted; null means they never have. */
-  terms_accepted_version: string | null;
-  total_orders: number;
-  completed_orders: number;
-  cancelled_orders: number;
-  active_orders: number;
-  total_spend: number;
-  /** Share of *finished* orders that ended cancelled, 0–1. */
-  cancellation_rate: number;
-  last_order_at: string | null;
-  disputes_filed: number;
-};
-
-export type AdminUserPage = {
-  total: number;
-  items: AdminUser[];
-};
-
-export type AdminUserOrder = {
-  id: string;
-  status: DeliveryStatus;
-  pickup_address: string;
-  dropoff_address: string;
-  total_fare: number;
-  payment_method: string;
-  payment_status: string;
-  rider_name: string | null;
-  rating: number | null;
-  created_at: string;
-};
-
-/** A saved MoMo account. The phone arrives masked; the recipient code never does. */
-export type AdminUserPaymentMethod = {
-  id: string;
-  provider: string;
-  account_name: string;
-  masked_phone: string;
-  is_default: boolean;
-  created_at: string;
-};
-
-/** A registered push device. `token_hint` is a fingerprint, not a usable token. */
-export type AdminUserDevice = {
-  platform: string;
-  token_hint: string;
-  created_at: string;
-};
-
-export type AdminUserDetail = AdminUser & {
-  recent_orders: AdminUserOrder[];
-  payment_methods: AdminUserPaymentMethod[];
-  devices: AdminUserDevice[];
-};
-
 /** One entry in an account's moderation history (`GET /admin/{drivers,users}/{id}/moderation`). */
 export type AdminModerationEvent = {
   id: string;
@@ -678,33 +613,6 @@ export const adminApi = {
       key,
       `/admin/drivers/${userId}/moderation`,
     ),
-
-  /** The customer roster. `banned` filters server-side, so the pager stays true. */
-  users: (
-    key: string,
-    params: { q?: string; banned?: boolean; limit?: number; offset?: number },
-  ) => adminRequest<AdminUserPage>(key, "/admin/users", { params }),
-
-  user: (key: string, userId: string) =>
-    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}`),
-
-  /** Suspend a customer — blocks sign-in and new orders. */
-  banUser: (key: string, userId: string, reason?: string | null) =>
-    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}/ban`, {
-      method: "POST",
-      body: { reason: reason ?? null },
-    }),
-
-  /** Lift a customer's suspension. */
-  unbanUser: (key: string, userId: string) =>
-    adminRequest<AdminUserDetail>(key, `/admin/users/${userId}/unban`, {
-      method: "POST",
-      body: {},
-    }),
-
-  /** A customer's suspension history, newest first. */
-  userModeration: (key: string, userId: string) =>
-    adminRequest<AdminModerationEvent[]>(key, `/admin/users/${userId}/moderation`),
 
   /** Rider disputes, newest first, optionally filtered by review status. */
   disputes: (

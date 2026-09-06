@@ -3,7 +3,7 @@ import { AdminConsole } from "@/components/admin/console";
 
 export const metadata: Metadata = {
   title: "Admin console",
-  description: "OkadaDrop operations console — live orders and driver onboarding.",
+  description: "OkadaDrop's Fleet OS platform console — provision fleets, bill them, and support their operation.",
   // Internal operations surface: never index it, and don't follow into it.
   robots: { index: false, follow: false },
 };

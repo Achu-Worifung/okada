@@ -30,7 +30,7 @@ import {
 const PAGE = 20;
 
 const VERIFY_FILTERS: { id: VerificationStatus | ""; label: string }[] = [
-  { id: "", label: "All drivers" },
+  { id: "", label: "All riders" },
   { id: "pending", label: "Awaiting review" },
   { id: "action_needed", label: "Action needed" },
   { id: "approved", label: "Approved" },
@@ -45,12 +45,12 @@ const DOC_LABELS: Record<string, string> = {
 };
 
 /**
- * The driver roster and onboarding queue: search and page the full roster from
+ * The rider roster and onboarding queue: search and page the full roster from
  * the server, and (for the review workflow) narrow the visible page to a
- * verification state. Each driver expands to their submitted documents, viewable
+ * verification state. Each rider expands to their submitted documents, viewable
  * inline and approvable/rejectable in place.
  */
-export function DriversPanel({
+export function RidersPanel({
   adminKey,
   onAuthError,
   onReviewed,
@@ -72,7 +72,7 @@ export function DriversPanel({
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  // Drivers carry a region id, not a name — resolve them once for the roster.
+  // Riders carry a region id, not a name — resolve them once for the roster.
   useEffect(() => {
     let cancelled = false;
     adminApi
@@ -109,7 +109,7 @@ export function DriversPanel({
       setError(null);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 403) return onAuthError();
-      setError(caught instanceof ApiError ? caught.message : "Could not load drivers.");
+      setError(caught instanceof ApiError ? caught.message : "Could not load riders.");
     } finally {
       setBusy(false);
     }
@@ -145,7 +145,7 @@ export function DriversPanel({
             onChange={setQuery}
             placeholder="Search by name or phone"
           />
-          <RefreshButton onRefresh={load} busy={busy} label="Refresh drivers" />
+          <RefreshButton onRefresh={load} busy={busy} label="Refresh riders" />
         </div>
         <FilterChips
           options={VERIFY_FILTERS}
@@ -170,14 +170,14 @@ export function DriversPanel({
         <div className="mt-6">
           <EmptyState
             icon="users"
-            title="No drivers here"
-            body="No drivers match this view yet. Drivers appear once they switch to rider mode in the app."
+            title="No riders here"
+            body="No riders match this view yet. Riders appear once they switch to rider mode in the app."
           />
         </div>
       ) : (
         <ul className="mt-6 flex flex-col gap-3">
           {items.map((driver) => (
-            <DriverRow
+            <RiderRow
               key={driver.user_id}
               driver={driver}
               adminKey={adminKey}
@@ -203,7 +203,7 @@ export function DriversPanel({
   );
 }
 
-function DriverRow({
+function RiderRow({
   driver,
   adminKey,
   regionName,
@@ -244,7 +244,7 @@ function DriverRow({
         </span>
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 truncate text-body font-semibold text-ink">
-            <span className="truncate">{driver.name ?? "Unnamed driver"}</span>
+            <span className="truncate">{driver.name ?? "Unnamed rider"}</span>
             {driver.is_banned && (
               <span className="flex-none rounded-full bg-[#fdf3f2] px-2 py-0.5 text-micro font-bold text-[#a3211e]">
                 Banned
@@ -280,14 +280,14 @@ function DriverRow({
 
       {expanded && (
         <>
-          <DriverEarnings driver={driver} settings={settings} />
-          <DriverDocuments
+          <RiderEarnings driver={driver} settings={settings} />
+          <RiderDocuments
             driver={driver}
             adminKey={adminKey}
             onAuthError={onAuthError}
             onReviewed={onReviewed}
           />
-          <DriverModeration
+          <RiderModeration
             driver={driver}
             adminKey={adminKey}
             onAuthError={onAuthError}
@@ -304,7 +304,7 @@ function DriverRow({
  * different places — fares are per delivery, wages accrue per clocked shift
  * under the launch hourly-pay incentive — and payouts reconcile against both.
  */
-function DriverEarnings({
+function RiderEarnings({
   driver,
   settings,
 }: {
@@ -355,7 +355,7 @@ function DriverEarnings({
  * behind a confirm; a banned rider is knocked offline and blocked from taking
  * any new job until they're reinstated here.
  */
-function DriverModeration({
+function RiderModeration({
   driver,
   adminKey,
   onAuthError,
@@ -533,7 +533,7 @@ function EarningsCell({
   );
 }
 
-function DriverDocuments({
+function RiderDocuments({
   driver,
   adminKey,
   onAuthError,
@@ -565,7 +565,7 @@ function DriverDocuments({
 
       {driver.documents.length === 0 ? (
         <p className="rounded-field border border-dashed border-border bg-surface px-4 py-6 text-center text-small text-secondary">
-          This driver hasn&rsquo;t uploaded any documents yet.
+          This rider hasn&rsquo;t uploaded any documents yet.
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -724,7 +724,7 @@ function DocumentCard({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={255}
-            placeholder="Reason (shown to the driver)"
+            placeholder="Reason (shown to the rider)"
             autoFocus
             className="h-11 w-full rounded-field border border-border bg-surface px-3 text-small text-ink placeholder:text-muted focus:border-signal focus:outline-none focus-visible:border-signal focus-visible:outline-2 focus-visible:outline-signal focus-visible:outline-offset-2"
           />

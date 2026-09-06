@@ -21,11 +21,14 @@ import {
 const TITLE_MAX = 120;
 const BODY_MAX = 255;
 
+// "senders" is deliberately not offered here: every fleet has exactly one
+// sender, its own service account, which runs no app and holds no push
+// token. The enum and the backend audience query still support it — old log
+// entries can carry it — but there is no one left to compose a new send to.
 const TARGETS: { value: AnnouncementTarget; label: string }[] = [
   { value: "riders", label: "All riders" },
-  { value: "senders", label: "All senders" },
   { value: "region", label: "Riders in one region" },
-  { value: "all", label: "Everyone on the platform" },
+  { value: "all", label: "Everyone in the fleet" },
 ];
 
 type LoadState = "loading" | "ready" | "failed";
@@ -110,7 +113,7 @@ export function BroadcastPanel({
 
       <Panel
         title="Broadcasts"
-        description="Announcements sent to riders and senders — each one lands in the recipient's in-app inbox and on their phone when push is configured. Nothing here can be recalled."
+        description="Announcements sent to this fleet's riders — each one lands in the recipient's in-app inbox and on their phone when push is configured. Nothing here can be recalled."
         action={
           <div className="flex items-center gap-2">
             <RefreshButton

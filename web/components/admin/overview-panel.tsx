@@ -8,8 +8,9 @@ import type {
 } from "@/lib/admin-api";
 
 /**
- * The landing view: headline counters plus a proportional breakdown of every
- * order by its current lifecycle state.
+ * A fleet's operational snapshot: headline counters plus a proportional
+ * breakdown of every job by its current lifecycle state. Only shown while
+ * supporting a fleet — see `AdminConsole`.
  */
 export function OverviewPanel({
   data,
@@ -40,7 +41,7 @@ export function OverviewPanel({
             icon="bike"
             label="Riders online"
             value={data.online_riders}
-            sub={`${data.total_riders} total drivers`}
+            sub={`${data.total_riders} total riders`}
           />
           <StatCard
             icon="shield"
@@ -49,7 +50,7 @@ export function OverviewPanel({
             sub={
               data.action_needed_drivers > 0
                 ? `${data.action_needed_drivers} need action`
-                : "Driver documents"
+                : "Rider documents"
             }
             tone={data.pending_verifications > 0 ? "warn" : "neutral"}
           />
@@ -58,7 +59,7 @@ export function OverviewPanel({
         <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatCard
             icon="package"
-            label="Orders today"
+            label="Jobs today"
             value={data.deliveries_today}
             sub={`${data.total_deliveries} all-time`}
           />
@@ -66,7 +67,7 @@ export function OverviewPanel({
             icon="wallet"
             label="Revenue today"
             value={money(data.revenue_today)}
-            sub="Delivered orders"
+            sub="Delivered jobs"
             tone="signal"
           />
           <StatCard
@@ -79,31 +80,26 @@ export function OverviewPanel({
             icon="star"
             label="Average fare"
             value={money(data.average_fare)}
-            sub="Per delivered order"
+            sub="Per delivered job"
           />
         </div>
 
-        {/* Who's on the platform, as opposed to what's moving on it. Growth and
+        {/* The rider roster, as opposed to what's moving on it. Growth and
             suspensions are the two numbers an operator checks without having to
-            open the roster. */}
-        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard
-            icon="users"
-            label="Customers"
-            value={data.total_senders}
-            sub={`${data.total_users} accounts in all`}
-          />
+            open the roster. There is no customer roster to show alongside it —
+            every job on this fleet books under its own service account. */}
+        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
           <StatCard
             icon="bike"
-            label="Drivers"
+            label="Riders"
             value={data.total_riders}
             sub={`${data.online_riders} online now`}
           />
           <StatCard
             icon="plus"
-            label="Joined today"
+            label="Riders joined today"
             value={data.new_users_today}
-            sub="New accounts, both sides"
+            sub="New accounts"
             tone={data.new_users_today > 0 ? "signal" : "neutral"}
           />
           <StatCard
@@ -142,10 +138,10 @@ export function OverviewPanel({
         </div>
       </section>
 
-      <section className="mt-10" aria-label="Orders by status">
-        <h2 className="text-heading text-ink">Orders by status</h2>
+      <section className="mt-10" aria-label="Jobs by status">
+        <h2 className="text-heading text-ink">Jobs by status</h2>
         <p className="mt-1 text-small text-secondary">
-          Every order on the platform, by the state it&rsquo;s in right now.
+          Every job this fleet has on the books, by the state it&rsquo;s in right now.
         </p>
         <StatusBreakdown breakdown={data.status_breakdown} total={data.total_deliveries} />
       </section>
@@ -173,7 +169,7 @@ function StatusBreakdown({
   if (total === 0) {
     return (
       <div className="mt-5 rounded-card border border-dashed border-border px-6 py-10 text-center text-small text-secondary">
-        No orders booked yet.
+        No jobs booked yet.
       </div>
     );
   }
