@@ -57,6 +57,28 @@ export async function POST(request: Request) {
   }
 
   const store = await cookies();
+
+  // This browser can arrive here already holding a live session — a re-auth,
+  // a second sign-in after the tab sat idle, someone new at a shared machine.
+  // That old session is about to be overwritten below regardless, so end it
+  // on the backend too rather than leaving it live for up to a week: otherwise
+  // the Team page's session list shows the same browser twice, one row nobody
+  // can explain. Only after the *new* login has succeeded — a failed sign-in
+  // attempt must never cost someone their still-good session.
+  const previous = store.get(SESSION_COOKIE)?.value;
+  if (previous && previous !== token) {
+    try {
+      await fetch(`${API_BASE_URL}/fleet/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${previous}` },
+        cache: "no-store",
+      });
+    } catch {
+      // Best effort, same as sign-out below: a session we couldn't revoke
+      // here still expires on its own within the week.
+    }
+  }
+
   store.set(sessionCookie(token));
   // Deliberately not the token: the client gets who it signed in as, and
   // nothing it could replay. That is the entire reason this route exists.
