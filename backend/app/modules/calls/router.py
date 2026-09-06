@@ -11,6 +11,7 @@ import uuid
 from fastapi import APIRouter, Request, status
 
 from app.core.security import CurrentUserId
+from app.modules.billing.entitlements import require_feature
 from app.modules.calls.deps import CallServiceDep
 from app.modules.calls.schemas import (
     CallConnection,
@@ -20,8 +21,21 @@ from app.modules.calls.schemas import (
 
 router = APIRouter(tags=["calls"])
 
+# Masked calling is the clearest per-use cost in the system: Twilio Proxy
+# bills us for every minute two people spend on a call we brokered, so the
+# routes that can start or read one are gated on the plan (risk C2).
+#
+# The webhook below is deliberately **not** gated. Twilio calls it, not a
+# fleet, and it is how a finished call gets torn down — refusing it because
+# a tenant downgraded mid-call would leave a masked number live, which is
+# worse in every direction than the minute we were trying not to spend.
 
-@router.post("/deliveries/{delivery_id}/call", response_model=CallConnection)
+
+@router.post(
+    "/deliveries/{delivery_id}/call",
+    response_model=CallConnection,
+    dependencies=[require_feature("masked_calls")],
+)
 async def start_call(
     delivery_id: uuid.UUID,
     payload: CallRequest,
@@ -37,7 +51,8 @@ async def start_call(
 
 
 @router.post(
-    "/deliveries/{delivery_id}/call/sms", status_code=status.HTTP_204_NO_CONTENT
+    "/deliveries/{delivery_id}/call/sms",
+    dependencies=[require_feature("masked_calls")], status_code=status.HTTP_204_NO_CONTENT
 )
 async def call_sms_fallback(
     delivery_id: uuid.UUID,
@@ -49,7 +64,11 @@ async def call_sms_fallback(
     await service.notify_sms(delivery_id, user_id, payload)
 
 
-@router.get("/deliveries/{delivery_id}/calls", response_model=list[CallSessionRead])
+@router.get(
+    "/deliveries/{delivery_id}/calls",
+    response_model=list[CallSessionRead],
+    dependencies=[require_feature("masked_calls")],
+)
 async def list_calls(
     delivery_id: uuid.UUID,
     user_id: CurrentUserId,

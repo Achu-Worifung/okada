@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Notice } from "@/components/developers/ui";
+import { Notice } from "@/components/ui";
 import {
   DeliveryStatusPill,
   EmptyState,
@@ -13,7 +13,7 @@ import {
   TrackingRefChip,
   money,
   relativeTime,
-} from "@/components/admin/ui";
+} from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,

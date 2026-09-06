@@ -1,14 +1,17 @@
-"""The programmatic Partner API.
+"""The programmatic Fleet API.
 
 Thin routes authenticated by an API key (`Authorization: Bearer sk_live_…`). They
-resolve the partner to its service-account user and delegate to the very same
-services the mobile app uses, so partner deliveries behave — and are owner-scoped
-— exactly like a sender's.
+resolve the caller to its service-account user and delegate to the very same
+services the rider app uses, so API-booked jobs behave — and are owner-scoped —
+exactly like console-booked ones.
 
-The one place partner behaviour deliberately parts from the app's is billing:
-see :func:`_resolve_billing`. Deliveries are prepaid and there is no human on
-this side of the request to finish a hosted checkout, so a booking must resolve
-to an account registered under ``/partner/payment-methods``.
+**The economics here are inverted from what this module used to do**, and that
+inversion is the whole pivot. A "partner" was a *shipper*: it booked onto our
+rider fleet and prepaid us through our own Paystack account, which made us the
+courier in all but name. A partner is now a *fleet*: it brings its own riders,
+its own licence and its own customers, and it settles with them directly. We
+never see the fare, so there is nothing here to charge and no payment method to
+register — see :func:`_resolve_billing`.
 """
 from __future__ import annotations
 
@@ -17,8 +20,8 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import GeoProviderDep, PaginationDep, PaystackProviderDep
-from app.core.exceptions import AppError, NotFoundError
+from app.core.deps import GeoProviderDep, PaginationDep
+from app.core.exceptions import AppError
 from app.core.security import DbSession
 from app.modules.api_keys.deps import (
     ApiKeyServiceDep,
@@ -30,9 +33,6 @@ from app.modules.api_keys.schemas import WebhookConfigRead, WebhookConfigUpdate
 from app.modules.deliveries.router import DeliveryServiceDep, UserServiceDep
 from app.modules.deliveries.schemas import DeliveryCreate, DeliveryRead
 from app.modules.enums import PaymentMethod
-from app.modules.payment_methods.repository import SavedPaymentMethodRepository
-from app.modules.payment_methods.schemas import PaymentMethodCreate, PaymentMethodRead
-from app.modules.payment_methods.service import add_for_user, default_for_user
 from app.modules.pricing.router import PricingServiceDep
 from app.modules.pricing.schemas import FareQuote, QuoteByCoordsRequest
 from app.providers.maps.base import GeoPoint
@@ -84,42 +84,29 @@ async def create_delivery(
 async def _resolve_billing(
     payload: DeliveryCreate, partner: Partner, session: AsyncSession
 ) -> None:
-    """Point a booking at the Mobile Money account the partner registered.
+    """Settle how this job is paid for — which, from our side, is "not by us".
 
-    Two rules, both following from deliveries being prepaid.
+    The fleet's rider collects at the door and the fleet reconciles that against
+    its own books, so every API booking is recorded as ``CASH``: a bookkeeping
+    fact about money that moved between two other parties, not a transaction we
+    are party to. This is the opposite of the rule that used to live here, which
+    *refused* cash and demanded a prepaid Mobile Money account in our Paystack
+    balance — the single most licence-triggering behaviour in the codebase.
 
-    ``cash`` is refused. Riders carry no money and collect nothing at the door,
-    so a cash booking is a delivery that would be ridden and never paid for —
-    ``PaymentMethod.CASH`` survives in the enum for rows written before that was
-    settled, not as something bookable.
-
-    A Mobile Money booking must resolve to a saved account. In the app it need
-    not: a sender naming none gets a Paystack hosted checkout and finishes it on
-    their phone. A partner has nobody to send to a checkout page — this is a
-    server talking to a server — so the transaction would sit unpaid behind a
-    delivery already out with a rider. It resolves either explicitly or by
-    falling back to the account default, and is refused when there is neither.
+    An explicit ``paystack`` is refused rather than quietly downgraded. A caller
+    asking us to take a card is working from the old contract, and silently
+    booking the job as cash would leave them believing a fare had been collected
+    when none had. Fail loudly and say why.
     """
-    if payload.payment_method is PaymentMethod.CASH:
+    if payload.payment_method is not PaymentMethod.CASH:
         raise AppError(
-            "Deliveries are prepaid — riders do not collect cash. Book with "
-            "payment_method 'paystack' against a registered Mobile Money "
-            "account."
+            "This API no longer collects fares. Your fleet's rider collects "
+            "from your customer and you settle with them directly — book with "
+            "payment_method 'cash', which records the amount for your records "
+            "without any money passing through us."
         )
-    if payload.payment_method_id is not None:
-        # Left as given — DeliveryService checks it belongs to this account and
-        # 404s if it names a stranger's.
-        return
-    default = await default_for_user(
-        SavedPaymentMethodRepository(session), partner.user_id
-    )
-    if default is None:
-        raise AppError(
-            "No Mobile Money account is registered on this partner account. "
-            "Add one with POST /partner/payment-methods, or name one with "
-            "payment_method_id."
-        )
-    payload.payment_method_id = default.id
+    # Nothing to resolve: no saved account, no charge, no custody.
+    payload.payment_method_id = None
 
 
 @router.get("/deliveries", response_model=list[DeliveryRead])
@@ -148,50 +135,6 @@ async def cancel_delivery(
 ) -> DeliveryRead:
     delivery = await service.cancel(delivery_id, partner.user_id)
     return DeliveryRead.model_validate(delivery)
-
-
-@router.get("/payment-methods", response_model=list[PaymentMethodRead])
-async def list_payment_methods(
-    partner: PartnerDep, session: DbSession
-) -> list[PaymentMethodRead]:
-    """The Mobile Money accounts this partner can be debited from, default first."""
-    methods = await SavedPaymentMethodRepository(session).list_for_user(
-        partner.user_id
-    )
-    return [PaymentMethodRead.model_validate(method) for method in methods]
-
-
-@router.post(
-    "/payment-methods",
-    response_model=PaymentMethodRead,
-    status_code=status.HTTP_201_CREATED,
-)
-async def add_payment_method(
-    payload: PaymentMethodCreate,
-    partner: PartnerDep,
-    session: DbSession,
-    paystack: PaystackProviderDep,
-) -> PaymentMethodRead:
-    """Register a Mobile Money account to pay for this account's deliveries."""
-    method = await add_for_user(
-        SavedPaymentMethodRepository(session),
-        partner.user_id,
-        payload,
-        paystack=paystack,
-    )
-    return PaymentMethodRead.model_validate(method)
-
-
-@router.delete("/payment-methods/{method_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_payment_method(
-    method_id: uuid.UUID, partner: PartnerDep, session: DbSession
-) -> None:
-    """Remove an account. Deliveries already booked against it are unaffected."""
-    repository = SavedPaymentMethodRepository(session)
-    method = await repository.get_for_user(method_id, partner.user_id)
-    if method is None:
-        raise NotFoundError("Payment method not found.")
-    await repository.delete(method)
 
 
 @router.get("/webhook", response_model=WebhookConfigRead)

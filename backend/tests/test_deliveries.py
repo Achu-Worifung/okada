@@ -215,3 +215,28 @@ async def test_rate_delivery_out_of_range_rejected(
         headers=auth_headers,
     )
     assert response.status_code == 422
+
+
+async def test_a_delivery_cannot_be_booked_for_nobody(
+    client: AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    """``max_length`` without ``min_length`` let an empty string through.
+
+    Not a validation nicety: a booking with no recipient name is a rider at a
+    door with a parcel for nobody, and one with no address is a rider with
+    nowhere to go. It reached here through every path — the app, the Partner
+    API and the console's CSV import alike — and was found by making the
+    console's own validator agree with this one.
+    """
+    for field in (
+        "recipient_name",
+        "recipient_phone",
+        "pickup_address",
+        "dropoff_address",
+    ):
+        refused = await client.post(
+            "/api/v1/deliveries",
+            json={**_BOOKING, field: ""},
+            headers=auth_headers,
+        )
+        assert refused.status_code == 422, (field, refused.text)

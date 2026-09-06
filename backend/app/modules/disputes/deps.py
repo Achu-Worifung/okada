@@ -11,7 +11,7 @@ from app.modules.disputes.repository import DisputeRepository
 from app.modules.disputes.service import DisputeService
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
-from app.modules.platform.runtime import RuntimeSettingsDep
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.providers.payments_paystack.factory import build_paystack_provider
 
 

@@ -1,7 +1,7 @@
-import { PhoneFrame, TrackingScreen } from "@/components/app-screens";
+import { ConsoleBoard, PhoneFrame, TrackingScreen } from "@/components/app-screens";
 import { Icon } from "@/components/icons";
-import { StoreBadges } from "@/components/store-badges";
-import { hero, screens } from "@/content/site";
+import Link from "next/link";
+import { hero } from "@/content/site";
 
 export function Hero() {
   return (
@@ -11,7 +11,7 @@ export function Hero() {
     >
       <Backdrop />
 
-      <div className="page relative grid items-center gap-x-16 gap-y-14 pt-28 pb-14 sm:pt-32 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.78fr)] lg:pt-36 lg:pb-20">
+      <div className="page relative grid items-center gap-x-16 gap-y-16 pt-28 pb-14 sm:pt-32 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.04fr)] lg:pt-36 lg:pb-24">
         <div>
           <p className="reveal inline-flex items-center gap-2.5 rounded-full border border-field-line bg-field-raise px-3.5 py-1.5 text-micro font-bold tracking-[0.02em] text-on-field-secondary">
             <span className="relative flex h-2 w-2" aria-hidden="true">
@@ -41,7 +41,15 @@ export function Hero() {
             className="reveal mt-9 flex flex-wrap items-center gap-3"
             style={{ "--i": 3 } as React.CSSProperties}
           >
-            <StoreBadges variant="light" />
+            {/* App-store badges went with the consumer product. A fleet owner
+                does not download anything — they talk to somebody and get a
+                console with their name on it. */}
+            <Link
+              href="/contact"
+              className="inline-flex h-14 items-center rounded-[13px] bg-signal-bright px-6 text-body font-bold text-field transition-transform duration-200 hover:scale-[1.02] active:scale-[0.99]"
+            >
+              Book a walkthrough
+            </Link>
             <a
               href="#features"
               className="group inline-flex h-14 items-center gap-2 rounded-[13px] border border-field-line-hi px-5 text-body font-bold text-on-field transition-colors duration-200 hover:border-signal-bright hover:text-signal-bright"
@@ -77,19 +85,33 @@ export function Hero() {
           </ul>
         </div>
 
-        <div className="reveal relative mx-auto w-full max-w-[272px] lg:max-w-[300px]" style={{ "--i": 2 } as React.CSSProperties}>
+        <div
+          className="reveal relative mx-auto w-full max-w-[440px] sm:max-w-[540px] lg:max-w-none lg:pr-4"
+          style={{ "--i": 2 } as React.CSSProperties}
+        >
           {/* The Signal Glow, scaled up. The one shadow the brand allows. */}
           <div
-            className="pointer-events-none absolute -inset-14 -z-10 opacity-70"
+            className="pointer-events-none absolute -inset-16 -z-10 opacity-70"
             style={{
               background:
-                "radial-gradient(closest-side, rgba(61,217,139,0.32), rgba(61,217,139,0) 72%)",
+                "radial-gradient(closest-side, rgba(61,217,139,0.30), rgba(61,217,139,0) 72%)",
             }}
             aria-hidden="true"
           />
-          <PhoneFrame priority label={screens.items[3].alt}>
-            <TrackingScreen />
-          </PhoneFrame>
+          {/* The board, because that is what a fleet is buying: their own
+              riders on a screen and the queue their dispatcher works. */}
+          <ConsoleBoard />
+          {/* Secondary, on wide viewports: the tracking screen their
+              customer opens — in the fleet's name, not ours. Sits over the
+              map's bottom corner so the queue stays fully legible. */}
+          <div className="pointer-events-none absolute -bottom-16 -left-6 hidden w-[140px] drop-shadow-xl lg:block xl:-left-10 xl:w-[154px]">
+            <PhoneFrame
+              priority
+              label="A recipient's tracking screen carrying the fleet's name: the rider's marker moving along the route, the delivery In transit arriving 10:47, with Rider found and Picked up already complete."
+            >
+              <TrackingScreen />
+            </PhoneFrame>
+          </div>
         </div>
       </div>
 

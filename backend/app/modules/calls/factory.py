@@ -25,6 +25,7 @@ def build_call_service(session: AsyncSession, settings: Settings) -> CallService
         provider=build_call_provider(settings),
         sms_sender=build_sms_sender(settings),
         session_ttl_s=settings.call_session_ttl_s,
+        settings=settings,
     )
 
 

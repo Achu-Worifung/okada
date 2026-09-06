@@ -1,7 +1,7 @@
 import { Icon } from "@/components/icons";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 
 /**
  * Shell for the site's signed-in tools — the pages that are a tool rather than

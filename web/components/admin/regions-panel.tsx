@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Notice } from "@/components/developers/ui";
-import { Panel, RefreshButton, Toggle, UpdatedStamp } from "@/components/admin/ui";
+import { Button, Notice } from "@/components/ui";
+import { Panel, RefreshButton, Toggle, UpdatedStamp } from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,
   adminApi,
   type AdminRegion,
-  type PlatformSettings,
+  type TenantSettings,
 } from "@/lib/admin-api";
 
 /**
@@ -25,7 +25,7 @@ export function RegionsPanel({
 }: {
   adminKey: string;
   onAuthError: () => void;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
 }) {
   const [regions, setRegions] = useState<AdminRegion[] | null>(null);
   const [readAt, setReadAt] = useState<Date | null>(null);

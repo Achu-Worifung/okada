@@ -4,14 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BroadcastPanel } from "@/components/admin/broadcast-panel";
 import { DisputesPanel } from "@/components/admin/disputes-panel";
 import { DriversPanel } from "@/components/admin/drivers-panel";
+import { FleetsPanel } from "@/components/admin/fleets-panel";
 import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
 import { RegionsPanel } from "@/components/admin/regions-panel";
-import { SellersPanel } from "@/components/admin/sellers-panel";
-import { SettingsPanel } from "@/components/admin/settings-panel";
+import { SettingsPanel } from "@/components/console/settings-panel";
+import { TenantSwitcher } from "@/components/admin/tenant-switcher";
+import { BillingPanel } from "@/components/admin/billing-panel";
 import { UsersPanel } from "@/components/admin/users-panel";
-import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/admin/ui";
+import { Tabs, tabButtonId, tabPanelId, type TabSpec } from "@/components/console/ui";
 import { Icon, SomaMark } from "@/components/icons";
 import {
   ApiError,
@@ -20,7 +22,7 @@ import {
   readAdminKey,
   writeAdminKey,
   type AdminOverview,
-  type PlatformSettings,
+  type TenantSettings,
 } from "@/lib/admin-api";
 
 type Tab =
@@ -28,10 +30,11 @@ type Tab =
   | "orders"
   | "drivers"
   | "users"
-  | "sellers"
   | "disputes"
+  | "fleets"
   | "regions"
   | "broadcast"
+  | "billing"
   | "settings";
 
 const OVERVIEW_POLL_MS = 15000;
@@ -48,9 +51,18 @@ const OVERVIEW_POLL_MS = 15000;
 export function AdminConsole() {
   const [adminKey, setAdminKey] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [restoring, setRestoring] = useState(true);
+  /**
+   * Bumped when the console switches into a different fleet.
+   *
+   * Used as a React `key` on the panel container, so every panel unmounts and
+   * remounts and therefore re-fetches. Nothing on screen may survive a switch:
+   * a roster left over from the previous fleet, sitting under a banner naming
+   * the new one, is the single worst thing this console could show.
+   */
+  const [epoch, setEpoch] = useState(0);
 
   const signOut = useCallback(() => {
     writeAdminKey(null);
@@ -113,10 +125,11 @@ export function AdminConsole() {
 
   // Re-read on every tab change rather than once per session: the settings
   // colour three other tabs, one shared key means a second operator can change
-  // them under you, and it's one small request.
+  // them under you, and it's one small request. `epoch` is in here too — after
+  // a switch these are a different fleet's rate card.
   useEffect(() => {
     if (adminKey) refreshSettings(adminKey);
-  }, [adminKey, tab, refreshSettings]);
+  }, [adminKey, tab, epoch, refreshSettings]);
 
   // Poll headline metrics so the badges track reality.
   const keyRef = useRef<string | null>(null);
@@ -127,7 +140,9 @@ export function AdminConsole() {
       if (keyRef.current) refreshOverview(keyRef.current);
     }, OVERVIEW_POLL_MS);
     return () => window.clearInterval(id);
-  }, [adminKey, refreshOverview]);
+    // `epoch` restarts the poll after a switch, so the headline numbers stop
+    // describing the fleet we just left.
+  }, [adminKey, epoch, refreshOverview]);
 
   function onUnlocked(key: string) {
     writeAdminKey(key);
@@ -184,7 +199,6 @@ export function AdminConsole() {
               badgeLabel: "drivers to review",
             },
             { id: "users", label: "Customers", icon: "users" },
-            { id: "sellers", label: "Sellers", icon: "grid" },
             {
               id: "disputes",
               label: "Disputes",
@@ -192,8 +206,10 @@ export function AdminConsole() {
               badge: badges.disputes,
               badgeLabel: "disputes to review",
             },
-            { id: "regions", label: "Regions", icon: "pin", startsGroup: true },
+            { id: "fleets", label: "Fleets", icon: "route", startsGroup: true },
+            { id: "regions", label: "Regions", icon: "pin" },
             { id: "broadcast", label: "Broadcasts", icon: "signal" },
+            { id: "billing", label: "Billing", icon: "receipt" },
             { id: "settings", label: "Settings", icon: "wallet" },
           ] satisfies TabSpec<Tab>[]
         }
@@ -201,7 +217,13 @@ export function AdminConsole() {
         onChange={setTab}
       />
 
+      {/* Above the panels, not inside a tab: which company these screens are
+          about is not a setting to go and find, it is context for all of
+          them. */}
+      <TenantSwitcher adminKey={adminKey} onSwitched={() => setEpoch((n) => n + 1)} />
+
       <div
+        key={epoch}
         role="tabpanel"
         id={tabPanelId(tab)}
         aria-labelledby={tabButtonId(tab)}
@@ -234,15 +256,15 @@ export function AdminConsole() {
             onModerated={() => refreshOverview(adminKey)}
           />
         )}
-        {tab === "sellers" && (
-          <SellersPanel adminKey={adminKey} onAuthError={signOut} />
-        )}
         {tab === "disputes" && (
           <DisputesPanel
             adminKey={adminKey}
             onAuthError={signOut}
             onResolved={() => refreshOverview(adminKey)}
           />
+        )}
+        {tab === "fleets" && (
+          <FleetsPanel adminKey={adminKey} onAuthError={signOut} />
         )}
         {tab === "regions" && (
           <RegionsPanel
@@ -258,9 +280,15 @@ export function AdminConsole() {
             overview={overview}
           />
         )}
+        {tab === "billing" && <BillingPanel adminKey={adminKey} />}
         {tab === "settings" && (
           <SettingsPanel
-            adminKey={adminKey}
+            // Our lock: the shared admin key, on whichever tenant is bound.
+            source={{
+              read: () => adminApi.settings(adminKey),
+              update: (patch) => adminApi.updateSettings(adminKey, patch),
+              history: () => adminApi.settingsHistory(adminKey),
+            }}
             onAuthError={signOut}
             onSaved={setSettings}
           />

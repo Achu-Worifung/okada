@@ -10,6 +10,8 @@ from __future__ import annotations
 import uuid
 from typing import Protocol
 
+from app.core.tenancy import active_tenant_id
+
 
 class WebhookEmitter(Protocol):
     def emit(self, delivery_id: uuid.UUID, status: str) -> None: ...
@@ -21,8 +23,11 @@ class CeleryWebhookEmitter:
     def emit(self, delivery_id: uuid.UUID, status: str) -> None:
         from app.core.celery_app import celery_app
 
+        # The tenant rides along with the message, like every other enqueue:
+        # the worker has no request to infer it from.
         celery_app.send_task(
-            "webhooks.emit_delivery", args=[str(delivery_id), status]
+            "webhooks.emit_delivery",
+            args=[str(delivery_id), status, str(active_tenant_id())],
         )
 
 

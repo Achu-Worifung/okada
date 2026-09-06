@@ -8,7 +8,11 @@ from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from app.core.exceptions import NotFoundError
-from app.modules.admin.repository import ACTIVE_STATUSES, AdminRepository
+from app.modules.admin.repository import (
+    ACTIVE_STATUSES,
+    AdminRepository,
+    DeliveryStatusFilter,
+)
 from app.modules.admin.schemas import (
     AdminDeliveryDetail,
     AdminDeliveryEvent,
@@ -142,7 +146,7 @@ class AdminService:
     async def list_deliveries(
         self,
         *,
-        status: DeliveryStatus | None,
+        status: DeliveryStatusFilter,
         query: str | None,
         limit: int,
         offset: int,

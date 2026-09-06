@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin, _utcnow
+from app.core.tenancy import TenantScoped
 from app.modules.enums import (
     DeliveryStatus,
     PackageSize,
@@ -19,7 +20,7 @@ from app.modules.enums import (
 )
 
 
-class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class Delivery(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "deliveries"
 
     sender_id: Mapped[uuid.UUID] = mapped_column(
@@ -50,7 +51,15 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     package_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     recipient_name: Mapped[str] = mapped_column(String(120), nullable=False)
     recipient_phone: Mapped[str] = mapped_column(String(20), nullable=False)
-    scheduled_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Timezone-aware like every other timestamp in the schema. It was naive
+    # until migration 0052, which meant PostgreSQL refused to compare it with an
+    # aware ``now()`` — a 500 on the exceptions endpoint's "late" bucket that
+    # SQLite could not reproduce, and a Celery ETA
+    # (``_enqueue_dispatch_after_commit``) with no offset for a fleet the app
+    # does not run in the timezone of.
+    scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Lifecycle
     status: Mapped[DeliveryStatus] = mapped_column(
@@ -123,7 +132,7 @@ class Delivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
-class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
+class DeliveryEvent(TenantScoped, UUIDPrimaryKeyMixin, Base):
     """An append-only status/location entry powering live tracking and audit."""
 
     __tablename__ = "delivery_events"
@@ -144,7 +153,7 @@ class DeliveryEvent(UUIDPrimaryKeyMixin, Base):
     delivery: Mapped[Delivery] = relationship(back_populates="events")
 
 
-class DeliveryStop(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class DeliveryStop(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One earlier drop-off in a multi-stop delivery — its own recipient,
     package and location. Visited in ``sequence`` order before the delivery's
     final destination (the parent's dropoff_* fields)."""

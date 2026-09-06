@@ -1,7 +1,7 @@
 /**
  * The browser's client for the OkadaDrop backend.
  *
- * Only the developer portal talks to the API — every other page on this site is
+ * Only the fleet console talks to the API — every other page on this site is
  * static. It points at the same REST base the mobile app uses
  * (`API_BASE_URL` there, `NEXT_PUBLIC_API_BASE_URL` here), so one running
  * backend serves the app, the Partner API and this dashboard.
@@ -10,8 +10,26 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
-/** Where the session token lives. Deliberately not a cookie: it is only ever
- *  read by this page's own JavaScript, never sent to the Next server. */
+/**
+ * Where the *partner portal's* session token lives.
+ *
+ * These stay, and the pivot plan was wrong to say they would go. Slice 8's
+ * plan promised deleting them "once the console screens replace them" — and the
+ * console screens did, with an httpOnly cookie the browser cannot read (see
+ * `lib/session.ts`). But `components/developers/dashboard.tsx` is the *partner*
+ * portal, which the pivot keeps and re-scopes to shippers, and a shipper's
+ * dashboard is a client-held bearer token by design: it is the same credential
+ * their server sends, held by the same person, and there is nothing for a
+ * server-side session to protect that a key in their own hands does not.
+ *
+ * The distinction worth keeping straight: a *fleet operator's* console session
+ * is opaque, revocable and never readable by JavaScript, because removing a
+ * dispatcher has to take effect on their next request. A *partner's* API
+ * credential is theirs to hold.
+ *
+ * Deliberately not a cookie: it is only ever read by this page's own
+ * JavaScript, never sent to the Next server.
+ */
 const TOKEN_KEY = "soma.developer.token";
 
 export function readToken(): string | null {
@@ -41,6 +59,16 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    /**
+     * The `details` object from the backend's error envelope.
+     *
+     * Carried because some errors are not one sentence. The CSV import
+     * refuses a whole file and returns `details.errors` — a row, a field and
+     * a message for each bad line — and dropping it left the console saying
+     * "fix these rows and upload again" with no rows named, which is the
+     * least useful possible version of a per-row error report.
+     */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -171,13 +199,18 @@ export type VerificationSent = {
 };
 
 /** Which portal a confirmation link belongs to. Carried in the link's query
- *  string, because one `/verify-email` page serves both dashboards. */
-export type VerifyAudience = "developer" | "seller";
+ *  string. One audience today; the discriminator stays because the backend
+ *  sends it and the next portal — a fleet owner inviting a dispatcher — needs
+ *  exactly this shape again. */
+export type VerifyAudience = "fleet";
 
 export type AuthResponse = {
   access_token: string;
   token_type: string;
-  developer: Developer;
+  // The backend calls this `user` (FleetAuthResponse.user) — the same shape
+  // `/fleet/me` returns bare. It is not `developer`: reading that key gave
+  // `undefined`, and the dashboard then crashed on `developer.email_verified`.
+  user: Developer;
 };
 
 export type ApiKey = {
@@ -212,18 +245,6 @@ export type Delivery = {
   dropoff_address: string;
   recipient_name: string;
   total_fare: number;
-  created_at: string;
-};
-
-export type MomoProvider = "mtn" | "vodafone" | "airteltigo";
-
-/** A Mobile Money account a partner's deliveries are debited from. */
-export type PaymentMethod = {
-  id: string;
-  provider: MomoProvider;
-  phone: string;
-  account_name: string;
-  is_default: boolean;
   created_at: string;
 };
 
@@ -292,6 +313,21 @@ export type PublicTracking = {
   rider: TrackingRider | null;
   events: TrackingEvent[];
   stops: TrackingStop[];
+  /**
+   * Whose delivery this is.
+   *
+   * The page a recipient opens belongs to the fleet, not to us — they are the
+   * customer of our customer's customer and have no reason to have heard of
+   * us. Carried on this payload rather than fetched separately because the
+   * endpoint has already resolved the fleet in order to read the delivery.
+   */
+  fleet: {
+    slug: string;
+    display_name: string;
+    logo_url: string | null;
+    primary_color: string | null;
+    support_phone: string | null;
+  } | null;
 };
 
 /** A delivery id, tolerant of a pasted "SOMA-xxxxxxxx" reference or a full
@@ -314,31 +350,31 @@ export const trackingApi = {
 
 export const developerApi = {
   register: (body: { email: string; password: string; company: string }) =>
-    apiRequest<AuthResponse>("/developer/register", { method: "POST", body }),
+    apiRequest<AuthResponse>("/fleet/register", { method: "POST", body }),
 
   login: (body: { email: string; password: string }) =>
-    apiRequest<AuthResponse>("/developer/login", { method: "POST", body }),
+    apiRequest<AuthResponse>("/fleet/login", { method: "POST", body }),
 
-  me: (token: string) => apiRequest<Developer>("/developer/me", { token }),
+  me: (token: string) => apiRequest<Developer>("/fleet/me", { token }),
 
   /** Spend a confirmation link. No session — the mail is routinely read on a
    *  different device from the one that signed up. */
   confirmEmail: (token: string) =>
-    apiRequest<Developer>("/developer/verify-email", {
+    apiRequest<Developer>("/fleet/verify-email", {
       method: "POST",
       body: { token },
     }),
 
   resendVerification: (token: string) =>
-    apiRequest<VerificationSent>("/developer/verify-email/send", {
+    apiRequest<VerificationSent>("/fleet/verify-email/send", {
       method: "POST",
       token,
     }),
 
-  listKeys: (token: string) => apiRequest<ApiKey[]>("/developer/keys", { token }),
+  listKeys: (token: string) => apiRequest<ApiKey[]>("/fleet/keys", { token }),
 
   createKey: (token: string, body: { label: string; webhook_url?: string | null }) =>
-    apiRequest<IssuedApiKey>("/developer/keys", { method: "POST", body, token }),
+    apiRequest<IssuedApiKey>("/fleet/keys", { method: "POST", body, token }),
 
   revokeKey: (token: string, id: string) =>
     apiRequest<ApiKey>(`/developer/keys/${id}`, { method: "DELETE", token }),
@@ -351,29 +387,7 @@ export const developerApi = {
     }),
 
   listDeliveries: (token: string) =>
-    apiRequest<Delivery[]>("/developer/deliveries?limit=10", { token }),
+    apiRequest<Delivery[]>("/fleet/deliveries?limit=10", { token }),
 
-  listPaymentMethods: (token: string) =>
-    apiRequest<PaymentMethod[]>("/developer/payment-methods", { token }),
 
-  addPaymentMethod: (
-    token: string,
-    body: {
-      provider: MomoProvider;
-      phone: string;
-      account_name: string;
-      is_default?: boolean;
-    },
-  ) =>
-    apiRequest<PaymentMethod>("/developer/payment-methods", {
-      method: "POST",
-      body,
-      token,
-    }),
-
-  deletePaymentMethod: (token: string, id: string) =>
-    apiRequest<void>(`/developer/payment-methods/${id}`, {
-      method: "DELETE",
-      token,
-    }),
 };

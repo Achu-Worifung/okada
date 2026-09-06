@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, SomaMark } from "@/components/icons";
 import { nav, site } from "@/content/site";
@@ -54,7 +55,7 @@ export function SiteHeader({
       }`}
     >
       <div className="page flex h-20 items-center justify-between gap-6">
-        <a
+        <Link
           href="/#top"
           className="flex items-center gap-2.5 rounded-md py-2"
           aria-label={`${site.name} — home`}
@@ -63,7 +64,7 @@ export function SiteHeader({
           <span className="text-[1.375rem] font-extrabold tracking-[-0.035em]">
             {site.name}
           </span>
-        </a>
+        </Link>
 
         <nav aria-label="Primary" className="hidden lg:block">
           <ul className="flex items-center gap-8">
@@ -86,16 +87,16 @@ export function SiteHeader({
         </nav>
 
         <div className="flex items-center gap-2">
-          <a
-            href="/#download"
+          <Link
+            href="/contact"
             className={`hidden h-11 items-center rounded-button px-5 text-small font-bold transition-[transform,background-color] duration-200 ease-[var(--ease-out-quart)] active:scale-[0.97] sm:inline-flex ${
               light
                 ? "bg-signal-bright text-field hover:bg-[#5ce49f]"
                 : "bg-signal text-white hover:bg-[#00693c]"
             }`}
           >
-            Get the app
-          </a>
+            Book a walkthrough
+          </Link>
 
           <button
             type="button"
@@ -146,14 +147,14 @@ export function SiteHeader({
               </li>
             ))}
           </ul>
-          <a
-            href="/#download"
+          <Link
+            href="/contact"
             onClick={() => setOpen(false)}
             className="mt-4 flex h-14 items-center justify-center gap-2 rounded-button bg-signal text-body font-bold text-white shadow-[0_10px_22px_rgba(0,128,72,0.28)]"
           >
-            Get the app
+            Book a walkthrough
             <Icon name="arrowRight" size={20} strokeWidth={2.2} />
-          </a>
+          </Link>
         </nav>
       </div>
     </header>

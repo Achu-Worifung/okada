@@ -137,9 +137,30 @@ jobs:
       # that would have caught 0013 and 0022 before they shipped, so it is worth
       # doing — just not in the change that is restoring production.
 
-      - name: Downgrade back to the base revision
-        # A downgrade path that was never run is not a rollback plan.
-        run: uv run alembic downgrade base
+      # A downgrade path that was never run is not a rollback plan — but base
+      # is no longer a reachable target. 0038 drops the consumer marketplace,
+      # sixteen tables whose rows are gone; recreating them empty would be a
+      # fiction that passes this step while restoring nothing. The pivot is a
+      # deliberate one-way door, and the commit before it is what master is for.
+      #
+      # So the floor is 0038. Everything after it — the whole tenancy chain —
+      # still gets its downgrade exercised, which is what this step is for.
+      - name: Downgrade back to the pivot floor
+        run: uv run alembic downgrade 0038_drop_marketplace
+
+      # And straight back up, because a downgrade that leaves the schema unable
+      # to migrate forward again is not a rollback either.
+      - name: Migrate forward again
+        run: uv run alembic upgrade head
+
+      # Row-level security is the guarantee that a bug in the application layer
+      # returns zero rows instead of another fleet's rows. SQLite has no
+      # equivalent, so the fast unit job cannot test it at all — it runs here,
+      # against the database this job already has up.
+      - name: Tenant isolation at the database level
+        env:
+          TEST_POSTGRES_URL: postgresql+asyncpg://soma:soma@localhost:5432/soma
+        run: uv run pytest -q -m postgres
 
   web:
     needs: changes
@@ -159,6 +180,14 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      # Both new here. `next lint` had been declared since the site was built
+      # and never had a config to run against, so it silently did nothing —
+      # which mattered less when tsc guarded a static site, and matters now
+      # that there is a server, a session cookie and an authenticated proxy.
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
       - name: Build
         run: npm run build
         env:

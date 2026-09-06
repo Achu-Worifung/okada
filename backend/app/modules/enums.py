@@ -51,113 +51,27 @@ DELIVERY_TRANSITIONS: dict[DeliveryStatus, set[DeliveryStatus]] = {
         DeliveryStatus.CANCELLED,
         DeliveryStatus.EXPIRED,
     },
-    DeliveryStatus.ACCEPTED: {DeliveryStatus.PICKED_UP, DeliveryStatus.CANCELLED},
+    DeliveryStatus.ACCEPTED: {
+        DeliveryStatus.PICKED_UP,
+        DeliveryStatus.CANCELLED,
+        # Back to the pool. A dispatcher takes a job off a rider several times a
+        # day — the bike broke down, the rider has gone quiet, someone better
+        # placed came free — and cancelling is the wrong tool for it: it kills
+        # the job, its history and the recipient's tracking link, and forces a
+        # re-book under a reference nobody waiting has ever seen.
+        #
+        # Dispatcher-only, and that is enforced rather than assumed: see
+        # ``DeliveryService.unassign`` and the refusal in ``advance_by_rider``.
+        # A rider must not be able to drop work they no longer fancy back into
+        # the pool and keep their acceptance rate.
+        DeliveryStatus.PENDING,
+    },
     DeliveryStatus.PICKED_UP: {DeliveryStatus.IN_TRANSIT, DeliveryStatus.CANCELLED},
     DeliveryStatus.IN_TRANSIT: {DeliveryStatus.DELIVERED},
     DeliveryStatus.DELIVERED: set(),
     DeliveryStatus.CANCELLED: set(),
     DeliveryStatus.EXPIRED: set(),
 }
-
-
-class OrderStatus(StrEnum):
-    """Lifecycle of a marketplace order, from checkout to hand-off.
-
-    An order is placed (and paid) by a customer, worked through preparation by
-    the seller, and — once marked ready — spawns a delivery that carries it to
-    the customer. The tail states (``OUT_FOR_DELIVERY``, ``DELIVERED``) are
-    driven by the linked delivery's own lifecycle, so rider tracking is never
-    duplicated here.
-    """
-
-    PLACED = "placed"                    # paid, waiting for the seller to accept
-    ACCEPTED = "accepted"                # seller confirmed the order
-    PREPARING = "preparing"              # seller is putting it together
-    READY = "ready"                      # ready for pickup — a delivery is dispatched
-    OUT_FOR_DELIVERY = "out_for_delivery"  # a rider has the order (from the delivery)
-    DELIVERED = "delivered"              # completed (from the delivery)
-    CANCELLED = "cancelled"
-
-
-# Allowed forward transitions — the single source of truth for order lifecycle
-# rules, mirroring DELIVERY_TRANSITIONS.
-ORDER_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
-    OrderStatus.PLACED: {OrderStatus.ACCEPTED, OrderStatus.CANCELLED},
-    OrderStatus.ACCEPTED: {OrderStatus.PREPARING, OrderStatus.CANCELLED},
-    OrderStatus.PREPARING: {OrderStatus.READY, OrderStatus.CANCELLED},
-    OrderStatus.READY: {OrderStatus.OUT_FOR_DELIVERY, OrderStatus.CANCELLED},
-    OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED, OrderStatus.CANCELLED},
-    OrderStatus.DELIVERED: set(),
-    OrderStatus.CANCELLED: set(),
-}
-
-# Orders in these states can still be cancelled by the customer (before a rider
-# is carrying the goods).
-ORDER_CANCELLABLE_STATUSES: set[OrderStatus] = {
-    OrderStatus.PLACED,
-    OrderStatus.ACCEPTED,
-    OrderStatus.PREPARING,
-    OrderStatus.READY,
-}
-
-
-class StoreCategory(StrEnum):
-    """The marketplace taxonomy a store (and, optionally, an item) is filed under.
-
-    A fixed, code-owned taxonomy — small and stable enough not to need a table or
-    admin CRUD. Browse filters and "same-category" recommendations key off it.
-    If merchants ever need to define their own categories, this enum is the thing
-    that has to change (and a migration to a real table with it).
-    """
-
-    RESTAURANT = "restaurant"
-    GROCERY = "grocery"
-    PHARMACY = "pharmacy"
-    ELECTRONICS = "electronics"
-    FASHION = "fashion"
-    HOME = "home"
-    OTHER = "other"
-
-
-class AttributeType(StrEnum):
-    """How a catalog attribute's values are picked and drawn.
-
-    Unlike :class:`StoreCategory` — a fixed taxonomy the marketplace owns — an
-    attribute is defined by the seller ("Size", "Spice level", "Colour"), so the
-    *values* live in a table. This enum only says how the dashboard renders the
-    picker for them: a plain list, a row of colour swatches, or a free value
-    typed per variant.
-    """
-
-    SELECT = "select"
-    COLOR = "color"
-    TEXT = "text"
-
-
-class ReviewStatus(StrEnum):
-    """Moderation state of a store review.
-
-    Reviews are published immediately (``published``) but an operator can hide
-    one (``rejected``); ``pending`` exists for a future pre-moderation switch.
-    """
-
-    PENDING = "pending"
-    PUBLISHED = "published"
-    REJECTED = "rejected"
-
-
-class WaitlistRole(StrEnum):
-    """Which side of the marketplace a pre-launch signup is here for.
-
-    The three audiences the product actually serves. It is the one field that
-    decides what a launch invite says — a rider is told where to bring their
-    bike, a seller how to get their shop live, a buyer that the app is open —
-    so it is collected up front rather than inferred later.
-    """
-
-    BUYER = "buyer"
-    SELLER = "seller"
-    RIDER = "rider"
 
 
 class StopStatus(StrEnum):
@@ -205,14 +119,6 @@ class MomoProvider(StrEnum):
     MTN = "mtn"
     VODAFONE = "vodafone"
     AIRTELTIGO = "airteltigo"
-
-
-class PayoutStatus(StrEnum):
-    """Lifecycle of a rider withdrawal."""
-
-    PENDING = "pending"
-    SUCCESS = "success"
-    FAILED = "failed"
 
 
 class VerificationMethod(StrEnum):
@@ -285,14 +191,13 @@ class DocumentStatus(StrEnum):
 class EmailAudience(StrEnum):
     """Which kind of portal account an email verification belongs to.
 
-    Developer accounts and seller accounts are two separate tables that happen
-    to share a login shape, so one address can legitimately be both a partner
-    and a shop. The audience is what keeps those two verifications apart —
-    confirming a store's address must not silently unlock an API key.
+    One audience today. The discriminator stays because it costs nothing and the
+    next one — a fleet owner inviting a dispatcher — needs exactly this shape
+    again, and because a verification for one portal must never confirm an
+    address for another.
     """
 
-    DEVELOPER = "developer"
-    SELLER = "seller"
+    FLEET = "fleet"
 
 
 class VerificationStatus(StrEnum):
@@ -302,3 +207,157 @@ class VerificationStatus(StrEnum):
     PENDING = "pending"             # everything in, awaiting review
     ACTION_NEEDED = "action_needed"  # at least one document rejected
     APPROVED = "approved"
+
+
+class TenantStatus(StrEnum):
+    """Where a fleet is in its life with us.
+
+    ``PAST_DUE`` and ``SUSPENDED`` are not the same thing and the difference is
+    deliberate: a past-due fleet keeps dispatching and tracking for a grace
+    period, because a fleet whose customers' parcels are stranded over an
+    invoice dispute will never renew, and word travels fast in a small market.
+    Suspension blocks *new* bookings only — deliveries already in flight always
+    complete, whatever the tenant's billing state.
+    """
+
+    TRIAL = "trial"
+    ACTIVE = "active"
+    PAST_DUE = "past_due"
+    SUSPENDED = "suspended"
+    CHURNED = "churned"
+
+
+class BillingMode(StrEnum):
+    """Who invoices this fleet.
+
+    ``RESELLER`` short-circuits invoicing entirely: a Ghanaian reseller is the
+    merchant locally, collects in cedis through rails a non-resident cannot
+    reach, and remits to us. That single flag collapses the collection problem
+    (B1), Ghana VAT on non-resident digital services (A4), withholding tax (A5)
+    and permanent-establishment risk (A6) — so the code must never assume every
+    tenant has an invoice.
+    """
+
+    DIRECT = "direct"
+    RESELLER = "reseller"
+
+
+class PlanTier(StrEnum):
+    """What a fleet is paying for.
+
+    The ladder is not arbitrary. Everything above ``GROWTH`` unlocks something
+    that costs us real money per use — masked-call minutes, WhatsApp templates,
+    Google-grade geocoding, SMS on our own credentials — or real time, in the
+    case of business-hours support. ``STARTER`` is cheap precisely because the
+    fleet brings its own SMS and maps credentials and takes the free
+    Photon/OSRM geocoding path.
+    """
+
+    STARTER = "starter"
+    GROWTH = "growth"
+    PRO = "pro"
+    PRO_MAX = "pro_max"
+
+
+class BillingInterval(StrEnum):
+    """How often we invoice.
+
+    Quarterly and annual are first-class rather than a discount tier. Collection
+    from a Ghanaian SME is manual by design (bank transfer, not a card that the
+    bank re-blocks every few days), so fewer collection events is the point —
+    not a concession.
+    """
+
+    MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+    ANNUAL = "annual"
+
+
+class SenderIdStatus(StrEnum):
+    """Where a fleet's SMS sender ID is in mobile-network approval.
+
+    Ghanaian sender IDs need network approval — eleven characters, nothing
+    resembling a bank or a network — and it takes roughly four weeks. A fleet
+    promised its own brand that discovers this in week one has had a bad first
+    week, so onboarding starts the application at signature, messages fall back
+    to a generic ID meanwhile, and the console shows this status the whole time.
+    """
+
+    NONE = "none"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class FleetRole(StrEnum):
+    """What a person may do inside their fleet's console.
+
+    Three roles rather than a permission matrix, because a twenty-rider fleet in
+    Accra has an owner, the people who work the board, and whoever needs to look
+    without being able to break something. Anything finer would be configuration
+    nobody sets.
+
+    The column ships before the checks that read it: the console routes that
+    enforce it do not exist yet, and a role backfilled later onto live accounts
+    is a guess about who those people were.
+    """
+
+    #: Signed the contract. Billing, integrations, and adding or removing people.
+    OWNER = "owner"
+    #: Works the board — assigns jobs, manages riders, sends customer comms.
+    DISPATCHER = "dispatcher"
+    #: Reads everything, changes nothing.
+    VIEWER = "viewer"
+
+
+class UsageKind(StrEnum):
+    """What kind of provider call a metered event was.
+
+    Coarse on purpose: the question this answers is "where did the money go",
+    and a taxonomy finer than the invoice it is reconciled against is a
+    taxonomy nobody maintains.
+    """
+
+    SMS = "sms"
+    GEOCODE = "geocode"
+    CALL_MINUTE = "call_minute"
+
+
+class InvoiceStatus(StrEnum):
+    """Where an invoice stands.
+
+    ``PART_PAID`` is a first-class state rather than an error, and that is the
+    whole of Ghana's withholding tax in one enum member: a customer here
+    withholds tax at source and remits it to the GRA, so an invoice can be
+    settled in full while less than face value ever reaches our account. Coding
+    that as a shortfall would put every correctly-paying customer permanently in
+    arrears.
+    """
+
+    DRAFT = "draft"
+    OPEN = "open"
+    PAID = "paid"
+    PART_PAID = "part_paid"
+    VOID = "void"
+    UNCOLLECTIBLE = "uncollectible"
+
+
+class PaymentRail(StrEnum):
+    """How the money actually arrived.
+
+    Five of them, and card is one — never the assumption. Ghanaian banks disable
+    international online card payments by default and the setting resets, so a
+    product that assumes a card is a product that cannot be paid (risk B1).
+
+    ``BANK_TRANSFER`` is the default and always available: the invoice is
+    denominated in cedis, the transfer arrives in our account, and no local
+    entity, no PSP and no card is anywhere in the path. The others exist so that
+    moving to a reseller or a Ghanaian merchant account later is a new row in
+    this enum and an adapter, never a refactor.
+    """
+
+    BANK_TRANSFER = "bank_transfer"
+    PAYSTACK_GHS = "paystack_ghs"
+    MOBILE_MONEY = "mobile_money"
+    CARD = "card"
+    RESELLER = "reseller"

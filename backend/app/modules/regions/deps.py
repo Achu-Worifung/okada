@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.core.security import DbSession
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.regions.repository import RegionRepository
 from app.modules.regions.service import RegionService
 from app.modules.riders.repository import RiderRepository
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 
 
 def get_region_service(

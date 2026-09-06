@@ -1,9 +1,15 @@
-# DigitalOcean App Platform spec for the OkadaDrop web front end.
+# DigitalOcean App Platform spec for the Fleet OS web front end.
 #
-# The marketing site, developer portal and admin console are one Next.js app
-# that prerenders to plain HTML (`output: "export"` in web/next.config.ts).
-# There is no Node process at runtime, so this is a static site: files on a CDN,
-# free tier, automatic TLS.
+# This was a static site until the console needed subdomain tenancy. It is now
+# a Node service, and that change is the one irreversible cost in the pivot's
+# web plan: a free CDN tier with nothing to patch becomes a process to run,
+# scale and keep updated. See the header of web/next.config.ts for what it buys
+# — subdomain tenancy, httpOnly session cookies, and server-rendered per-fleet
+# branding, none of which a folder of files can do.
+#
+# Note that the marketing pages did not become dynamic: `next build` still
+# prerenders every one of them to static HTML and App Platform's CDN still
+# fronts them. What runs is middleware, the API proxy and the console.
 #
 # App Platform watches master itself (deploy_on_push below), so a merge that
 # touches web/ redeploys without CI doing anything. The workflow in
@@ -15,11 +21,12 @@
 #   doctl apps update <app-id> --spec .do/app.yaml
 name: okadadrop-web
 
-# Frankfurt: the closest region DigitalOcean offers to Accra. The static assets
-# are served from the CDN edge regardless; this only decides where builds run.
+# Frankfurt: the closest region DigitalOcean offers to Accra. This used to
+# decide only where builds ran; now it decides where every console request is
+# served from, so it matters far more than it did.
 region: fra
 
-static_sites:
+services:
   - name: web
     github:
       repo: Achu-Worifung/okada
@@ -28,26 +35,48 @@ static_sites:
 
     source_dir: web
     build_command: npm run build
-    # Where `next build` leaves the exported site. Not `.next` — that is the
-    # build's working directory and is not servable on its own.
-    output_dir: out
+    run_command: npm start
+    http_port: 3000
 
-    index_document: index.html
-    # Served for any path that does not exist. Deliberately not
-    # `catchall_document`: that answers 200 for every unknown URL, which would
-    # tell crawlers that every typo is a real page.
-    error_document: 404.html
+    # One instance is right for design-partner volume and is also the honest
+    # starting point: the console's live board holds a WebSocket per signed-in
+    # dispatcher, so this is the number to revisit first when a second fleet
+    # onboards.
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+
+    # App Platform restarts an instance that fails this. `/` is prerendered and
+    # needs neither the API nor the database, so it answers even when the
+    # backend is down — which is what a health check should test: whether *this*
+    # process is alive, not whether everything else is.
+    health_check:
+      http_path: /
+      initial_delay_seconds: 20
+      period_seconds: 30
 
     envs:
-      # Baked into the browser bundle at build time — a static file cannot read
-      # an environment variable after it has been served. Change this and you
-      # must rebuild; there is no runtime override.
-      #
-      # The /api/v1 suffix is not optional: lib/api.ts calls
-      # `${NEXT_PUBLIC_API_BASE_URL}/developer/…` against it.
+      # Baked into the browser bundle at build time. Only the public tracking
+      # page still calls the API directly from a browser; the console goes
+      # through the same-origin proxy, which is why this no longer needs to be
+      # reachable from a customer's network.
       - key: NEXT_PUBLIC_API_BASE_URL
         scope: BUILD_TIME
         value: https://api.okadadrop.com/api/v1
+
+      # Read by the server at runtime, so it can change without a rebuild — and
+      # it may be the cluster-internal address, which keeps proxied console
+      # traffic off the public internet entirely.
+      - key: API_BASE_URL
+        scope: RUN_TIME
+        value: https://api.okadadrop.com/api/v1
+
+      # What middleware.ts measures a hostname against to find the tenant.
+      # Deliberately a variable rather than a constant in the code: the rename
+      # to Fleet OS is still ahead of us, and moving domains should be a DNS
+      # record and this line, not a deploy of new code.
+      - key: CONSOLE_BASE_DOMAIN
+        scope: RUN_TIME
+        value: okadadrop.com
 
       - key: NEXT_TELEMETRY_DISABLED
         scope: BUILD_TIME
@@ -68,3 +97,14 @@ domains:
     type: PRIMARY
   - domain: www.okadadrop.com
     type: ALIAS
+  # Every fleet's console lives on its own subdomain, so the whole space has to
+  # resolve here. App Platform issues a wildcard Let's Encrypt certificate for
+  # this when the DNS is managed by DigitalOcean; with DNS elsewhere, point a
+  # wildcard CNAME at the app's ondigitalocean.app alias and supply the
+  # certificate.
+  #
+  # The apex above still serves marketing and our own /admin console — that is
+  # why ops is a path and not `admin.`, which would collide with a fleet slug.
+  - domain: "*.okadadrop.com"
+    type: ALIAS
+    wildcard: true

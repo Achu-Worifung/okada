@@ -10,8 +10,6 @@ palette and the plain-text footer are already decided.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from app.modules.email import layout as L
 from app.providers.email.base import EmailMessage
 
@@ -63,45 +61,6 @@ def verify_developer_email(
     )
 
 
-def verify_seller_email(
-    *, to: str, store_name: str, verify_url: str, ttl_hours: int
-) -> EmailMessage:
-    """Sent at seller signup, and again whenever they ask for it."""
-    content = (
-        L.heading("Confirm your email")
-        + L.paragraph(
-            f"You created {L.strong(store_name)} on OkadaDrop. Confirm this "
-            "address and you can open the store to customers.",
-            top=14,
-        )
-        + L.button("Confirm my email", verify_url)
-        + L.panel(_expiry_note(ttl_hours))
-        + L.fallback_link(verify_url)
-    )
-    text = L.text_document(
-        lines=[
-            "Confirm your email",
-            f"You created {store_name} on OkadaDrop. Confirm this address and "
-            "you can open the store to customers.",
-            f"Confirm your email:\n{verify_url}",
-            _expiry_note(ttl_hours),
-        ]
-    )
-    return EmailMessage(
-        to=to,
-        subject="Confirm your email to open your store",
-        html=L.document(
-            title="Confirm your email",
-            preheader=(
-                "One tap and your OkadaDrop store is confirmed. "
-                + _expiry_note(ttl_hours)
-            ),
-            content=content,
-        ),
-        text=text,
-    )
-
-
 # --- confirmed -------------------------------------------------------------
 #
 # Sent once, the moment the link is opened. It is a receipt as much as a
@@ -116,9 +75,9 @@ _DEVELOPER_STEPS: tuple[tuple[str, str], ...] = (
         "moment, and never again.",
     ),
     (
-        "Register a Mobile Money account",
-        "Deliveries are prepaid, so a key with nothing to bill behind it is "
-        "refused at booking.",
+        "Set your service regions",
+        "Jobs are dispatched to your own riders inside the areas you cover, "
+        "so nothing goes out before you have drawn them.",
     ),
     (
         "Point a webhook at your server",
@@ -126,24 +85,6 @@ _DEVELOPER_STEPS: tuple[tuple[str, str], ...] = (
         "and signed, so you never poll.",
     ),
 )
-
-_SELLER_STEPS: tuple[tuple[str, str], ...] = (
-    (
-        "Set your pickup location",
-        "The address a rider collects from. The store can't open without it.",
-    ),
-    (
-        "Add your items",
-        "Name, price, and a line about it. Hide anything that's sold out "
-        "instead of deleting it.",
-    ),
-    (
-        "Open the store",
-        "Customers see you in the shop. Mark an order ready and we send a "
-        "rider to collect it.",
-    ),
-)
-
 
 def developer_verified(*, to: str, company: str, console_url: str) -> EmailMessage:
     content = (
@@ -181,93 +122,3 @@ def developer_verified(*, to: str, company: str, console_url: str) -> EmailMessa
     )
 
 
-def seller_new_order(
-    *,
-    to: str,
-    store_name: str,
-    lines: Sequence[tuple[str, int]],
-    total: float,
-    dropoff_address: str,
-    console_url: str,
-) -> EmailMessage:
-    """Sent the moment a customer's order is paid for.
-
-    A seller works the web dashboard, not the app, so they hold no push token —
-    this mail (and the SMS beside it) is how the order actually reaches them.
-    The item list is in the body on purpose: a seller reading it on a phone
-    should be able to start packing before they open anything.
-    """
-    item_count = sum(quantity for _, quantity in lines)
-    summary = "<br>".join(
-        f"{L.esc(name)} × {quantity}" for name, quantity in lines
-    )
-    content = (
-        L.heading("New order")
-        + L.paragraph(
-            f"{L.strong(store_name)} has an order for "
-            f"{L.strong(f'GH₵ {total:.2f}')}. Accept it in your dashboard and "
-            "we'll send a rider to collect it.",
-            top=14,
-        )
-        + L.panel(f"{summary}<br><br>Deliver to: {L.esc(dropoff_address)}")
-        + L.button("Open your dashboard", console_url)
-    )
-    text = L.text_document(
-        lines=[
-            "New order",
-            f"{store_name} has an order for GH₵ {total:.2f}. Accept it in your "
-            "dashboard and we'll send a rider to collect it.",
-            "\n".join(f"{name} x {quantity}" for name, quantity in lines),
-            f"Deliver to: {dropoff_address}",
-            f"Open your dashboard:\n{console_url}",
-        ]
-    )
-    plural = "item" if item_count == 1 else "items"
-    return EmailMessage(
-        to=to,
-        subject=f"New order · GH₵ {total:.2f}",
-        html=L.document(
-            title="New order",
-            preheader=(
-                f"{item_count} {plural} for {store_name}. Accept it and we'll "
-                "send a rider."
-            ),
-            content=content,
-        ),
-        text=text,
-    )
-
-
-def seller_verified(*, to: str, store_name: str, console_url: str) -> EmailMessage:
-    content = (
-        L.heading("You're verified")
-        + L.paragraph(
-            f"{L.strong(store_name)} is confirmed. Three things and you're "
-            "taking orders.",
-            top=14,
-        )
-        + L.steps("Getting your store open", _SELLER_STEPS)
-        + L.button("Open your dashboard", console_url)
-    )
-    text = L.text_document(
-        lines=[
-            "You're verified",
-            f"{store_name} is confirmed. Three things and you're taking orders.",
-            "\n".join(
-                f"{i + 1}. {name} — {body}"
-                for i, (name, body) in enumerate(_SELLER_STEPS)
-            ),
-            f"Open your dashboard:\n{console_url}",
-        ]
-    )
-    return EmailMessage(
-        to=to,
-        subject="Your OkadaDrop store is ready to open",
-        html=L.document(
-            title="You're verified",
-            preheader="Set your pickup point, add your items, and open to "
-            "customers.",
-            content=content,
-        ),
-        text=text,
-    )

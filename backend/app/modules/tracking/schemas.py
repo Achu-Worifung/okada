@@ -15,6 +15,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.modules.enums import DeliveryStatus, PackageSize, StopStatus
+from app.modules.fleet.schemas import PublicBrandingRead
 
 
 class PublicTrackingEvent(BaseModel):
@@ -93,3 +94,17 @@ class PublicTrackingRead(BaseModel):
     rider: PublicRider | None
     events: list[PublicTrackingEvent]
     stops: list[PublicTrackingStop]
+
+    # Whose delivery this is, so the page can wear their colours.
+    #
+    # Carried on the response rather than fetched separately because the route
+    # has already had to resolve the fleet to read the delivery at all — the
+    # tenant is bound by the time this is built, so it costs one primary-key
+    # read and no round trip. It also means a link on the old single-domain URL
+    # is branded too, which matters: a tracking SMS is read days after it is
+    # sent, and there are links in people's phones right now.
+    #
+    # ``PublicBrandingRead`` rather than a shape of its own — it is the same
+    # question the console's sign-in page asks, and two answers to one question
+    # drift.
+    fleet: PublicBrandingRead | None = None

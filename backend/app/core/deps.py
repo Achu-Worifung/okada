@@ -7,11 +7,12 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from app.core.config import Settings, get_settings
-from app.modules.platform.runtime import RuntimeSettingsDep
+from app.core.security import DbSession
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.providers.email.base import EmailSender
 from app.providers.email.factory import build_email_sender
 from app.providers.maps.base import GeoProvider
-from app.providers.maps.factory import build_geo_provider
+from app.providers.maps.factory import build_cascade
 from app.providers.payments_paystack.base import PaystackProvider
 from app.providers.payments_paystack.factory import build_paystack_provider
 from app.providers.sms.base import SmsVerifier
@@ -41,9 +42,15 @@ def get_email_sender(
     return build_email_sender(settings)
 
 
-def get_geo_provider(settings: RuntimeSettingsDep) -> GeoProvider:
-    # Runtime settings, not raw config: place-search scope is operator-owned.
-    return build_geo_provider(settings)
+def get_geo_provider(settings: RuntimeSettingsDep, session: DbSession) -> GeoProvider:
+    """This fleet's geocoder, wrapped in the cascade that avoids paying for it.
+
+    Runtime settings, not raw config: place-search scope *and* provider
+    credentials are per-fleet. The session is what lets the free steps — the
+    fleet's address book and its geocode cache — participate, which is where
+    most of the saving actually comes from.
+    """
+    return build_cascade(settings, session)
 
 
 def get_paystack_provider(

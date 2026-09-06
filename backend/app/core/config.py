@@ -24,13 +24,36 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
     api_v1_prefix: str = "/api/v1"
-    # Public base URL of the marketing/web site, used to build the recipient
-    # tracking links texted on rider assignment (``{web_base_url}/track?id=...``).
-    # No trailing slash. Point this at the deployed site in production.
+    # Public base URL of the marketing site. No trailing slash. Also the
+    # fallback for recipient tracking links where no console base domain is
+    # configured (see below), which keeps every link already sitting in
+    # somebody's text messages working.
     web_base_url: str = "https://okadadrop.com"
-    # NoDecode: skip pydantic-settings' automatic JSON decode so the
-    # comma-separated string form is handled by _split_origins below.
-    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
+    # The domain fleets' consoles and tracking pages hang off, as
+    # ``{slug}.{console_base_domain}`` — the same value the web tier reads as
+    # CONSOLE_BASE_DOMAIN. Empty means single-domain, which is the deployment
+    # as it stands. Set it and a recipient's tracking link carries the fleet's
+    # own address rather than ours; see modules/tenants/presentation.py for why
+    # that is not cosmetic.
+    console_base_domain: str = ""
+    # Browser origins allowed to call this API cross-origin. NoDecode: skip
+    # pydantic-settings' automatic JSON decode so the comma-separated string
+    # form is handled by _split_origins below.
+    #
+    # **No longer a wildcard.** It defaulted to ``["*"]`` because the console
+    # was a static site talking straight to this API from the browser. Slice 8
+    # put a Next server in front of it: every console call now goes through a
+    # same-origin proxy, so the console needs no CORS grant at all, and the
+    # rider app is not a browser. What is left is the marketing site and any
+    # local development server.
+    #
+    # The one genuinely cross-origin read — ``/track/{id}/public``, which a
+    # fleet's customer may open from anywhere and a shipper may plot on their
+    # own site — sets ``Access-Control-Allow-Origin: *`` on itself, on purpose
+    # and with the reasoning at the route. Narrowing here does not touch it.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["https://okadadrop.com", "https://www.okadadrop.com"]
+    )
 
     # Security
     jwt_secret: str = "change-me-in-production-please"
@@ -49,19 +72,11 @@ class Settings(BaseSettings):
     # Developer-portal signup/login, per client IP — brute-force protection.
     developer_auth_limit: int = 10
     developer_auth_window_s: int = 300  # 10 attempts / 5 min
-    # Seller-dashboard signup/login, per client IP — same brute-force protection.
-    seller_auth_limit: int = 10
-    seller_auth_window_s: int = 300  # 10 attempts / 5 min
     # "Send me the link again", per client IP. Tighter than the auth limiters
     # because each attempt costs a real email — this is the endpoint someone
     # would point at a stranger's address to mailbomb it.
     email_verify_send_limit: int = 5
     email_verify_send_window_s: int = 900  # 5 sends / 15 min
-    # Marketing-site waitlist. The only write endpoint open to a stranger, so
-    # it is limited — but loosely, because a shared office NAT is one IP and a
-    # genuine second signup (switching buyer → seller) must still go through.
-    waitlist_join_limit: int = 12
-    waitlist_join_window_s: int = 3600  # 12 signups / hour per IP
 
     # PBKDF2 cost for developer-portal passwords (OWASP's SHA-256 guidance).
     # Raising it is safe: each stored hash records the count it was made with,
@@ -161,7 +176,7 @@ class Settings(BaseSettings):
     # unset, those endpoints are unavailable — no accidental open admin in dev.
     admin_api_key: str | None = None
 
-    # Portal email verification (developer accounts + seller stores). Set to
+    # Portal email verification. Set to
     # false for dev/testing to treat every portal account as verified: no link
     # to click, and no gate on minting a key or opening a store. Ignored in
     # production — see ``email_verification_enforced``.
@@ -181,8 +196,55 @@ class Settings(BaseSettings):
     # production — see ``verification_enforced``.
     require_rider_verification: bool = True
 
+    # Platform-collected payments. Off by default and expected to stay off: the
+    # fleet collects its customers' money in its own account, and the moment we
+    # take custody of a delivery fare we are back inside Ghana's Payment Systems
+    # and Services Act 2019 (Act 987) — the exposure this pivot exists to
+    # remove. When false the Paystack charge routes, their webhook and the saved
+    # payment-method routes are not registered at all, so there is no code path
+    # that can touch a fare. Cash-on-delivery is recorded as a bookkeeping fact
+    # for the fleet and moves no money through us.
+    feature_platform_payments: bool = False
+
     # Providers
+
+    # The key that encrypts the provider credentials a fleet lends us (see
+    # app/core/secrets.py). Any secret string; it is hashed to a Fernet key.
+    # Deliberately separate from the JWT secret: rotating one must not make the
+    # other's data unreadable, and leaking one must not hand over the other.
+    credentials_key: str | None = None
+
     providers_live: bool = False
+
+    # Which SMS implementation to build. "arkesel" is the default because
+    # Twilio charges ~$0.147 to text a Ghanaian number against Arkesel's
+    # ~$0.002 — the difference between losing money on every delivery and not
+    # (risk C1). Twilio stays available for non-Ghanaian numbers and failover.
+    sms_provider: str = "arkesel"
+
+    arkesel_api_key: str | None = None
+    # The alphanumeric name a recipient sees the text from. Max 11 characters,
+    # and the networks must approve it — roughly four weeks (risk C3), which is
+    # why onboarding starts the application at contract signature and messages
+    # fall back to this shared ID meanwhile.
+    #
+    # **Deliberately not our brand.** This defaulted to "OkadaDrop", which put
+    # our name on the sender line of every text a fleet's customer received —
+    # the same defect as the message body that said "Your OkadaDrop delivery",
+    # and less visible because nobody reads a sender line as copy. A recipient
+    # in Accra has no idea who we are and should not learn from a text message
+    # they did not ask for.
+    #
+    # Whatever this is set to must be an ID actually registered with the
+    # networks; an unapproved one is rejected with code 1003. Generic on
+    # purpose, so a fleet still waiting on its own approval is at worst
+    # anonymous rather than advertising somebody else.
+    arkesel_sender_id: str = "Delivery"
+    # What one text costs us, in minor units of our own currency, for metering
+    # and the per-fleet spend cap. Arkesel bills GHS 0.0219-0.031 depending on
+    # bundle size; 3 pesewas is the conservative end of that. A setting rather
+    # than a constant because it is a negotiated rate that will move.
+    sms_cost_minor: int = 3
 
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
@@ -227,6 +289,21 @@ class Settings(BaseSettings):
 
     google_maps_api_key: str | None = None
 
+    # Paid geocoding, used only when the free cascade returns a low-confidence
+    # answer. Unset by default and free in practice: LocationIQ allows 5,000
+    # requests a day at no cost, which is roughly 2,500 deliveries — far past
+    # anything this product will see before it is profitable.
+    locationiq_api_key: str | None = None
+
+    # A resolver for GhanaPostGPS digital addresses (GA-183-9812), which is the
+    # addressing scheme Ghanaians actually use and which neither Google nor
+    # Photon understands. There is **no official public API** — only
+    # reverse-engineered and community resolvers — so nothing is wired in by
+    # default: a deployment points this at a resolver it has chosen and trusts,
+    # or the step is skipped. We support the format; we do not put somebody
+    # else's unofficial endpoint on our critical path.
+    ghanapost_resolver_url: str | None = None
+
     # Maps can go live independently of PROVIDERS_LIVE: real geocoding costs
     # nothing (Photon + OSRM need no account), so dev can search real addresses
     # without also standing up live SMS and payments. None → follow
@@ -262,7 +339,7 @@ class Settings(BaseSettings):
     # The lock holds for this window; past it the fare is simply re-priced at the
     # current rate (a stale quote isn't refused). Signed with jwt_secret.
     # Operator-tunable from the admin console (0 disables locking) — this value
-    # only seeds the platform_settings row the first time it is created.
+    # only seeds a tenant's settings row the first time it is created.
     pricing_quote_ttl_seconds: int = 900  # 15 minutes
 
     # Delivery constraints. A single delivery is carried end-to-end by one rider,

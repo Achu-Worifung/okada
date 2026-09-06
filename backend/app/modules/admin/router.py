@@ -14,7 +14,12 @@ from fastapi.responses import Response
 
 from app.core.deps import PaginationDep
 from app.core.security import DbSession
-from app.modules.admin.deps import AdminServiceDep
+from app.modules.admin.deps import (
+    AdminServiceDep,
+    ImpersonationServiceDep,
+    TenantProvisioningServiceDep,
+    bind_impersonated_tenant,
+)
 from app.modules.admin.schemas import (
     AdminDeliveryDetail,
     AdminDeliveryPage,
@@ -32,6 +37,9 @@ from app.modules.admin.schemas import (
     BanRequest,
     DocumentReviewRequest,
 )
+from app.modules.billing.admin_schemas import RecordPaymentRequest
+from app.modules.billing.deps import BillingServiceDep
+from app.modules.billing.schemas import InvoiceRead
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
     AdminDisputePage,
@@ -44,14 +52,23 @@ from app.modules.notifications.announcements import (
     AnnouncementTarget,
 )
 from app.modules.notifications.fcm import get_firebase_sender
-from app.modules.platform.deps import PlatformSettingsServiceDep
-from app.modules.platform.schemas import (
-    PlatformSettingsChange,
-    PlatformSettingsRead,
-    PlatformSettingsUpdate,
-)
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
+from app.modules.tenant_settings.deps import TenantSettingsServiceDep
+from app.modules.tenant_settings.schemas import (
+    TenantSettingsChange,
+    TenantSettingsRead,
+    TenantSettingsUpdate,
+)
+from app.modules.tenants.impersonation_service import (
+    ImpersonationRead,
+    ImpersonationStart,
+    TenantSummary,
+)
+from app.modules.tenants.provisioning import (
+    ProvisionedTenantRead,
+    TenantProvisionRequest,
+)
 from app.modules.verification.deps import (
     AdminActorDep,
     AdminGuard,
@@ -59,7 +76,14 @@ from app.modules.verification.deps import (
 )
 from app.modules.verification.router import _sniff_media_type
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[AdminGuard])
+# The impersonation binding runs on *every* admin route, not only the ones
+# that read fleet data — a route added later must not quietly be the one
+# that still answers about the founding tenant while its neighbours do not.
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[AdminGuard, Depends(bind_impersonated_tenant)],
+)
 
 
 def get_announcement_service(session: DbSession) -> AnnouncementService:
@@ -264,8 +288,8 @@ async def resolve_dispute(
 # --- Platform settings ----------------------------------------------------
 
 
-@router.get("/settings", response_model=PlatformSettingsRead)
-async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsRead:
+@router.get("/settings", response_model=TenantSettingsRead)
+async def get_settings(service: TenantSettingsServiceDep) -> TenantSettingsRead:
     """Every operator-tunable knob: pricing, dispatch, location search, rider
     limits, verification and the hourly-pay incentive.
 
@@ -274,12 +298,12 @@ async def get_settings(service: PlatformSettingsServiceDep) -> PlatformSettingsR
     return await service.read()
 
 
-@router.patch("/settings", response_model=PlatformSettingsRead)
+@router.patch("/settings", response_model=TenantSettingsRead)
 async def update_settings(
-    payload: PlatformSettingsUpdate,
-    service: PlatformSettingsServiceDep,
+    payload: TenantSettingsUpdate,
+    service: TenantSettingsServiceDep,
     actor: AdminActorDep,
-) -> PlatformSettingsRead:
+) -> TenantSettingsRead:
     """Change any subset of the platform settings — omitted fields are left alone.
 
     Every change takes effect on the next request platform-wide, with no
@@ -287,17 +311,17 @@ async def update_settings(
     return await service.update(payload, actor=actor)
 
 
-@router.get("/settings/history", response_model=list[PlatformSettingsChange])
+@router.get("/settings/history", response_model=list[TenantSettingsChange])
 async def settings_history(
-    service: PlatformSettingsServiceDep,
+    service: TenantSettingsServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> list[PlatformSettingsChange]:
+) -> list[TenantSettingsChange]:
     """What changed, from what to what, and when — newest first.
 
     A settings edit has no commit and no diff behind it, so this is the only
     record of how the platform came to be configured the way it is."""
     return [
-        PlatformSettingsChange.model_validate(c)
+        TenantSettingsChange.model_validate(c)
         for c in await service.recent_changes(limit=limit)
     ]
 
@@ -403,3 +427,133 @@ async def download_document(
     """Serve a driver's document image/PDF for review."""
     data = await verification.load_file(document_id, user_id=None)
     return Response(content=data, media_type=_sniff_media_type(data))
+
+
+# --- Provisioning -------------------------------------------------------------
+
+
+@router.post("/tenants", response_model=ProvisionedTenantRead, status_code=201)
+async def provision_tenant(
+    payload: TenantProvisionRequest,
+    provisioning: TenantProvisioningServiceDep,
+) -> ProvisionedTenantRead:
+    """Stand a new fleet up: the tenant, its service account and its owner.
+
+    The one write path that creates a tenant — before it, a fleet went live by
+    hand-editing the database. The owner's temporary password is in the
+    response **once**; it is not stored readably and no endpoint returns it
+    again, so it has to be captured here and handed to the customer.
+
+    Runs on the founding tenant's binding like every admin route, then rebinds
+    the unit of work to the new fleet before writing its scoped rows — see
+    :mod:`app.modules.tenants.provisioning`.
+    """
+    return await provisioning.provision(payload)
+
+
+# --- Impersonation --------------------------------------------------------
+
+
+@router.get("/tenants", response_model=list[TenantSummary])
+async def list_tenants(
+    impersonations: ImpersonationServiceDep,
+    actor: AdminActorDep,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+) -> list[TenantSummary]:
+    """Every fleet on the platform, for our own operations console.
+
+    Impersonation could be *started* for a tenant id since Slice 5, and nothing
+    listed them — so the console could switch between fleets only if you already
+    knew a UUID. A switcher with no list is not a switcher.
+
+    Needs no impersonation session, and could not: you cannot ask somebody to
+    switch before showing them what there is to switch into. It carries only
+    what identifies a fleet, and the flag saying which one this key is currently
+    inside. Everything about their operation still goes through the switch, on
+    the record.
+    """
+    return await impersonations.list_tenants(actor, q)
+
+
+@router.post(
+    "/tenants/{tenant_id}/impersonate",
+    response_model=ImpersonationRead,
+    status_code=201,
+)
+async def start_impersonation(
+    tenant_id: uuid.UUID,
+    payload: ImpersonationStart,
+    impersonations: ImpersonationServiceDep,
+    actor: AdminActorDep,
+) -> ImpersonationRead:
+    """Begin reading one fleet's data, on the record.
+
+    The one code path in the system that deliberately crosses tenants, which is
+    exactly why it is the most explicit. Send ``X-Tenant: {tenant_id}`` on admin
+    requests afterwards; the header does nothing without this row, and this row
+    expires on its own.
+    """
+    record = await impersonations.start(
+        tenant_id, actor=actor, reason=payload.reason
+    )
+    return ImpersonationRead.model_validate(record)
+
+
+@router.delete("/impersonate", status_code=204)
+async def end_impersonation(
+    impersonations: ImpersonationServiceDep, actor: AdminActorDep
+) -> None:
+    """Stop looking now, rather than waiting out the clock."""
+    await impersonations.end(actor)
+
+
+@router.get(
+    "/tenants/{tenant_id}/impersonations", response_model=list[ImpersonationRead]
+)
+async def list_impersonations(
+    tenant_id: uuid.UUID, impersonations: ImpersonationServiceDep
+) -> list[ImpersonationRead]:
+    """Every time we looked at this fleet, and why."""
+    return [
+        ImpersonationRead.model_validate(r)
+        for r in await impersonations.for_tenant(tenant_id)
+    ]
+
+
+# --- Recording money that landed -------------------------------------------
+
+
+@router.post(
+    "/billing/invoices/{invoice_id}/payments",
+    response_model=InvoiceRead,
+    status_code=201,
+)
+async def record_payment(
+    invoice_id: uuid.UUID,
+    payload: RecordPaymentRequest,
+    billing: BillingServiceDep,
+    actor: AdminActorDep,
+) -> InvoiceRead:
+    """Record a transfer that has arrived.
+
+    The manual half of how we get paid, and deliberately manual: collection by
+    bank transfer is what lets us invoice a Ghanaian fleet without a local
+    entity, a PSP or a card that their bank keeps re-blocking (risk B1). At this
+    number of tenants it is a five-minute job and should not pretend to be more.
+
+    An invoice belongs to a fleet, so reaching one means being bound to that
+    fleet — which for anybody but the founding tenant means ``X-Tenant`` **and**
+    a live impersonation session, on the record. Without the session the header
+    does nothing and the invoice is simply not found, which is the same answer
+    a made-up id gets.
+    """
+    invoice = await billing.record_payment(
+        invoice_id,
+        amount_minor=payload.amount_minor,
+        rail=payload.rail,
+        reference=payload.reference,
+        wht_amount_minor=payload.wht_amount_minor,
+        wht_certificate_ref=payload.wht_certificate_ref,
+        recorded_by=actor,
+    )
+    return await billing.to_read(invoice)

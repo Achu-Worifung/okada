@@ -19,9 +19,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 
 
-class ApiKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class ApiKey(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "api_keys"
 
     # The partner service-account this key authenticates as. Deliveries booked
@@ -33,7 +34,7 @@ class ApiKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # self-serve. NULL for keys an operator issued through the admin endpoints,
     # which have no portal login attached.
     account_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("developer_accounts.id", ondelete="CASCADE"),
+        ForeignKey("fleet_users.id", ondelete="CASCADE"),
         index=True,
         nullable=True,
     )

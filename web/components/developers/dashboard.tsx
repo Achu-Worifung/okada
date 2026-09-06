@@ -9,7 +9,6 @@ import {
   type ShellTab,
 } from "@/components/app-shell";
 import { AuthPanel } from "@/components/developers/auth-panel";
-import { BillingPanel } from "@/components/developers/billing-panel";
 import { ConsoleShell } from "@/components/developers/console-shell";
 import { KeyCard } from "@/components/developers/key-card";
 import {
@@ -20,7 +19,7 @@ import {
   QuietButton,
   StatusChip,
   formatDate,
-} from "@/components/developers/ui";
+} from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { VerifyEmailBanner } from "@/components/verify-banner";
 import {
@@ -34,12 +33,10 @@ import {
   type Delivery,
   type Developer,
   type IssuedApiKey,
-  type PaymentMethod,
 } from "@/lib/api";
 
 const TABS = [
   { id: "keys", label: "Keys", icon: "key" },
-  { id: "billing", label: "Billing", icon: "wallet" },
   { id: "deliveries", label: "Deliveries", icon: "package" },
 ] as const satisfies readonly ShellTab<string>[];
 
@@ -70,8 +67,6 @@ export function Dashboard() {
   const [token, setToken] = useState<string | null>(null);
   const [developer, setDeveloper] = useState<Developer | null>(null);
   const [keys, setKeys] = useState<ApiKey[]>([]);
-  // null = the billing fetch failed, which is not the same as "none registered".
-  const [methods, setMethods] = useState<PaymentMethod[] | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   // Until the stored token has been read and checked we render neither the
   // signed-out nor the signed-in view — flashing the sign-in form at a
@@ -90,7 +85,6 @@ export function Dashboard() {
     setToken(null);
     setDeveloper(null);
     setKeys([]);
-    setMethods(null);
     setDeliveries([]);
     setOffline(false);
     setHadSession(true);
@@ -100,13 +94,9 @@ export function Dashboard() {
    * Pull everything the console renders.
    *
    * Only the account and its keys are load-bearing: without them there is no
-   * dashboard to draw. Billing and activity are fetched alongside but never
-   * allowed to fail the whole load — a backend that 404s one of them (an older
-   * deployment that predates the endpoint, say) would otherwise take the token
-   * down with it and sign a developer out of a perfectly good session.
-   *
-   * Their failures resolve to `null`, which the panels read as "couldn't ask"
-   * and say so. An empty array would claim something we don't know.
+   * dashboard to draw. Activity is fetched alongside but never allowed to fail
+   * the whole load — a backend that 404s it would otherwise take the token down
+   * with it and sign someone out of a perfectly good session.
    */
   const load = useCallback(async (active: string) => {
     const [me, minted] = await Promise.all([
@@ -116,11 +106,7 @@ export function Dashboard() {
     setDeveloper(me);
     setKeys(minted);
 
-    const [billing, booked] = await Promise.all([
-      developerApi.listPaymentMethods(active).catch(() => null),
-      developerApi.listDeliveries(active).catch(() => null),
-    ]);
-    setMethods(billing);
+    const booked = await developerApi.listDeliveries(active).catch(() => null);
     setDeliveries(booked ?? []);
   }, []);
 
@@ -195,7 +181,7 @@ export function Dashboard() {
   // while the answer can still change: otherwise a partner who has just
   // confirmed returns to a dashboard still telling them to confirm.
   useEffect(() => {
-    if (!token || developer === null || developer.email_verified) return;
+    if (!token || !developer || developer.email_verified) return;
     const recheck = () => {
       if (document.visibilityState !== "visible") return;
       developerApi.me(token).then(setDeveloper).catch(() => {});
@@ -221,9 +207,8 @@ export function Dashboard() {
   function onAuthenticated(auth: AuthResponse) {
     writeToken(auth.access_token);
     setToken(auth.access_token);
-    setDeveloper(auth.developer);
+    setDeveloper(auth.user);
     setKeys([]);
-    setMethods(null);
     setDeliveries([]);
     setError(null);
     setOffline(false);
@@ -274,7 +259,6 @@ export function Dashboard() {
       developer={developer}
       token={token}
       keys={keys}
-      methods={methods}
       deliveries={deliveries}
       tab={tab}
       onSelectTab={selectTab}
@@ -292,7 +276,6 @@ function SignedIn({
   developer,
   token,
   keys,
-  methods,
   deliveries,
   tab,
   onSelectTab,
@@ -304,7 +287,6 @@ function SignedIn({
   developer: Developer;
   token: string;
   keys: ApiKey[];
-  methods: PaymentMethod[] | null;
   deliveries: Delivery[];
   tab: Tab;
   onSelectTab: (tab: Tab) => void;
@@ -317,20 +299,15 @@ function SignedIn({
   const active = keys.filter((key) => key.revoked_at === null);
 
   /**
-   * The one thing a partner needs to know from any tab: can this account book
-   * a delivery right now? A key alone can't — deliveries are prepaid, so a key
-   * with no Mobile Money account behind it is refused with a 400.
-   *
-   * `methods === null` means the billing fetch failed, so we don't know. No
-   * chip then: a wrong "Live" is worse than a missing one, and the Billing tab
-   * says outright that it couldn't ask.
+   * The one thing to know from any tab: can this account dispatch through the
+   * API right now? A live key is now the whole of it. There is no billing to
+   * set up — the fleet's rider collects at the door and the fleet settles with
+   * its own customer, so nothing is prepaid to us.
    */
   const status =
-    methods === null
-      ? undefined
-      : active.length > 0 && methods.length > 0
-        ? ({ tone: "live", label: "Live" } as const)
-        : ({ tone: "neutral", label: "Setup needed" } as const);
+    active.length > 0
+      ? ({ tone: "live", label: "Live" } as const)
+      : ({ tone: "neutral", label: "Setup needed" } as const);
 
   return (
     <AppShell
@@ -372,16 +349,11 @@ function SignedIn({
           token={token}
           keys={keys}
           active={active}
-          methods={methods}
           verified={developer.email_verified}
           issued={issued}
           onIssued={setIssued}
           onRefresh={onRefresh}
-          onGoToBilling={() => onSelectTab("billing")}
         />
-      )}
-      {tab === "billing" && (
-        <BillingPanel token={token} methods={methods} onChanged={onRefresh} />
       )}
       {tab === "deliveries" && <DeliveriesPanel deliveries={deliveries} />}
     </AppShell>
@@ -394,23 +366,19 @@ function KeysPanel({
   token,
   keys,
   active,
-  methods,
   verified,
   issued,
   onIssued,
   onRefresh,
-  onGoToBilling,
 }: {
   token: string;
   keys: ApiKey[];
   active: ApiKey[];
-  methods: PaymentMethod[] | null;
   /** Minting is gated on a confirmed address — see VerifyEmailBanner. */
   verified: boolean;
   issued: IssuedApiKey | null;
   onIssued: (key: IssuedApiKey | null) => void;
   onRefresh: () => void;
-  onGoToBilling: () => void;
 }) {
   return (
     <section>
@@ -431,27 +399,6 @@ function KeysPanel({
         <NewKeyReveal issued={issued} onDismiss={() => onIssued(null)} />
       )}
 
-      {/* A key with nothing to bill cannot book at all — deliveries are
-          prepaid, so there is no method that works without this. Said here
-          rather than only on the Billing tab, because the reader is looking at
-          their keys when they form the belief they are ready, and Billing is
-          now a tab away rather than the next thing down the page. */}
-      {methods !== null && methods.length === 0 && active.length > 0 && (
-        <div className="mt-6">
-          <Notice
-            tone="error"
-            action={
-              <QuietButton tone="danger" onClick={onGoToBilling}>
-                Add an account
-              </QuietButton>
-            }
-          >
-            This key cannot book anything yet. Deliveries are prepaid by Mobile
-            Money and no account is registered, so every booking is refused with
-            a 400.
-          </Notice>
-        </div>
-      )}
 
       <CreateKeyForm
         token={token}

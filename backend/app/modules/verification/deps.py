@@ -11,7 +11,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenError
 from app.core.security import DbSession
 from app.core.storage import build_file_storage
-from app.modules.platform.runtime import RuntimeSettingsDep
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.modules.verification.repository import RiderDocumentRepository
 from app.modules.verification.service import VerificationService
 

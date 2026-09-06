@@ -1,15 +1,19 @@
 import { Icon } from "@/components/icons";
 
 /* ==========================================================================
-   Phone frame + rendered app screens
+   Rendered product screens — the console board and a recipient's tracking view
 
-   These are the real OkadaDrop UI rebuilt in markup, using the tokens from
+   These are the real Fleet OS surfaces rebuilt in markup, using the tokens from
    DESIGN.md, rather than exported bitmaps. Reasons: they stay sharp on any
    display, cost ~0 KB, can't 404, and re-theme with the tokens.
 
+   The board (ConsoleBoard) is what a fleet buys; the phone (PhoneFrame +
+   TrackingScreen) is what their customer sees — a tracking page in the fleet's
+   name, not ours.
+
    TO SWAP IN REAL SCREENSHOTS LATER: drop PNGs into public/screens/ and
-   replace the entry in `appScreens` below with
-     () => <Image src="/screens/home.png" alt="…" fill sizes="320px" />
+   replace the component body with
+     () => <Image src="/screens/board.png" alt="…" fill sizes="560px" />
    Nothing else in the site needs to change.
    ========================================================================== */
 
@@ -186,73 +190,6 @@ export function AppMap({
    Shared screen parts
    -------------------------------------------------------------------------- */
 
-function PlaceRow({
-  glyph,
-  title,
-  sub,
-  muted = false,
-}: {
-  glyph: React.ReactNode;
-  title: string;
-  sub?: string;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-[0.75em]">
-      <span className="ps-chip h-[2.7em] w-[2.7em]">{glyph}</span>
-      <span className="min-w-0 flex-1">
-        <span
-          className={`ps-label block truncate ${muted ? "text-muted" : "text-ink"}`}
-        >
-          {title}
-        </span>
-        {sub && <span className="ps-cap block truncate">{sub}</span>}
-      </span>
-    </div>
-  );
-}
-
-function OriginGlyph() {
-  return (
-    <span className="block h-[0.8em] w-[0.8em] rounded-full border-[0.16em] border-ink bg-surface" />
-  );
-}
-
-function DestGlyph() {
-  return <Icon name="pin" size="1.15em" strokeWidth={2} />;
-}
-
-function BottomNav({ active = "home" }: { active?: "home" | "activity" | "account" }) {
-  const tabs = [
-    { id: "home", label: "Home", icon: "package" },
-    { id: "activity", label: "Activity", icon: "clock" },
-    { id: "account", label: "Account", icon: "shield" },
-  ] as const;
-  return (
-    <div className="flex flex-none items-stretch border-t-[0.08em] border-divider bg-surface pt-[0.55em] pb-[0.1em]">
-      {tabs.map((t) => {
-        const on = t.id === active;
-        return (
-          <span key={t.id} className="flex flex-1 flex-col items-center gap-[0.28em]">
-            <Icon
-              name={t.icon}
-              size="1.45em"
-              strokeWidth={on ? 2.1 : 1.75}
-              className={on ? "text-signal" : "text-muted"}
-            />
-            <span
-              className={`text-[0.68em] ${on ? "font-bold text-signal" : "font-semibold text-muted"}`}
-            >
-              {t.label}
-            </span>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** A sheet that sits over the map, opening at the sheet radius (26px @320w). */
 function Sheet({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div
@@ -267,175 +204,6 @@ function Sheet({ children, className = "" }: { children: React.ReactNode; classN
 
 /* --------------------------------------------------------------------------
    1 · Home — "Where to?"
-   -------------------------------------------------------------------------- */
-
-export function HomeScreen() {
-  return (
-    <>
-      <div className="flex min-h-0 flex-1 flex-col ps-pad pt-[0.6em]">
-        <p className="ps-cap">Good afternoon, Ama</p>
-        <p className="ps-h mt-[0.15em]">Where to?</p>
-
-        <div className="ps-card mt-[1.15em] px-[0.9em] py-[0.85em]">
-          <PlaceRow glyph={<OriginGlyph />} title="Osu, Oxford Street" sub="Pickup" />
-          <span className="my-[0.6em] ml-[1.35em] block h-[1em] w-[0.09em] bg-border" aria-hidden="true" />
-          <PlaceRow glyph={<DestGlyph />} title="Add a destination" muted />
-        </div>
-
-        <p className="ps-micro mt-[1.3em] text-muted">RECENT</p>
-        <div className="mt-[0.7em] flex flex-col gap-[0.95em]">
-          <PlaceRow glyph={<Icon name="pin" size="1.15em" />} title="Madina Market" sub="Madina, Accra" />
-          <PlaceRow glyph={<Icon name="pin" size="1.15em" />} title="Accra Mall" sub="Tetteh Quarshie" />
-          <PlaceRow glyph={<Icon name="pin" size="1.15em" />} title="Mum's house" sub="Dansoman" />
-        </div>
-
-        <div className="mt-auto pb-[0.9em] pt-[1.1em]">
-          <div className="ps-btn">
-            Send a package
-            <Icon name="arrowRight" size="1.15em" strokeWidth={2.2} />
-          </div>
-        </div>
-      </div>
-      <BottomNav active="home" />
-    </>
-  );
-}
-
-/* --------------------------------------------------------------------------
-   2 · Route & price
-   -------------------------------------------------------------------------- */
-
-export function RouteScreen() {
-  const sizes = [
-    { label: "Small", note: "Documents", on: true },
-    { label: "Medium", note: "Shoebox", on: false },
-    { label: "Large", note: "Backpack", on: false },
-  ];
-  return (
-    <>
-      <div className="h-[42%] flex-none overflow-hidden">
-        <AppMap />
-      </div>
-      <Sheet>
-        <div className="flex items-baseline justify-between">
-          <p className="ps-title">Osu → Madina</p>
-          <span className="ps-cap font-semibold">7.4 km</span>
-        </div>
-        <p className="ps-cap mt-[0.2em]">Arrives about 24 min after pickup</p>
-
-        <p className="ps-micro mt-[1.15em] text-muted">PACKAGE SIZE</p>
-        <div className="mt-[0.6em] flex gap-[0.55em]">
-          {sizes.map((s) => (
-            <div
-              key={s.label}
-              className={`ps-card flex-1 px-[0.55em] py-[0.6em] text-center ${s.on ? "ps-card-sel" : ""}`}
-            >
-              <span
-                className={`ps-label block text-[0.88em] ${s.on ? "text-tint-ink" : "text-ink"}`}
-              >
-                {s.label}
-              </span>
-              <span
-                className={`block text-[0.7em] ${s.on ? "text-tint-ink" : "text-muted"}`}
-              >
-                {s.note}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <p className="ps-micro mt-[1.15em] text-muted">WHEN</p>
-        <div className="mt-[0.6em] flex gap-[0.55em]">
-          <div className="ps-card ps-card-sel flex-1 px-[0.7em] py-[0.6em]">
-            <span className="ps-label block text-[0.88em] text-tint-ink">Now</span>
-            <span className="block text-[0.7em] text-tint-ink">Pickup in ~4 min</span>
-          </div>
-          <div className="ps-card flex-1 px-[0.7em] py-[0.6em]">
-            <span className="ps-label block text-[0.88em]">Later</span>
-            <span className="block text-[0.7em] text-muted">Pick a time</span>
-          </div>
-        </div>
-
-        <div className="mt-auto pb-[1em]">
-          <div className="flex items-center justify-between border-t-[0.08em] border-divider py-[0.9em]">
-            <span className="ps-cap">Fare, fixed</span>
-            <span className="text-[1.35em] font-extrabold tracking-[-0.02em]">
-              GHS 24.00
-            </span>
-          </div>
-          <div className="ps-btn">Continue</div>
-        </div>
-      </Sheet>
-    </>
-  );
-}
-
-/* --------------------------------------------------------------------------
-   3 · Confirm & pay
-   -------------------------------------------------------------------------- */
-
-export function PayScreen() {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col ps-pad pt-[0.6em]">
-      <p className="ps-h">Confirm &amp; pay</p>
-
-      <div className="ps-card mt-[1.1em] px-[0.9em] py-[0.85em]">
-        <PlaceRow glyph={<OriginGlyph />} title="Osu, Oxford Street" sub="Pickup · now" />
-        <span className="my-[0.6em] ml-[1.35em] block h-[1em] w-[0.09em] bg-border" aria-hidden="true" />
-        <PlaceRow glyph={<DestGlyph />} title="Madina Market" sub="Drop-off · Naa Adjeley" />
-      </div>
-
-      <p className="ps-micro mt-[1.25em] text-muted">PAY WITH</p>
-      <div className="mt-[0.6em] flex flex-col gap-[0.55em]">
-        <div className="ps-card ps-card-sel flex items-center gap-[0.7em] px-[0.85em] py-[0.75em]">
-          <span className="ps-chip h-[2.3em] w-[2.3em] bg-surface text-signal">
-            <Icon name="wallet" size="1.15em" strokeWidth={2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="ps-label block text-tint-ink">MTN Mobile Money</span>
-            <span className="block text-[0.75em] text-tint-ink/85">•••• 4821</span>
-          </span>
-          <span className="grid h-[1.5em] w-[1.5em] flex-none place-items-center rounded-full bg-signal text-white">
-            <Icon name="check" size="0.9em" strokeWidth={3} />
-          </span>
-        </div>
-        <div className="ps-card flex items-center gap-[0.7em] px-[0.85em] py-[0.75em]">
-          <span className="ps-chip h-[2.3em] w-[2.3em]">
-            <Icon name="receipt" size="1.15em" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="ps-label block">Cash</span>
-            <span className="ps-cap block">Pay the rider on delivery</span>
-          </span>
-        </div>
-      </div>
-
-      <p className="ps-micro mt-[1.25em] text-muted">NOTE FOR THE RIDER</p>
-      <div className="ps-card mt-[0.6em] px-[0.85em] py-[0.8em]">
-        <span className="ps-cap block">Blue gate opposite the pharmacy — call on arrival.</span>
-      </div>
-
-      <div className="mt-auto pb-[1em]">
-        <dl className="border-t-[0.08em] border-divider pt-[0.8em] text-[0.82em]">
-          <div className="flex justify-between py-[0.2em]">
-            <dt className="text-muted">Distance</dt>
-            <dd className="font-semibold">7.4 km</dd>
-          </div>
-          <div className="flex justify-between py-[0.2em]">
-            <dt className="text-muted">Package</dt>
-            <dd className="font-semibold">Small</dd>
-          </div>
-        </dl>
-        <div className="ps-btn mt-[0.9em]">Confirm · GHS 24.00</div>
-      </div>
-    </div>
-  );
-}
-
-/* --------------------------------------------------------------------------
-   4 · Live tracking — the status sheet, where "live status is the hero" is
-   earned. State is never colour alone: each step carries a glyph, a label and
-   a position as well.
    -------------------------------------------------------------------------- */
 
 const TRACK_STEPS = [
@@ -534,73 +302,167 @@ export function TrackingScreen() {
 }
 
 /* --------------------------------------------------------------------------
-   5 · Delivered
+   The console board
+
+   What a dispatcher works: riders as dots on the city, the queue of jobs with
+   no rider yet, and the exceptions at the top. Painted from the same map and
+   surface tokens as everything else. This mirrors components/console/board —
+   keep the shape honest even though the data is frozen.
    -------------------------------------------------------------------------- */
 
-export function DeliveredScreen() {
+const BOARD_RIDERS: { x: number; y: number; busy?: boolean }[] = [
+  { x: 22, y: 30 },
+  { x: 74, y: 22, busy: true },
+  { x: 58, y: 52 },
+  { x: 38, y: 70, busy: true },
+  { x: 86, y: 62 },
+  { x: 15, y: 55 },
+];
+const BOARD_JOBS: { x: number; y: number }[] = [
+  { x: 64, y: 38 },
+  { x: 30, y: 46 },
+];
+
+const BOARD_QUEUE = [
+  { drop: "Madina Market, Stall 44", meta: "Kofi A. · 2 min ago" },
+  { drop: "Ridge Clinic, pharmacy desk", meta: "Ama O. · 5 min ago" },
+  { drop: "East Legon, 3rd Norla St", meta: "Yaw B. · 8 min ago" },
+] as const;
+
+export function ConsoleBoard({ className = "" }: { className?: string }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col ps-pad pt-[1.6em]">
-      <span className="grid h-[4.2em] w-[4.2em] place-items-center rounded-full bg-tint text-signal">
-        <Icon name="check" size="2em" strokeWidth={2.6} />
-      </span>
-      <p className="ps-h mt-[0.85em]">Delivered</p>
-      <p className="ps-cap mt-[0.3em]">
-        Handed to Naa Adjeley at 10:46, Madina Market.
-      </p>
-
-      <div className="ps-card mt-[1.2em] px-[0.9em] py-[0.85em]">
-        <dl className="text-[0.82em]">
-          <div className="flex justify-between py-[0.25em]">
-            <dt className="text-muted">Trip</dt>
-            <dd className="font-semibold">Osu → Madina</dd>
-          </div>
-          <div className="flex justify-between py-[0.25em]">
-            <dt className="text-muted">Time taken</dt>
-            <dd className="font-semibold">27 min</dd>
-          </div>
-          <div className="mt-[0.4em] flex justify-between border-t-[0.08em] border-divider pt-[0.55em]">
-            <dt className="font-bold">Paid · MoMo</dt>
-            <dd className="font-extrabold">GHS 24.00</dd>
-          </div>
-        </dl>
+    <div
+      role="img"
+      aria-label="A fleet's dispatch board: 24 riders online with 6 free, 3 jobs waiting for a rider, riders shown as dots moving across a map of the city, and a queue of waiting deliveries each with an Assign button."
+      className={`overflow-hidden rounded-[14px] border border-border bg-surface shadow-[0_30px_70px_-24px_rgba(10,10,10,0.5)] ${className}`}
+    >
+      {/* Browser chrome — the console is a web app on the fleet's own subdomain. */}
+      <div className="flex items-center gap-2 border-b border-border bg-soft px-3.5 py-2.5">
+        <span className="flex gap-1.5" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+        </span>
+        <span className="ml-1.5 truncate rounded-md bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
+          acme-couriers.fleet.app/board
+        </span>
       </div>
 
-      <p className="ps-micro mt-[1.3em] text-muted">RATE YOUR RIDER</p>
-      <div className="mt-[0.5em] flex items-center gap-[0.75em]">
-        <span className="grid h-[2.4em] w-[2.4em] flex-none place-items-center rounded-full bg-tint text-[0.85em] font-extrabold text-tint-ink">
-          YO
-        </span>
-        <span className="flex gap-[0.22em] text-signal">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Icon
-              key={i}
-              name="star"
-              size="1.3em"
-              strokeWidth={1.6}
-              className={i < 4 ? "fill-current" : "text-border"}
+      {/* Exceptions strip + stat row. */}
+      <div className="grid grid-cols-3 gap-px bg-border">
+        {[
+          { label: "Riders online", value: "24", tone: "text-ink" },
+          { label: "Free right now", value: "6", tone: "text-signal" },
+          { label: "Waiting for a rider", value: "3", tone: "text-[#b23c17]" },
+        ].map((s) => (
+          <div key={s.label} className="bg-surface px-3.5 py-3">
+            <p className={`text-[1.4rem] font-extrabold leading-none tabular-nums ${s.tone}`}>
+              {s.value}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-muted">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-[1.45fr_1fr]">
+        {/* The city, with riders and pickups on it. */}
+        <div className="relative border-r border-border">
+          <BoardMap />
+          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-2 py-1 text-[10px] font-bold text-tint-ink shadow-sm">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-signal"
+              style={{ animation: "soma-pulse 2s var(--ease-out-quart) infinite" }}
+              aria-hidden="true"
             />
-          ))}
-        </span>
-      </div>
+            LIVE
+          </span>
+        </div>
 
-      <div className="ps-card mt-[0.9em] px-[0.85em] py-[0.8em]">
-        <span className="ps-cap block">Say something to Yaw (optional)</span>
-      </div>
-
-      <div className="mt-auto pb-[1em]">
-        <div className="ps-btn">Send another package</div>
-        <p className="ps-cap mt-[0.75em] text-center">Receipt saved to Activity</p>
+        {/* The queue. */}
+        <div className="flex flex-col">
+          <p className="border-b border-border px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.08em] text-muted">
+            Waiting · 3
+          </p>
+          <ul className="flex flex-col divide-y divide-border">
+            {BOARD_QUEUE.map((job) => (
+              <li key={job.drop} className="px-3 py-2.5">
+                <p className="truncate text-[12px] font-bold text-ink">{job.drop}</p>
+                <p className="mt-0.5 truncate text-[10px] text-muted">{job.meta}</p>
+                <span className="mt-1.5 inline-flex h-6 items-center rounded-md bg-signal px-2 text-[10px] font-bold text-white">
+                  Assign
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </div>
   );
 }
 
-export const appScreens = {
-  home: HomeScreen,
-  route: RouteScreen,
-  pay: PayScreen,
-  tracking: TrackingScreen,
-  delivered: DeliveredScreen,
-} as const;
+/**
+ * The board's map: the same street grid as AppMap, but carrying a scatter of
+ * riders and pickups rather than one route. Riders are green pips; a busy
+ * rider carries a faint ring. Pickups are ink pins.
+ */
+function BoardMap() {
+  return (
+    <svg
+      viewBox="0 0 320 240"
+      className="h-full w-full"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <rect width="320" height="240" fill="var(--color-map-base)" />
 
-export type ScreenId = keyof typeof appScreens;
+      {COLS.map(([x, w], ci) =>
+        ROWS.map(([y, h], ri) => (
+          <rect
+            key={`${ci}-${ri}`}
+            x={x}
+            y={y}
+            width={w}
+            height={h}
+            rx="3.5"
+            fill={
+              PARKS.has(`${ci}-${ri}`)
+                ? "var(--color-map-park)"
+                : "var(--color-map-block)"
+            }
+          />
+        ))
+      )}
+
+      <g stroke="var(--color-map-road)" strokeLinecap="round" fill="none">
+        <g strokeWidth="9">
+          <path d="M0 120h320M0 184h320M56 0v240M256 0v240" />
+        </g>
+        <g strokeWidth="5.5" opacity=".85">
+          <path d="M0 62h320M122 0v240M192 0v240" />
+        </g>
+      </g>
+
+      {BOARD_JOBS.map((job) => (
+        <g key={`${job.x}-${job.y}`} transform={`translate(${(job.x / 100) * 320} ${(job.y / 100) * 240})`}>
+          <path
+            d="M0 0c-5.4-7.3-7.5-10-7.5-13.1a7.5 7.5 0 1 1 15 0C7.5-10 5.4-7.3 0 0Z"
+            fill="var(--color-ink)"
+          />
+          <circle cy="-13.1" r="2.7" fill="var(--color-surface)" />
+        </g>
+      ))}
+
+      {BOARD_RIDERS.map((rider) => (
+        <g key={`${rider.x}-${rider.y}`} transform={`translate(${(rider.x / 100) * 320} ${(rider.y / 100) * 240})`}>
+          {rider.busy && <circle r="12" fill="var(--color-signal)" opacity=".16" />}
+          <circle
+            r="6.5"
+            fill="var(--color-signal)"
+            stroke="var(--color-surface)"
+            strokeWidth="2.75"
+          />
+        </g>
+      ))}
+    </svg>
+  );
+}

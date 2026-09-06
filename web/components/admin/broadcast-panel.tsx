@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Notice, Select } from "@/components/developers/ui";
+import { Button, Notice, Select } from "@/components/ui";
 import {
   ConfirmAction,
   Panel,
   RefreshButton,
   relativeTime,
-} from "@/components/admin/ui";
+} from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,

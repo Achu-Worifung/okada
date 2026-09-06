@@ -25,14 +25,29 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from app.core.redis import get_redis, redis_enabled
+from app.core.tenancy import tenant_key
 
 
+# Namespaced per fleet like every other Redis key. A delivery id is a UUID and
+# so unguessable, but the namespace costs nothing and means a subscriber can
+# never be handed another fleet's stream by a bug that mixes up an id.
 def delivery_channel(delivery_id: uuid.UUID) -> str:
-    return f"delivery:{delivery_id}"
+    return tenant_key("delivery", delivery_id)
 
 
 def rider_channel(user_id: uuid.UUID) -> str:
-    return f"rider:{user_id}"
+    return tenant_key("rider", user_id)
+
+
+def fleet_channel() -> str:
+    """The whole fleet's live feed — every rider's position, every job event.
+
+    No id in the key, because there is exactly one of these per tenant and
+    ``tenant_key`` already makes that distinct. It is what the console board
+    subscribes to: a dispatcher watching sixty riders cannot poll sixty
+    positions, and cannot subscribe to sixty channels either.
+    """
+    return tenant_key("fleet")
 
 
 class Broadcaster(ABC):

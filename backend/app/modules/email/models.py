@@ -2,7 +2,7 @@
 
 One table serves both audiences rather than one per account type. The row points
 at its account by ``(audience, account_id)`` and not by a foreign key, because
-the parent is either ``developer_accounts`` or ``seller_accounts`` and a column
+the parent table is named by the audience discriminator and a column
 cannot reference both. The cost is that a deleted account can leave a row
 behind; the row is inert (consuming its token finds no account and fails), and
 :meth:`EmailVerificationRepository.purge_expired` sweeps it.
@@ -20,10 +20,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import EmailAudience
 
 
-class EmailVerification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class EmailVerification(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "email_verifications"
     __table_args__ = (
         # The lookup the confirm endpoint makes, and the one the resend

@@ -19,10 +19,14 @@ import uuid
 
 from app.core.exceptions import NotFoundError
 from app.core.logging import get_logger
+from app.core.tenancy import active_tenant_id
 from app.modules.deliveries.models import Delivery
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.enums import DeliveryStatus, StopStatus
+from app.modules.fleet.schemas import PublicBrandingRead
 from app.modules.riders.location_store import RiderLocationStore
+from app.modules.tenants.models import Tenant
+from app.modules.tenants.repository import TenantRepository
 from app.modules.tracking.schemas import (
     PublicRider,
     PublicTrackingEvent,
@@ -97,7 +101,13 @@ class PublicTrackingService:
                 )
 
         etas = await self._etas(delivery, position)
-        return self._build(delivery, rider, etas)
+        # The tenant is already bound — the route had to resolve it from the
+        # delivery row to read the delivery at all — so this is a primary-key
+        # read under it, not a second cross-tenant lookup.
+        fleet = await TenantRepository(self._repository.session).get(
+            active_tenant_id()
+        )
+        return self._build(delivery, rider, etas, fleet)
 
     # ----- rider position ---------------------------------------------------
 
@@ -192,9 +202,13 @@ class PublicTrackingService:
 
     @staticmethod
     def _build(
-        delivery: Delivery, rider: PublicRider | None, etas: dict[str, int]
+        delivery: Delivery,
+        rider: PublicRider | None,
+        etas: dict[str, int],
+        fleet: Tenant | None = None,
     ) -> PublicTrackingRead:
         return PublicTrackingRead(
+            fleet=PublicBrandingRead.from_tenant(fleet) if fleet else None,
             reference=_reference(delivery.id),
             status=delivery.status,
             package_size=delivery.package_size,

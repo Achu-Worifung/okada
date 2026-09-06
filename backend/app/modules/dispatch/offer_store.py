@@ -21,24 +21,31 @@ import json
 import uuid
 from typing import TYPE_CHECKING, Any
 
+from app.core.tenancy import tenant_key
+
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
 
+# Every key is namespaced to the active fleet. Redis has no row-level security,
+# so an un-namespaced key is one fleet's live dispatch state readable — and
+# claimable — through another fleet's session.
+
+
 def _offer_key(delivery_id: uuid.UUID) -> str:
-    return f"offer:{delivery_id}"
+    return tenant_key("offer", delivery_id)
 
 
 def _tried_key(delivery_id: uuid.UUID) -> str:
-    return f"dispatch:{delivery_id}:tried"
+    return tenant_key("dispatch", delivery_id, "tried")
 
 
 def _radius_key(delivery_id: uuid.UUID) -> str:
-    return f"dispatch:{delivery_id}:radius"
+    return tenant_key("dispatch", delivery_id, "radius")
 
 
 def _rider_offer_key(rider_id: uuid.UUID) -> str:
-    return f"rider_offer:{rider_id}"
+    return tenant_key("rider_offer", rider_id)
 
 
 class OfferStore:

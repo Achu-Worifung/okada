@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { TrackingMap } from "@/components/tracking/live-map";
-import type { IconName } from "@/content/site";
+import type { IconName } from "@/components/icons";
 import {
   ApiError,
   normalizeTrackingInput,
@@ -86,14 +86,25 @@ function etaLabel(etaMin: number): string {
   return `~${arrivalClock(etaMin)} · ${mins}`;
 }
 
-export function TrackView() {
+export function TrackView({
+  initialReference = "",
+  initialData = null,
+}: {
+  /** Seeded from `/track/{reference}`, where the recipient's link lands. */
+  initialReference?: string;
+  /** Fetched on the server for that route, so the first paint is the delivery
+   *  rather than a spinner — and the fleet's colours are already on it. */
+  initialData?: PublicTracking | null;
+} = {}) {
   const router = useRouter();
   const params = useSearchParams();
-  const idFromUrl = params.get("id") ?? "";
+  // The path wins over the query: `/track/{id}` is the link people are sent,
+  // and `?id=` is the older shape kept working for links already in phones.
+  const idFromUrl = initialReference || params.get("id") || "";
 
   const [input, setInput] = useState(idFromUrl);
   const [current, setCurrent] = useState<string | null>(idFromUrl || null);
-  const [data, setData] = useState<PublicTracking | null>(null);
+  const [data, setData] = useState<PublicTracking | null>(initialData);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
@@ -149,7 +160,7 @@ export function TrackView() {
     if (!id) return;
     setCurrent(id);
     // Keep the URL shareable and refresh-safe without a full navigation.
-    router.replace(`/track?id=${encodeURIComponent(id)}`, { scroll: false });
+    router.replace(`/track/${encodeURIComponent(id)}/`, { scroll: false });
   };
 
   return (

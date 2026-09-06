@@ -17,8 +17,59 @@ from celery.schedules import crontab
 from celery.signals import worker_process_init, worker_process_shutdown
 
 from app.core.config import get_settings
+from app.core.tenancy import bind_tenant
 
 _settings = get_settings()
+
+def run_async_for_tenant(tenant_id: str, coro: Coroutine[Any, Any, Any]) -> Any:
+    """Run a task's coroutine bound to one fleet.
+
+    Every task takes its tenant explicitly. Nothing here can infer it: a worker
+    has no request, no token and no subdomain, so a task that does not receive a
+    tenant does not have one.
+
+    Getting this wrong is quiet rather than loud, which is why it is a separate
+    entry point rather than a convention. With row-level security on and no
+    tenant bound, a task's queries match nothing at all and it returns
+    successfully having done no work — the dormant-rider sweep stops sweeping,
+    outbound webhooks stop firing, and no alert anywhere goes off (risk D2).
+    """
+    import uuid as _uuid
+
+    async def _scoped() -> Any:
+        # Inside the coroutine, so the value lands in the task's own context on
+        # the worker's shared event loop rather than leaking to its neighbours.
+        bind_tenant(_uuid.UUID(str(tenant_id)))
+        return await coro
+
+    return run_async(_scoped())
+
+
+def fan_out_per_tenant(task_name: str) -> int:
+    """Enqueue one copy of a periodic task per active fleet.
+
+    Beat schedules are static — they cannot iterate a table — so a periodic job
+    in a multi-tenant system is really two jobs: this coordinator, which reads
+    the tenant list, and the real task, which runs against exactly one fleet.
+
+    Returns how many were enqueued, so the beat log says something useful.
+    """
+    from app.core.database import SessionFactory
+    from app.core.tenancy import bypass_tenant_scope
+    from app.modules.tenants.repository import TenantRepository
+
+    async def _tenants() -> list[str]:
+        async with SessionFactory() as session:
+            # Reading the tenant list is the one query that is legitimately
+            # cross-tenant: it is what decides which tenants exist at all.
+            with bypass_tenant_scope():
+                return [str(t.id) for t in await TenantRepository(session).list_active()]
+
+    tenant_ids = run_async(_tenants())
+    for tenant_id in tenant_ids:
+        celery_app.send_task(task_name, args=[tenant_id])
+    return len(tenant_ids)
+
 
 celery_app = Celery(
     "soma",
@@ -30,6 +81,7 @@ celery_app = Celery(
         "app.modules.verification.tasks",
         "app.modules.riders.tasks",
         "app.modules.demand.tasks",
+        "app.modules.billing.tasks",
     ],
 )
 
@@ -66,6 +118,14 @@ celery_app.conf.update(
         "rebuild-demand-cells": {
             "task": "demand.rebuild_demand_cells",
             "schedule": crontab(hour=2, minute=30),
+        },
+        # Nightly, roll each fleet's metered usage onto its open invoice and
+        # issue the previous period once it has closed (01:15 UTC — after
+        # midnight has certainly passed in Ghana, and clear of the other
+        # sweeps).
+        "roll-up-invoices": {
+            "task": "billing.roll_up_invoices",
+            "schedule": crontab(hour=1, minute=15),
         },
     },
 )

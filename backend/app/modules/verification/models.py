@@ -9,10 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, str_enum
 from app.core.mixins import TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.tenancy import TenantScoped
 from app.modules.enums import DocumentStatus, DocumentType
 
 
-class RiderDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+class RiderDocument(TenantScoped, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "rider_documents"
     __table_args__ = (
         UniqueConstraint("user_id", "type", name="uq_rider_documents_user_type"),

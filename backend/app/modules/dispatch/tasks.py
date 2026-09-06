@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import uuid
 
-from app.core.celery_app import celery_app, run_async
+from app.core.celery_app import (
+    celery_app,
+    fan_out_per_tenant,
+    run_async_for_tenant,
+)
 from app.core.database import SessionFactory
 from app.core.redis import get_redis
 from app.modules.dispatch.dispatcher import CeleryDispatcher
 from app.modules.dispatch.factory import build_dispatch_service
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 
 async def _with_service(coro_name: str, *args) -> None:
@@ -40,9 +44,9 @@ async def _with_service(coro_name: str, *args) -> None:
     default_retry_delay=5,
     acks_late=True,
 )
-def dispatch_delivery(self, delivery_id: str) -> None:
+def dispatch_delivery(self, delivery_id: str, tenant_id: str) -> None:
     try:
-        run_async(_with_service("dispatch", uuid.UUID(delivery_id)))
+        run_async_for_tenant(tenant_id, _with_service("dispatch", uuid.UUID(delivery_id)))
     except Exception as exc:  # noqa: BLE001 - transient infra errors get retried
         raise self.retry(exc=exc) from exc
 
@@ -54,15 +58,26 @@ def dispatch_delivery(self, delivery_id: str) -> None:
     default_retry_delay=5,
     acks_late=True,
 )
-def dispatch_timeout(self, delivery_id: str, rider_id: str) -> None:
+def dispatch_timeout(self, delivery_id: str, rider_id: str, tenant_id: str) -> None:
     try:
-        run_async(
-            _with_service("handle_timeout", uuid.UUID(delivery_id), uuid.UUID(rider_id))
+        run_async_for_tenant(
+            tenant_id,
+            _with_service("handle_timeout", uuid.UUID(delivery_id), uuid.UUID(rider_id)),
         )
     except Exception as exc:  # noqa: BLE001
         raise self.retry(exc=exc) from exc
 
 
 @celery_app.task(name="dispatch.reap_stale_riders")
-def reap_stale_riders() -> None:
-    run_async(_with_service("reap_stale_riders"))
+def reap_stale_riders() -> int:
+    """Beat entry point: fan out, do nothing directly.
+
+    Rider presence lives in a per-fleet Redis GEO index, so there is no single
+    set to sweep — one sweep per fleet is the only shape this job has.
+    """
+    return fan_out_per_tenant("dispatch.reap_stale_riders_for_tenant")
+
+
+@celery_app.task(name="dispatch.reap_stale_riders_for_tenant")
+def reap_stale_riders_for_tenant(tenant_id: str) -> None:
+    run_async_for_tenant(tenant_id, _with_service("reap_stale_riders"))

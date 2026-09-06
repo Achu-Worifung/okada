@@ -10,7 +10,7 @@ import uuid
 
 import httpx
 
-from app.core.celery_app import celery_app, run_async
+from app.core.celery_app import celery_app, run_async_for_tenant
 from app.core.config import get_settings
 from app.core.database import SessionFactory
 from app.core.logging import get_logger
@@ -18,7 +18,7 @@ from app.modules.api_keys import webhooks
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryRead
-from app.modules.platform.runtime import load_runtime_settings
+from app.modules.tenant_settings.runtime import load_runtime_settings
 
 logger = get_logger(__name__)
 
@@ -62,8 +62,8 @@ async def _emit(delivery_id: uuid.UUID, status: str) -> None:
     default_retry_delay=10,
     acks_late=True,
 )
-def emit_delivery_webhook(self, delivery_id: str, status: str) -> None:
+def emit_delivery_webhook(self, delivery_id: str, status: str, tenant_id: str) -> None:
     try:
-        run_async(_emit(uuid.UUID(delivery_id), status))
+        run_async_for_tenant(tenant_id, _emit(uuid.UUID(delivery_id), status))
     except Exception as exc:  # noqa: BLE001 - partner downtime / transient errors get retried
         raise self.retry(exc=exc) from exc

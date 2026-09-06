@@ -1,10 +1,10 @@
 "use client";
 
-import { StatCard, money } from "@/components/admin/ui";
+import { StatCard, money } from "@/components/console/ui";
 import type {
   AdminOverview,
   DeliveryStatus,
-  PlatformSettings,
+  TenantSettings,
 } from "@/lib/admin-api";
 
 /**
@@ -16,7 +16,7 @@ export function OverviewPanel({
   settings,
 }: {
   data: AdminOverview;
-  settings: PlatformSettings | null;
+  settings: TenantSettings | null;
 }) {
   return (
     <div>

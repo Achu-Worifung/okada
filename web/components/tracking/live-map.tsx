@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any --
+ * Polyline and LatLng come from the runtime-loaded SDK; see
+ * components/map/google.ts for why there are no types to use. */
 "use client";
 
 /**
@@ -13,171 +16,30 @@
  * everything the map does in words. A missing key is a deployment choice, not an
  * error, so nothing is logged and no placeholder is shown.
  *
+ * The effects below depend on `routeKey`/`riderKey` — strings built from the
+ * coordinates — rather than on the objects themselves. That is deliberate and
+ * is why they carry exhaustive-deps exemptions: the tracking page polls, so
+ * the objects are new on every response while the numbers usually are not,
+ * and depending on the objects would rebuild the whole route on a poll that
+ * changed nothing.
+ *
  * Marks are drawn as `OverlayView` DOM nodes rather than SDK markers so they
  * follow the design tokens (and so the page needs no cloud Map ID — the tile
  * styling below is the single source of truth, exactly as the Flutter app does
  * it in `core/theme/map_style.dart`).
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { PublicTracking } from "@/lib/api";
+import {
+  createMarkOverlay,
+  MAP_STYLE,
+  useGoogleMaps,
+  type GMap,
+  type LatLngLiteral,
+  type MarkKind,
+} from "@/components/map/google";
 
-/* Read statically so Next can inline it at build time. An empty or missing
-   value is the "no SDK" case. */
-const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
-
-type LoadState = "loading" | "ready" | "unavailable";
-
-type LatLngLiteral = { lat: number; lng: number };
-
-/* The SDK's own types would mean a build dependency (@types/google.maps) for a
-   script we load at runtime, so the handful of surfaces we touch are declared
-   here instead. Everything else stays behind `any` on purpose — this is a
-   foreign object graph, not our own. */
-type GMap = any;
-
-declare global {
-  interface Window {
-    google?: any;
-    /** Google calls this when the key is rejected (referrer restriction,
-     *  billing off, revoked). Without it the SDK renders a dimmed, watermarked
-     *  map that looks broken; we take the fallback instead. */
-    gm_authFailure?: () => void;
-    __somaMapsPromise?: Promise<void>;
-    __somaMapsReady?: () => void;
-  }
-}
-
-/** Quiet, brand-tinted tiles built from the `--color-map-*` tokens. */
-const MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#e9efea" }] },
-  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#6a6f7b" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#e9efea" }] },
-  { featureType: "administrative", elementType: "geometry", stylers: [{ visibility: "off" }] },
-  { featureType: "landscape.man_made", elementType: "geometry", stylers: [{ color: "#dfe8e0" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#cfe3d2" }, { visibility: "on" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
-  { featureType: "road", elementType: "labels", stylers: [{ visibility: "simplified" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#cfd9e3" }] },
-];
-
-/**
- * Load the Maps SDK once per page, whatever the number of callers.
- *
- * The promise is parked on `window` rather than in a module variable so a React
- * Fast Refresh (which re-evaluates the module) doesn't append a second copy of
- * the script.
- */
-function loadMaps(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.google?.maps) return Promise.resolve();
-  if (window.__somaMapsPromise) return window.__somaMapsPromise;
-
-  window.__somaMapsPromise = new Promise<void>((resolve, reject) => {
-    // `loading=async` means the script tag's own onload fires *before* the API
-    // body is in place, so readiness comes from the documented callback — not
-    // from onload, which would hand us a half-loaded `google.maps`.
-    window.__somaMapsReady = () => {
-      delete window.__somaMapsReady;
-      resolve();
-    };
-    const script = document.createElement("script");
-    script.src =
-      "https://maps.googleapis.com/maps/api/js?" +
-      new URLSearchParams({
-        key: MAPS_API_KEY,
-        loading: "async",
-        v: "weekly",
-        callback: "__somaMapsReady",
-      });
-    script.async = true;
-    script.onerror = () => reject(new Error("maps"));
-    document.head.appendChild(script);
-  });
-  return window.__somaMapsPromise;
-}
-
-/** `"ready"` only when a key is configured *and* the SDK actually arrived. */
-function useGoogleMaps(): LoadState {
-  const [state, setState] = useState<LoadState>(() =>
-    MAPS_API_KEY ? "loading" : "unavailable",
-  );
-
-  useEffect(() => {
-    if (!MAPS_API_KEY) return;
-    let alive = true;
-    // A rejected key fails after the script loads, not during it.
-    window.gm_authFailure = () => alive && setState("unavailable");
-    loadMaps().then(
-      () => alive && setState("ready"),
-      () => {
-        // Blocked by an extension, offline, bad network — the page is still
-        // complete without us, so this stays silent.
-        if (alive) setState("unavailable");
-        delete window.__somaMapsPromise; // let a later mount retry
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  return state;
-}
-
-/* ----------------------------------------------------------------- marks --- */
-
-type MarkKind = "origin" | "destination" | "waypoint" | "rider";
-
-/** The DOM for one mark. Mirrors the app's marker set: a hollow ink ring for the
- *  pickup, a filled pin for the drop, and the green pip — the only live thing on
- *  the map — for the rider. */
-function markElement(kind: MarkKind, label?: string): HTMLElement {
-  const el = document.createElement("div");
-  el.className = `soma-mark soma-mark--${kind}`;
-  if (kind === "rider") {
-    el.innerHTML = '<span class="soma-mark__pulse"></span><span class="soma-mark__core"></span>';
-    el.setAttribute("aria-hidden", "true");
-  } else {
-    el.textContent = label ?? "";
-  }
-  return el;
-}
-
-/** Anchors a DOM node at a coordinate. `OverlayView` is the SDK's supported way
- *  to own the markup, and unlike `AdvancedMarkerElement` it needs no Map ID. */
-function createMarkOverlay(map: GMap, kind: MarkKind, label?: string) {
-  const overlay = new window.google.maps.OverlayView();
-  const el = markElement(kind, label);
-  let position: any = null;
-
-  overlay.onAdd = function () {
-    // `overlayMouseTarget` keeps marks above the route line and clickable.
-    this.getPanes().overlayMouseTarget.appendChild(el);
-  };
-  overlay.draw = function () {
-    if (!position) return;
-    const point = this.getProjection()?.fromLatLngToDivPixel(position);
-    if (!point) return;
-    el.style.transform = `translate(${point.x}px, ${point.y}px)`;
-  };
-  overlay.onRemove = () => el.remove();
-  overlay.setMap(map);
-
-  return {
-    set(next: LatLngLiteral) {
-      position = new window.google.maps.LatLng(next.lat, next.lng);
-      overlay.draw();
-    },
-    destroy() {
-      overlay.setMap(null);
-    },
-  };
-}
 
 /* ------------------------------------------------------------------ map ---- */
 
@@ -286,6 +148,7 @@ function LiveMap({ data }: { data: PublicTracking }) {
       fittedRef.current = false;
     };
     // Mount-only: later route changes are handled by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The route line and its marks. Rebuilt rather than patched: the shape only
@@ -301,6 +164,7 @@ function LiveMap({ data }: { data: PublicTracking }) {
       mark.set(point);
       return mark;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
 
   // The rider dot: created when the first fix arrives, removed when it stops.
@@ -313,6 +177,7 @@ function LiveMap({ data }: { data: PublicTracking }) {
     }
     riderRef.current ??= createMarkOverlay(mapRef.current, "rider");
     riderRef.current.set(rider);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riderKey]);
 
   // Frame everything once, then leave the camera alone — refitting on each poll
@@ -326,6 +191,7 @@ function LiveMap({ data }: { data: PublicTracking }) {
     );
     mapRef.current.fitBounds(bounds, { top: 56, right: 40, bottom: 40, left: 40 });
     fittedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey, riderKey]);
 
   return (

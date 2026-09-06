@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import uuid
 from collections.abc import AsyncIterator, Iterator
 
 # Force the dev fakes regardless of the local .env (real env vars take
@@ -25,8 +26,20 @@ os.environ["OTP_VERIFY_LIMIT"] = "10"
 # enough for that to dominate its runtime, and the cost proves nothing here —
 # each hash records its own round count, so verification is unaffected.
 os.environ["DEVELOPER_PASSWORD_ITERATIONS"] = "1000"
+# Platform-collected payments are OFF in production and off by default (see
+# Settings.feature_platform_payments) — we do not touch a delivery fare. They
+# are switched on for the suite on purpose: the module is parked behind a flag
+# rather than deleted, and parked code that nothing exercises does not come back
+# cleanly if it is ever needed. ``test_payments_feature_flag.py`` covers the
+# default-off case by building its own app.
+os.environ["FEATURE_PLATFORM_PAYMENTS"] = "true"
 # Isolate uploaded files (rider verification docs) to a throwaway temp dir so
 # the suite never writes into the working tree.
+# Credential encryption is on for the suite, so the encrypt/decrypt/mask path
+# is the one under test rather than a skipped branch. A fixed key: these are
+# throwaway ciphertexts in an in-memory database.
+os.environ["CREDENTIALS_KEY"] = "test-credentials-key"
+
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="soma-uploads-")
 
 import pytest  # noqa: E402
@@ -40,9 +53,17 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: F401, E402  (register models on Base.metadata)
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, get_session, get_session_factory  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.enums import UserRole  # noqa: E402
 from app.modules.riders.deps import get_redis_client  # noqa: E402
+from app.modules.tenants.models import Plan, Tenant  # noqa: E402
+from app.modules.tenants.seed import (  # noqa: E402
+    seed_default_tenant,
+    seed_plans,
+)
+from app.modules.users.models import User  # noqa: E402
 from app.providers.email.base import EmailMessage  # noqa: E402
 
 TEST_PHONE = "+233241234567"
@@ -127,6 +148,15 @@ async def sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     maker = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    # The schema is built straight from the metadata here, so no migration ever
+    # runs and the rows ``0039`` seeds do not exist. Every operational table has
+    # a foreign key to ``tenants``, so without this the first insert of any test
+    # points at a tenant that is not there.
+    async with maker() as session:
+        session.add(Tenant(**seed_default_tenant()))
+        for plan in seed_plans():
+            session.add(Plan(**plan))
+        await session.commit()
     try:
         yield maker
     finally:
@@ -165,4 +195,63 @@ async def auth_headers(client: AsyncClient) -> dict[str, str]:
         "/api/v1/auth/otp/verify", json={"phone": TEST_PHONE, "code": DEV_CODE}
     )
     token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+# -- a second fleet, for proving they cannot see each other -----------------
+
+#: A rival fleet. Fixed id so a test can name it without a lookup.
+RIVAL_TENANT_ID = uuid.UUID("00000000-0000-0000-0000-0000000000ff")
+RIVAL_TENANT_SLUG = "rival"
+RIVAL_PHONE = "+233209999001"
+
+
+@pytest_asyncio.fixture
+async def rival_tenant(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> uuid.UUID:
+    """A second tenant in the same database.
+
+    Isolation is not something you can test with one fleet: every query looks
+    correct when there is nothing else to leak.
+    """
+    async with sessionmaker() as session:
+        session.add(
+            Tenant(
+                id=RIVAL_TENANT_ID, name="Rival Fleet", slug=RIVAL_TENANT_SLUG
+            )
+        )
+        await session.commit()
+    return RIVAL_TENANT_ID
+
+
+@pytest_asyncio.fixture
+async def rival_headers(
+    client: AsyncClient,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    rival_tenant: uuid.UUID,
+) -> dict[str, str]:
+    """A signed-in user belonging to the rival fleet.
+
+    Built by minting a token directly rather than by walking the OTP flow: login
+    resolves a phone to a tenant, and teaching it to pick a fleet is Slice 4's
+    job. What this slice needs is a legitimate session on tenant B, which is
+    exactly what a signed token with a ``tid`` claim is.
+    """
+    from app.core.security import create_access_token
+    from app.core.tenancy import current_tenant_id
+
+    token_ctx = current_tenant_id.set(rival_tenant)
+    try:
+        async with sessionmaker() as session:
+            user = User(phone=RIVAL_PHONE, name="Rival Rider", role=UserRole.SENDER)
+            session.add(user)
+            await session.commit()
+            user_id, tenant_id = user.id, user.tenant_id
+    finally:
+        current_tenant_id.reset(token_ctx)
+
+    token = create_access_token(
+        subject=str(user_id), settings=get_settings(), tenant_id=tenant_id
+    )
     return {"Authorization": f"Bearer {token}"}

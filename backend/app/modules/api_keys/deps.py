@@ -18,6 +18,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import RateLimitedError, UnauthorizedError
 from app.core.ratelimit import RateLimiter, RateLimitRedisDep
 from app.core.security import DbSession
+from app.core.tenancy import bind_tenant, bypass_tenant_scope
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.security import hash_key
@@ -48,18 +49,26 @@ async def get_api_partner(
 ) -> Partner:
     if credentials is None:
         raise UnauthorizedError("API key required.")
-    api_key = await ApiKeyRepository(session).get_active_by_hash(
-        hash_key(credentials.credentials)
-    )
+    # Read across tenants on purpose: the presented key is the only identity
+    # this request has, so the row that names the fleet cannot itself be found
+    # by fleet. ``api_keys`` is exempt from row-level security for exactly this
+    # reason — see ``RLS_EXEMPT_TABLES``.
+    with bypass_tenant_scope():
+        api_key = await ApiKeyRepository(session).get_active_by_hash(
+            hash_key(credentials.credentials)
+        )
     if api_key is None:
         raise UnauthorizedError("Invalid or revoked API key.")
+    # Everything after this line — including the route handler — is that
+    # fleet's, and nothing else's.
+    bind_tenant(api_key.tenant_id)
 
     # Per-key fixed-window limiting (fail-open when Redis is absent), so one
     # partner can't exhaust the platform. Keyed by key id, not client IP.
     limit = settings.partner_rate_limit
     if redis is not None and limit > 0:
         allowed = await RateLimiter(redis).allow(
-            f"rl:partner:{api_key.id}",
+            f"rl:t:{api_key.tenant_id}:partner:{api_key.id}",
             limit=limit,
             window_s=settings.partner_rate_window_s,
         )

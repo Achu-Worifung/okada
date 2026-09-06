@@ -30,11 +30,16 @@ import hmac
 import json
 from datetime import UTC, datetime
 
+from app.core.tenancy import active_tenant_id
 from app.modules.pricing.schemas import FareBreakdown
 
 # Bump if the payload shape ever changes; a token minted under an older version
 # then fails to decode instead of being silently misread.
-_VERSION = 1
+#
+# 2: added ``tid``. A version-1 token carries no tenant, and a quote whose fleet
+# cannot be established is one we will not honour — it re-quotes rather than
+# books at a price from a rate card that may not be the caller's.
+_VERSION = 2
 
 # Road distance can wobble by a few metres between the quote call and the booking
 # call (a live provider need not return byte-identical numbers). The lock honours
@@ -89,6 +94,11 @@ def encode_quote(
     payload = {
         "v": _VERSION,
         "qid": quote_id,
+        # The fleet this price was quoted for, inside the signature. Rate cards
+        # are per tenant, so without it a token minted against a cheap fleet's
+        # card could be redeemed against an expensive one — the fare is signed,
+        # but nothing would say *whose* fare it was (risk D6).
+        "tid": str(active_tenant_id()),
         "iat": int(issued_at.timestamp()),
         "exp": int(expires_at.timestamp()),
         "fare": breakdown.model_dump(),
@@ -108,8 +118,8 @@ def decode_quote(
 ) -> FareBreakdown:
     """Verify a token and return its locked fare, or raise :class:`QuoteLockError`.
 
-    Checks, in order: structure, signature (constant-time), version, expiry, and
-    that ``distance_km`` matches the quoted route. Only a token that clears all of
+    Checks, in order: structure, signature (constant-time), version, tenant,
+    expiry, and that ``distance_km`` matches the quoted route. Only a token that clears all of
     them yields a fare — every failure is a reason to make the client re-quote
     rather than book at a price it was never actually shown.
     """
@@ -130,6 +140,11 @@ def decode_quote(
 
     if payload.get("v") != _VERSION:
         raise QuoteLockError("This quote is no longer valid. Please request a new one.")
+
+    # Deliberately indistinguishable from any other invalid token: a caller
+    # presenting another fleet's quote learns nothing about whether it existed.
+    if payload.get("tid") != str(active_tenant_id()):
+        raise QuoteLockError("This quote is not valid. Please request a new one.")
 
     if now.timestamp() > payload["exp"]:
         raise QuoteExpiredError("This quote has expired.")

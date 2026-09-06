@@ -20,7 +20,9 @@ class TwilioSmsSender:
         self._auth = (account_sid, auth_token)
         self._from = from_number
 
-    async def send(self, phone: str, message: str) -> None:
+    async def send(
+        self, phone: str, message: str, *, essential: bool = True
+    ) -> None:
         url = f"{_MESSAGES_ROOT}/{self._account_sid}/Messages.json"
         try:
             async with httpx.AsyncClient(timeout=10) as client:

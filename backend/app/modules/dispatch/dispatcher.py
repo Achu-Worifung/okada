@@ -11,6 +11,8 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
+from app.core.tenancy import active_tenant_id
+
 
 class Dispatcher(Protocol):
     def enqueue_dispatch(
@@ -38,9 +40,12 @@ class CeleryDispatcher:
     ) -> None:
         from app.core.celery_app import celery_app
 
+        # The tenant travels with the message. A worker has no request to
+        # infer it from, and a task that guesses would read the wrong fleet's
+        # rows — or, under row-level security, none at all.
         celery_app.send_task(
             "dispatch.dispatch_delivery",
-            args=[str(delivery_id)],
+            args=[str(delivery_id), str(active_tenant_id())],
             countdown=countdown or None,
             eta=eta,
         )
@@ -52,7 +57,7 @@ class CeleryDispatcher:
 
         celery_app.send_task(
             "dispatch.dispatch_timeout",
-            args=[str(delivery_id), str(rider_id)],
+            args=[str(delivery_id), str(rider_id), str(active_tenant_id())],
             countdown=countdown,
         )
 
@@ -73,3 +78,22 @@ class NullDispatcher:
         self, delivery_id: uuid.UUID, rider_id: uuid.UUID, *, countdown: float
     ) -> None:
         return None
+
+
+class DispatchState(Protocol):
+    """The pipeline's short-lived memory of a job, as the delivery side sees it.
+
+    Only ``cleanup`` — the delivery service has no business reading offers, and
+    exactly one reason to clear them: a job going back into the pool must not
+    inherit a tried-set saying every nearby rider has already refused it, or it
+    will sit in PENDING until it expires.
+    :class:`~app.modules.dispatch.offer_store.OfferStore` satisfies this as it
+    stands, so nothing was added to it.
+
+    Passed in by the caller rather than wired into the service, because the one
+    caller — the console's unassign — already resolves an offer store through
+    FastAPI, and a second construction path would be one the test suite could
+    not substitute a fake Redis into.
+    """
+
+    async def cleanup(self, delivery_id: uuid.UUID) -> None: ...

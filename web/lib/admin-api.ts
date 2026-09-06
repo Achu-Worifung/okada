@@ -13,6 +13,32 @@ import { ApiError, API_BASE_URL } from "@/lib/api";
 
 export { ApiError, API_BASE_URL };
 
+/* -------------------------------------------------------- impersonation --- */
+
+/**
+ * Which fleet this console is currently reading.
+ *
+ * Held here, and attached by `adminRequest` to **every** call, rather than
+ * threaded through each screen. That is deliberate: a screen that forgot the
+ * header would quietly answer about the founding tenant while the banner above
+ * it named somebody else — support looking at the wrong company's data and
+ * having no way to tell. One place to set it is one place to get it wrong.
+ *
+ * The header is only a name. `impersonation_sessions` decides whether this key
+ * may currently read that fleet, so a stale value here reads nothing it should
+ * not; it would simply answer about the founding tenant, which is what the
+ * banner then has to be honest about.
+ */
+let impersonated: string | null = null;
+
+export function setImpersonatedTenant(tenantId: string | null): void {
+  impersonated = tenantId;
+}
+
+export function impersonatedTenant(): string | null {
+  return impersonated;
+}
+
 const KEY_STORE = "soma.admin.key";
 
 export function readAdminKey(): string | null {
@@ -65,6 +91,8 @@ export async function adminRequest<T>(
       headers: {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         "X-Admin-Key": key,
+        // Attached to everything, never per call — see the note above.
+        ...(impersonated ? { "X-Tenant": impersonated } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -81,16 +109,55 @@ export async function adminRequest<T>(
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const envelope = (payload as { error?: { code?: string; message?: string } } | null)
-      ?.error;
+    const envelope = (
+      payload as {
+        error?: {
+          code?: string;
+          message?: string;
+          details?: Record<string, unknown>;
+        };
+      } | null
+    )?.error;
+    const specific =
+      envelope?.code === "validation_error"
+        ? firstValidationMessage(envelope.details)
+        : null;
     throw new ApiError(
-      envelope?.message ?? `Request failed (${response.status}).`,
+      specific ?? envelope?.message ?? `Request failed (${response.status}).`,
       response.status,
       envelope?.code ?? "http_error",
+      envelope?.details ?? {},
     );
   }
 
   return payload as T;
+}
+
+/**
+ * Pydantic's first field error as a sentence an operator can act on.
+ *
+ * The backend wraps validation failures in the same `{error:{code,message}}`
+ * envelope as everything else, so `message` is only ever the generic "Request
+ * validation failed." — useless when the real problem is one named field (a
+ * reserved subdomain, a mistyped date). This digs the field and reason back out
+ * of `details.errors` so the form can say *which* field and *why*.
+ */
+function firstValidationMessage(details: unknown): string | null {
+  const errors = (details as { errors?: unknown } | null)?.errors;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const first = errors[0] as {
+    loc?: unknown[];
+    msg?: string;
+    ctx?: { error?: string };
+  };
+  // A validator that raised `ValueError` puts the clean text in `ctx.error`;
+  // `msg` for those carries a "Value error, " prefix, so prefer `ctx.error`.
+  const reason = first.ctx?.error ?? first.msg;
+  if (!reason) return null;
+  const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
+  return typeof field === "string" && field !== "body"
+    ? `${field}: ${reason}`
+    : reason;
 }
 
 /* ---------------------------------------------------------------- types ---
@@ -314,7 +381,7 @@ export type AdminModerationEvent = {
  * this console is where they actually live. A change is live platform-wide on
  * the next request, with no redeploy.
  */
-export type PlatformSettings = {
+export type TenantSettings = {
   // Launch incentive
   hourly_pay_enabled: boolean;
   hourly_rate: number;
@@ -366,12 +433,12 @@ export type PlatformSettings = {
 };
 
 /** Any subset of the settings — omitted fields are left alone. */
-export type PlatformSettingsUpdate = Partial<
-  Omit<PlatformSettings, "verification_enforced">
+export type TenantSettingsUpdate = Partial<
+  Omit<TenantSettings, "verification_enforced">
 >;
 
 /** One field an operator changed (`GET /admin/settings/history`). */
-export type PlatformSettingsChange = {
+export type TenantSettingsChange = {
   field: string;
   old_value: string;
   new_value: string;
@@ -488,79 +555,94 @@ export async function fetchDocumentObjectUrl(
   return URL.createObjectURL(await response.blob());
 }
 
-export type AdminSellerRow = {
+export type TenantSummary = {
   id: string;
-  email: string;
-  phone: string | null;
-  is_suspended: boolean;
-  store_id: string | null;
-  store_name: string | null;
-  category: string | null;
-  is_open: boolean;
-  store_suspended: boolean;
-  rating_avg: number;
-  rating_count: number;
-  created_at: string;
-  last_login_at: string | null;
-};
-
-export type AdminSellerPage = { total: number; items: AdminSellerRow[] };
-
-export type AdminSellerOrder = {
-  id: string;
+  slug: string;
+  name: string;
   status: string;
-  total: number;
+  billing_mode: "direct" | "reseller";
   created_at: string;
+  /** Whether this key is currently switched into that fleet. */
+  impersonating: boolean;
 };
 
-export type AdminSellerDetail = AdminSellerRow & {
-  description: string | null;
-  address: string | null;
-  item_count: number;
-  recent_orders: AdminSellerOrder[];
+export type PlanTier = "starter" | "growth" | "pro" | "pro_max";
+
+/** What POST /admin/tenants takes to stand a fleet up. */
+export type TenantProvisionRequest = {
+  name: string;
+  slug: string;
+  owner_email: string;
+  plan_tier: PlanTier;
+  legal_name?: string | null;
+  support_phone?: string | null;
+  courier_licence_ref?: string | null;
+  licence_expires_at?: string | null;
+  insurance_ref?: string | null;
+};
+
+/**
+ * The one-time result of provisioning. `temporary_password` is returned here
+ * and nowhere else — it is not stored readably and no endpoint replays it, so
+ * it has to be captured from this response and handed to the owner.
+ */
+export type ProvisionedTenant = {
+  tenant_id: string;
+  slug: string;
+  name: string;
+  status: string;
+  plan_tier: PlanTier;
+  owner_email: string;
+  temporary_password: string;
+  console_url_hint: string;
 };
 
 export const adminApi = {
-  overview: (key: string) => adminRequest<AdminOverview>(key, "/admin/overview"),
+  /** Every fleet, for the switcher. The one cross-tenant read with no
+   *  impersonation session behind it — you cannot ask somebody to switch
+   *  before showing them what there is to switch into. */
+  tenants: (key: string, q?: string) =>
+    adminRequest<TenantSummary[]>(key, "/admin/tenants", {
+      params: q ? { q } : undefined,
+    }),
 
-  /** The seller roster. `query` matches email or store name server-side. */
-  sellers: (
+  /** Stand a new fleet up: the tenant, its service account and its owner.
+   *  Returns the owner's one-time temporary password. */
+  createTenant: (key: string, body: TenantProvisionRequest) =>
+    adminRequest<ProvisionedTenant>(key, "/admin/tenants", {
+      method: "POST",
+      body,
+    }),
+
+  impersonate: (key: string, tenantId: string, reason: string) =>
+    adminRequest<{ id: string; expires_at: string }>(
+      key,
+      `/admin/tenants/${tenantId}/impersonate`,
+      { method: "POST", body: { reason } },
+    ),
+
+  endImpersonation: (key: string) =>
+    adminRequest<void>(key, "/admin/impersonate", { method: "DELETE" }),
+
+  /** The manual half of how we get paid (§3.3). A transfer landed; record it. */
+  recordPayment: (
     key: string,
-    params: { query?: string; limit?: number; offset?: number },
-  ) => adminRequest<AdminSellerPage>(key, "/admin/sellers", { params }),
+    invoiceId: string,
+    body: {
+      amount_minor: number;
+      rail?: string;
+      reference?: string | null;
+      wht_amount_minor?: number;
+      wht_certificate_ref?: string | null;
+    },
+  ) =>
+    adminRequest<{ id: string; status: string; settled_minor: number }>(
+      key,
+      `/admin/billing/invoices/${invoiceId}/payments`,
+      { method: "POST", body },
+    ),
 
-  seller: (key: string, id: string) =>
-    adminRequest<AdminSellerDetail>(key, `/admin/sellers/${id}`),
-
-  changeSellerEmail: (key: string, id: string, email: string) =>
-    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/email`, {
-      method: "POST",
-      body: { email },
-    }),
-
-  suspendSeller: (key: string, id: string) =>
-    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/suspend`, {
-      method: "POST",
-      body: {},
-    }),
-
-  unsuspendSeller: (key: string, id: string) =>
-    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/unsuspend`, {
-      method: "POST",
-      body: {},
-    }),
-
-  suspendStore: (key: string, id: string) =>
-    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/store/suspend`, {
-      method: "POST",
-      body: {},
-    }),
-
-  unsuspendStore: (key: string, id: string) =>
-    adminRequest<AdminSellerRow>(key, `/admin/sellers/${id}/store/unsuspend`, {
-      method: "POST",
-      body: {},
-    }),
+  overview: (key: string) => adminRequest<AdminOverview>(key, "/admin/overview"),
 
   deliveries: (
     key: string,
@@ -662,16 +744,16 @@ export const adminApi = {
       { method: "POST", body },
     ),
 
-  settings: (key: string) => adminRequest<PlatformSettings>(key, "/admin/settings"),
+  settings: (key: string) => adminRequest<TenantSettings>(key, "/admin/settings"),
 
-  updateSettings: (key: string, body: PlatformSettingsUpdate) =>
-    adminRequest<PlatformSettings>(key, "/admin/settings", {
+  updateSettings: (key: string, body: TenantSettingsUpdate) =>
+    adminRequest<TenantSettings>(key, "/admin/settings", {
       method: "PATCH",
       body,
     }),
 
   settingsHistory: (key: string) =>
-    adminRequest<PlatformSettingsChange[]>(key, "/admin/settings/history"),
+    adminRequest<TenantSettingsChange[]>(key, "/admin/settings/history"),
 
   regions: (key: string) => adminRequest<AdminRegion[]>(key, "/admin/regions"),
 

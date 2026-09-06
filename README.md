@@ -1,5 +1,20 @@
 # OkadaDrop — Peer-to-Peer Package Delivery (Ghana)
 
+> ## ⚠️ This README describes the pre-pivot product
+>
+> This branch has pivoted from a consumer okada marketplace to **Fleet OS** —
+> multi-tenant B2B software that licensed Ghanaian delivery fleets run on. The
+> marketplace, the consumer app surface and rider payouts were deleted; `master`
+> keeps the full record.
+>
+> Everything below this banner is **stale** and is kept only until the README is
+> rewritten. For the current state, read:
+>
+> - [`docs/RISK_LEDGER.md`](docs/RISK_LEDGER.md) — what the pivot removed, how
+>   each exposure was closed in code, and which ones did not yield
+> - [`docs/GO_LIVE.md`](docs/GO_LIVE.md) — what is left before the first paying
+>   tenant: entity posture, tax registration, accounts, domains, contracts
+
 OkadaDrop lets a **sender** book an okada (motorbike) **rider** to pick up and deliver
 a package across the city, with live tracking and Cash / Mobile-Money payment.
 

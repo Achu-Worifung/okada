@@ -63,6 +63,20 @@ class ForbiddenError(AppError):
     code = "forbidden"
 
 
+class PaymentRequiredError(AppError):
+    """The caller's plan does not include this.
+
+    402 rather than 403, and the distinction is the point: the console already
+    answers 403 for "you lack the role — ask an owner of your fleet", and this
+    is "your fleet lacks the feature — upgrade". Two different remedies, and
+    collapsing them into one status makes both messages useless to the person
+    reading them.
+    """
+
+    status_code = 402
+    code = "plan_limit"
+
+
 class ValidationError(AppError):
     status_code = 422
     code = "validation_error"

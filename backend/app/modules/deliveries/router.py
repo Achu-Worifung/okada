@@ -27,15 +27,15 @@ from app.modules.deliveries.schemas import (
 from app.modules.deliveries.service import DeliveryService
 from app.modules.dispatch.dispatcher import CeleryDispatcher, NullDispatcher
 from app.modules.disputes.window import dispute_deadline
+from app.modules.metering.factory import build_metered_sms_sender
 from app.modules.notifications.factory import build_notifier
 from app.modules.payments.repository import PaymentRepository
 from app.modules.payments.service import PaymentService
-from app.modules.platform.runtime import RuntimeSettingsDep
 from app.modules.pricing.service import PricingService
+from app.modules.tenant_settings.runtime import RuntimeSettingsDep
 from app.modules.tracking.broadcaster import DeliveryBroadcaster, get_broadcaster
 from app.modules.users.repository import UserRepository
 from app.modules.users.service import UserService
-from app.providers.sms.factory import build_sms_sender
 
 router = APIRouter(prefix="/deliveries", tags=["deliveries"])
 
@@ -55,13 +55,13 @@ def get_delivery_service(
         broadcaster=broadcaster,
         dispatcher=CeleryDispatcher() if redis_enabled() else NullDispatcher(),
         notifier=build_notifier(session, settings),
-        sms_sender=build_sms_sender(settings),
+        sms_sender=build_metered_sms_sender(session, settings),
         storage=build_file_storage(settings),
         call_teardown=build_call_teardown(session, settings),
         webhook_emitter=(
             CeleryWebhookEmitter() if redis_enabled() else NullWebhookEmitter()
         ),
-        web_base_url=settings.web_base_url,
+        settings=settings,
         max_delivery_distance_km=settings.max_delivery_distance_km,
     )
 

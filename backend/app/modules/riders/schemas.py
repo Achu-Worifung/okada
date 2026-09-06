@@ -46,22 +46,23 @@ class NearbyRiderRead(BaseModel):
 
 
 class RiderEarningsRead(BaseModel):
+    """What a rider has earned — a statement, not a wallet.
+
+    There is no balance, hold or withdrawal here any more. The fleet employs the
+    rider and pays them; we only report what the work came to, and the fleet
+    reconciles that against its own payroll (see the earnings export on the fleet
+    console). Anything resembling custody of a rider's money was removed with
+    ``modules/payouts``.
+    """
+
     completed_deliveries: int
     total_earned: float
-    total_withdrawn: float = 0.0
-    available_balance: float = 0.0
     # How the rider is currently paid, and the split of what they've earned.
     # ``delivery_earned`` is fare from completed deliveries; ``hourly_earned`` is
     # wages from completed shifts. ``total_earned`` is their sum.
     pay_mode: RiderPayMode = RiderPayMode.PER_DELIVERY
     delivery_earned: float = 0.0
     hourly_earned: float = 0.0
-    # Why ``available_balance`` is short of ``total_earned``, so the app can say
-    # so instead of leaving the rider to work it out. ``held`` is frozen while a
-    # delivery is under review; ``pending_clearance`` is earned but still
-    # settling. Both are already excluded from ``available_balance``.
-    held: float = 0.0
-    pending_clearance: float = 0.0
 
 
 class RiderRegionUpdate(BaseModel):

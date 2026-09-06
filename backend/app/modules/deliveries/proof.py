@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.core.config import Settings, get_settings
 from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
@@ -26,6 +27,7 @@ from app.modules.deliveries.models import Delivery, DeliveryStop
 from app.modules.deliveries.repository import DeliveryRepository
 from app.modules.deliveries.schemas import DeliveryStatusUpdate
 from app.modules.enums import DeliveryStatus, VerificationMethod
+from app.modules.tenants.presentation import fleet_presence
 from app.providers.sms.base import SmsSender
 
 logger = get_logger(__name__)
@@ -46,12 +48,12 @@ class DeliveryProofService:
         repository: DeliveryRepository,
         storage: FileStorage | None = None,
         sms_sender: SmsSender | None = None,
-        web_base_url: str = "https://okadadrop.com",
+        settings: Settings | None = None,
     ) -> None:
         self._repository = repository
         self._storage = storage
         self._sms = sms_sender
-        self._web_base_url = web_base_url.rstrip("/")
+        self._settings = settings or get_settings()
 
     # ----- photo upload -----------------------------------------------------
 
@@ -158,14 +160,20 @@ class DeliveryProofService:
         assigned the job."""
         if self._sms is None:
             return
-        link = f"{self._web_base_url}/track?id={delivery.id}"
+        # The fleet's name and the fleet's link — never ours. This message goes
+        # to the fleet's customer's customer, who has no idea we exist and no
+        # reason to; see modules/tenants/presentation.py.
+        fleet = await fleet_presence(self._repository.session, self._settings)
+        link = fleet.tracking_link(delivery.id)
         is_otp = delivery.verification_method is VerificationMethod.OTP
         targets = [(delivery.recipient_phone, delivery.verification_code)]
         targets += [(s.recipient_phone, s.verification_code) for s in delivery.stops]
         for phone, code in targets:
             if not phone:
                 continue
-            message = f"Your OkadaDrop delivery is on the way. Track it live: {link}"
+            message = (
+                f"Your {fleet.name} delivery is on the way. Track it live: {link}"
+            )
             if is_otp and code:
                 message += (
                     f" Your handover PIN is {code} — give it to the rider "

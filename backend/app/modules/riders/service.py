@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.exceptions import ConflictError, ForbiddenError
-from app.modules.platform.service import PlatformSettingsService
+from app.modules.billing.entitlements import check_rider_capacity
 from app.modules.riders.models import Rider, RiderShift
 from app.modules.riders.repository import RiderRepository, RiderShiftRepository
 from app.modules.riders.schemas import RiderOnlineUpdate
+from app.modules.tenant_settings.service import TenantSettingsService
 
 
 def new_rider(user_id: uuid.UUID, *, region_id: uuid.UUID | None = None) -> Rider:
@@ -25,6 +26,11 @@ class RiderService:
     async def get_or_create(self, user_id: uuid.UUID) -> Rider:
         rider = await self._repository.get_by_user(user_id)
         if rider is None:
+            # The plan's rider cap is checked here — where a rider *joins* —
+            # and nowhere else. An existing rider takes the branch above and is
+            # never affected, so a billing limit can never strand somebody
+            # mid-shift; the refusal reaches an owner onboarding a new rider.
+            await check_rider_capacity(self._repository.session)
             rider = await self._repository.add(new_rider(user_id))
         return rider
 
@@ -113,7 +119,7 @@ class ShiftService:
         shifts: RiderShiftRepository,
         riders: RiderRepository,
         settings: Settings,
-        platform: PlatformSettingsService,
+        platform: TenantSettingsService,
     ) -> None:
         self._shifts = shifts
         self._riders = riders

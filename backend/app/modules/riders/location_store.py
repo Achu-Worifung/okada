@@ -23,19 +23,28 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from app.core.tenancy import tenant_key
+
 if TYPE_CHECKING:
     from redis.asyncio import Redis
 
-GEO_KEY = "riders:geo"
 _AVG_SPEED_KMH = 25.0  # rough okada speed for ETA estimates
 
 
+# One GEO index per fleet, not one shared one. A single ``riders:geo`` would
+# mean a GEOSEARCH for a job in one fleet returning another fleet's riders —
+# the most direct cross-tenant leak in the system, and one Postgres policies
+# cannot see (risk D1). It is a function rather than a constant for that reason.
+def geo_key() -> str:
+    return tenant_key("riders:geo")
+
+
 def _presence_key(user_id: uuid.UUID) -> str:
-    return f"rider:{user_id}:online"
+    return tenant_key("rider", user_id, "online")
 
 
 def _available_key(user_id: uuid.UUID) -> str:
-    return f"rider:{user_id}:available"
+    return tenant_key("rider", user_id, "available")
 
 
 def eta_minutes_from_km(distance_km: float) -> int:
@@ -59,6 +68,15 @@ class NearbyRider:
         return eta_minutes_from_km(self.distance_km)
 
 
+@dataclass(slots=True)
+class LivePosition:
+    """Where one rider is, right now, for a board that draws all of them."""
+
+    user_id: uuid.UUID
+    lat: float
+    lng: float
+
+
 class RiderLocationStore:
     """Presence + geospatial index for riders. All keys keyed by user id."""
 
@@ -78,13 +96,13 @@ class RiderLocationStore:
     async def heartbeat(self, user_id: uuid.UUID, lat: float, lng: float) -> None:
         """Record a rider's position and refresh both presence windows."""
         member = str(user_id)
-        await self._redis.geoadd(GEO_KEY, [lng, lat, member])
+        await self._redis.geoadd(geo_key(), [lng, lat, member])
         await self._redis.set(_presence_key(user_id), "1", ex=self._ttl)
         await self._redis.set(_available_key(user_id), "1", ex=self._available_ttl)
 
     async def go_offline(self, user_id: uuid.UUID) -> None:
         member = str(user_id)
-        await self._redis.zrem(GEO_KEY, member)
+        await self._redis.zrem(geo_key(), member)
         await self._redis.delete(_presence_key(user_id), _available_key(user_id))
 
     async def is_online(self, user_id: uuid.UUID) -> bool:
@@ -109,11 +127,41 @@ class RiderLocationStore:
         """
         if not await self.is_online(user_id):
             return None
-        result = await self._redis.geopos(GEO_KEY, str(user_id))
+        result = await self._redis.geopos(geo_key(), str(user_id))
         if not result or result[0] is None:
             return None
         lng, lat = result[0]
         return float(lat), float(lng)
+
+    async def all_positions(self) -> list[LivePosition]:
+        """Every rider in this fleet who is heartbeating now, with their fix.
+
+        The board's question, which is not the dispatch question :meth:`nearby`
+        answers. ``nearby`` is point-based — "who is close to this pickup" — and
+        the board has no point: it wants the idle riders most of all, because
+        those are the ones a dispatcher can actually give work to.
+
+        Filtered on live presence like :meth:`position`, not on availability
+        like :meth:`nearby`. A dot on a map is read as "my rider is there now",
+        and a ten-minute-old fix drawn as current is a worse answer than no dot.
+        """
+        members = await self._redis.zrange(geo_key(), 0, -1)
+        if not members:
+            return []
+        coords = await self._redis.geopos(geo_key(), *members)
+        out: list[LivePosition] = []
+        for member, point in zip(members, coords, strict=False):
+            if point is None:
+                continue
+            try:
+                user_id = uuid.UUID(member)
+            except ValueError:
+                continue
+            if not await self.is_online(user_id):
+                continue
+            lng, lat = point
+            out.append(LivePosition(user_id, float(lat), float(lng)))
+        return out
 
     async def nearby(
         self,
@@ -131,7 +179,7 @@ class RiderLocationStore:
         """
         exclude = exclude or set()
         raw = await self._redis.geosearch(
-            GEO_KEY,
+            geo_key(),
             longitude=lng,
             latitude=lat,
             radius=radius_km,
@@ -150,7 +198,7 @@ class RiderLocationStore:
             if user_id in exclude:
                 continue
             if not await self.is_available(user_id):
-                await self._redis.zrem(GEO_KEY, member)  # opportunistic cleanup
+                await self._redis.zrem(geo_key(), member)  # opportunistic cleanup
                 continue
             results.append(NearbyRider(user_id, float(rlat), float(rlng), float(dist)))
             if len(results) >= limit:
@@ -163,7 +211,7 @@ class RiderLocationStore:
         Keyed on availability, not live presence, so a backgrounded rider stays in the
         index (and dispatchable) until their grace window ends.
         """
-        members = await self._redis.zrange(GEO_KEY, 0, -1)
+        members = await self._redis.zrange(geo_key(), 0, -1)
         removed = 0
         for member in members:
             try:
@@ -171,6 +219,6 @@ class RiderLocationStore:
             except ValueError:
                 continue
             if not await self.is_available(user_id):
-                await self._redis.zrem(GEO_KEY, member)
+                await self._redis.zrem(geo_key(), member)
                 removed += 1
         return removed
