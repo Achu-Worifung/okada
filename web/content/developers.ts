@@ -60,7 +60,7 @@ export const docsConsole = {
 export const overview = {
   title: "Fleet OS for developers",
   intro:
-    "Book and track okada deliveries from your own systems. One POST puts a parcel on a verified rider in Accra; a webhook tells you the moment it lands.",
+    "Book and track deliveries from your own systems. One POST puts a job on a fleet's board in Accra; a webhook tells you the moment their rider delivers it.",
   useCases: [
     {
       title: "Online shops",
@@ -81,8 +81,8 @@ export const overview = {
   ],
   principles: [
     {
-      title: "The same pipeline as the app",
-      body: "A partner delivery is dispatched, priced, tracked and paid for by exactly the code that serves the Fleet OS app. There is no second-class queue: your parcel and a walk-up sender's compete for the same riders on the same terms.",
+      title: "The same pipeline as the console",
+      body: "A partner delivery is dispatched and tracked by exactly the code that serves the Fleet OS console. There is no second-class queue: a job you post and a job the fleet's own dispatcher types in compete for the same riders on the same terms.",
     },
     {
       title: "Server to server",
@@ -108,10 +108,10 @@ export const overview = {
         body: "Give it a label you'll recognise later — `Production`, `Staging`. The secret is shown once, at that moment, and never again. Put it in your server's environment, not in your repository.",
       },
       {
-        title: "Register the account we debit",
-        body: "Deliveries are prepaid by Mobile Money — riders carry no cash, so there is nothing to collect at the door. Register the MoMo account your fares should come off before you book anything: until you do, every booking is refused, because a server has no checkout page to complete.",
+        title: "Know who gets paid",
+        body: "No money moves through us. The fleet's rider collects from your recipient at the door, and the fleet settles with you on whatever terms you agreed. There is nothing to register and no billing step — a booking records the fare so you both have the number, it never charges it.",
         href: "/developers/payments",
-        hrefLabel: "Paying for deliveries",
+        hrefLabel: "Who gets paid, and by whom",
       },
       {
         title: "Quote, then book",
@@ -160,7 +160,7 @@ export const authentication = {
     body: `Requests are counted per key: ${developers.rateLimit}. Over the line you get a 429 with a Retry-After header telling you how many seconds until the window resets. Back off for that long rather than retrying immediately.`,
   },
   keyAnatomy: [
-    { part: "sk_live_", meaning: "Prefix. Always this — there is no test key today, so treat every key as one that dispatches real riders and moves real money." },
+    { part: "sk_live_", meaning: "Prefix. Always this — there is no test key today, so treat every key as one that dispatches a real rider in Accra." },
     { part: "a1b2c3…", meaning: "256 bits of randomness. The first 14 characters are the key_prefix shown in the dashboard, so you can tell keys apart without exposing the secret." },
   ],
 } as const;
@@ -178,7 +178,7 @@ export const authentication = {
 export const integration = {
   title: "Integration guide",
   intro:
-    "A working integration is four moving parts: an account you can bill, a booking call, a row in your database, and an endpoint we can call back. Here is how they fit.",
+    "A working integration is four moving parts: a booking call, a row in your database, an endpoint we can call back, and a job that reconciles the two. Here is how they fit.",
   lifecycle: [
     {
       title: "Get coordinates, not addresses",
@@ -225,15 +225,15 @@ export const integration = {
   ],
   testing: {
     heading: "Testing before you go live",
-    body: "There is no sandbox and no test key yet: a booking on a live key dispatches a real rider in Accra and, on Mobile Money, moves real money. Build against these instead, and keep the first real booking for a parcel you actually want moved.",
+    body: "There is no sandbox and no test key yet: a booking on a live key dispatches a real rider in Accra. Build against these instead, and keep the first real booking for a parcel you actually want moved.",
     tactics: [
       {
         title: "Exercise your webhook handler yourself",
         body: "You hold the signing secret, so you can sign a payload with it and POST it at your own endpoint. That tests the part most likely to be wrong — verification, parsing, your own order lookup — without booking anything.",
       },
       {
-        title: "Your first real booking costs a real fare",
-        body: "Every booking is prepaid, so there is no free way to exercise the live pipeline — the shortest route in Accra is the cheapest test you can run. Book one, watch it through, and treat the fare as the price of knowing your integration works.",
+        title: "Your first real booking puts a real rider on the road",
+        body: "There is no free way to exercise the live pipeline, so the shortest route in Accra is the cheapest test you can run. Book one, watch it through, and treat it as the price of knowing your integration works.",
       },
       {
         title: "Point the webhook at a tunnel while developing",
@@ -308,7 +308,7 @@ export type Endpoint = {
 export const reference = {
   title: "API reference",
   intro:
-    "Ten keyed endpoints cover the whole lifecycle, plus one open read for tracking. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
+    "Seven keyed endpoints cover the whole lifecycle, plus one open read for tracking. Bodies are JSON in and JSON out, times are ISO-8601 in UTC, money is in Ghana cedis and every id is a UUID.",
   endpoints: [
     {
       method: "POST",
@@ -345,25 +345,6 @@ export const reference = {
     },
     {
       method: "GET",
-      path: "/partner/payment-methods",
-      summary: "List the Mobile Money accounts you can be debited from.",
-      detail: "Default first. Never returns anything provider-internal.",
-    },
-    {
-      method: "POST",
-      path: "/partner/payment-methods",
-      summary: "Register a Mobile Money account to pay for deliveries.",
-      detail: "The first account you register becomes the default automatically.",
-    },
-    {
-      method: "DELETE",
-      path: "/partner/payment-methods/{id}",
-      summary: "Remove a Mobile Money account.",
-      detail:
-        "Stops future bookings debiting it. Deliveries already booked against it, and money already taken, are unaffected.",
-    },
-    {
-      method: "GET",
       path: "/partner/webhook",
       summary: "Read your configured callback URL.",
     },
@@ -390,8 +371,7 @@ export const reference = {
     { name: "package_size", type: "small | medium | large", required: true, note: "What a bike can carry: an envelope, a backpack, a boot-sized box." },
     { name: "recipient_name", type: "string", required: true, note: "Who the rider is handing it to." },
     { name: "recipient_phone", type: "string", required: true, note: "Ghana format, e.g. +233209876543. Used for masked calling, never shared in the clear." },
-    { name: "payment_method", type: "paystack", required: true, note: "The only value. Deliveries are prepaid by Mobile Money — riders carry no cash. See Paying for deliveries." },
-    { name: "payment_method_id", type: "UUID", required: false, note: "Which registered MoMo account to debit. Omit and your default is used." },
+    { name: "payment_method", type: "\"cash\"", required: true, note: "The only accepted value. No fare is collected through us — the fleet's rider is paid at the door. See Who gets paid, and by whom." },
     { name: "package_description", type: "string", required: false, note: "A note for the rider — 'fragile', 'ask for Ama at reception'." },
     { name: "verification_method", type: "none | otp | photo", required: false, note: "Proof of handover. `otp` texts the recipient a code the rider must enter; `photo` requires an uploaded picture." },
     { name: "scheduled_at", type: "ISO-8601", required: false, note: "Book ahead. Omit to dispatch now." },
@@ -434,7 +414,7 @@ export const reference = {
     { status: "picked_up", meaning: "The parcel is on the bike." },
     { status: "in_transit", meaning: "On the way to the drop-off." },
     { status: "delivered", meaning: "Handed over. Terminal." },
-    { status: "cancelled", meaning: "Called off by you or by the sender. Terminal." },
+    { status: "cancelled", meaning: "Called off by you or by the fleet. Terminal." },
     { status: "expired", meaning: "No rider could be found before the deadline. Terminal — book again." },
   ],
 } as const;

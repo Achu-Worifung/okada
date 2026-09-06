@@ -10,7 +10,7 @@ import { features } from "@/content/site";
  * borderless treatment. Deliberately not a six-up grid of identical cards.
  */
 export function Features() {
-  const [live, price] = features.lead_features;
+  const [live, brand] = features.lead_features;
 
   return (
     <section id="features" className="section-y bg-surface">
@@ -29,17 +29,18 @@ export function Features() {
             <StatusFeed />
           </article>
 
-          {/* Narrow tile — drenched, carrying the fare. */}
+          {/* Narrow tile — drenched, carrying the white-label story: the
+              message and link a fleet's customer actually receives. */}
           <article
             className="reveal on-field flex flex-col rounded-card bg-field p-7 text-on-field sm:p-9 lg:col-span-5"
             style={{ "--i": 2 } as React.CSSProperties}
           >
-            <IconChip name={price.icon} tone="field" />
-            <h3 className="mt-6 text-h3 text-on-field">{price.title}</h3>
+            <IconChip name={brand.icon} tone="field" />
+            <h3 className="mt-6 text-h3 text-on-field">{brand.title}</h3>
             <p className="measure mt-3 text-body text-on-field-secondary">
-              {price.body}
+              {brand.body}
             </p>
-            <FareQuote />
+            <BrandedLink />
           </article>
 
           {/* Supporting features: hairline-topped, no card. A different
@@ -139,19 +140,30 @@ function StatusFeed() {
   );
 }
 
-function FareQuote() {
+/**
+ * The message a fleet's customer receives — their name, their link, their
+ * status. Our name appears nowhere, which is the whole point of the tile.
+ */
+function BrandedLink() {
   return (
     <div className="mt-8 rounded-field border border-field-line bg-field-raise p-5">
-      <div className="flex items-center justify-between gap-4 text-small font-semibold text-on-field-muted">
-        <span className="truncate">Osu → Madina Market</span>
-        <span className="flex-none">7.4 km</span>
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-field-raise-2 text-small font-extrabold text-signal-bright">
+          AC
+        </span>
+        <div className="min-w-0">
+          <p className="text-small font-bold text-on-field">Acme Couriers</p>
+          <p className="mt-1 text-small text-on-field-secondary">
+            Your delivery is on the way. Track it live:
+          </p>
+          <p className="mt-1 truncate text-small font-bold text-signal-bright">
+            acme.co/track/K4P2
+          </p>
+        </div>
       </div>
-      <p className="mt-3 text-[2.25rem] font-extrabold leading-none tracking-[-0.03em] text-on-field tabular-nums">
-        GHS 24.00
-      </p>
-      <p className="mt-3 flex items-center gap-2 text-micro font-bold text-signal-bright">
+      <p className="mt-4 flex items-center gap-2 text-micro font-bold text-signal-bright">
         <Icon name="check" size={14} strokeWidth={3} />
-        Quoted before you confirm
+        No mention of us, anywhere
       </p>
     </div>
   );

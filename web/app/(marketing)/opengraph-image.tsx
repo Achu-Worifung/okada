@@ -64,8 +64,8 @@ export default async function OpengraphImage() {
               flexDirection: "column",
             }}
           >
-            <span>Send it across town.</span>
-            <span style={{ color: "#3dd98b" }}>Watch it the whole way.</span>
+            <span>Dispatch, track and prove</span>
+            <span style={{ color: "#3dd98b" }}>every delivery.</span>
           </div>
           <div
             style={{
@@ -76,15 +76,15 @@ export default async function OpengraphImage() {
               maxWidth: 880,
             }}
           >
-            Okada package delivery across Accra. Fixed price, live tracking, cash or
-            Mobile Money.
+            The dispatch, tracking and proof-of-delivery software Ghanaian delivery
+            fleets run on. Your riders, your brand, your licence.
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
           <div style={{ height: 3, width: 120, backgroundColor: "#3dd98b", display: "flex" }} />
           <div style={{ fontSize: 24, fontWeight: 800, color: "#9bada2", letterSpacing: "0.02em" }}>
-            iPhone and Android · Accra
+            Built in Accra · Priced in cedis
           </div>
         </div>
       </div>

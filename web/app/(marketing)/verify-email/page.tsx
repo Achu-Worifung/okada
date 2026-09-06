@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { VerifyEmail } from "@/components/verify-email";
+import { site } from "@/content/site";
 
 export const metadata: Metadata = {
   title: "Confirm your email",
-  description:
-    "Confirm the email address on your OkadaDrop account.",
+  description: `Confirm the email address on your ${site.name} developer account.`,
   alternates: { canonical: "/verify-email" },
   // A one-time landing for a link only its recipient has. Nothing to index, and
   // nothing to follow — every link on it goes to a signed-in surface.
@@ -25,14 +25,14 @@ export default function VerifyEmailPage() {
           <div className="mx-auto max-w-[34rem] text-center">
             <p className="rounded-field border border-[#f0cfce] bg-[#fdf3f2] p-4 text-small font-semibold text-[#a3211e]">
               Confirming your email needs JavaScript — this page talks to the
-              OkadaDrop API from your browser. Open this link in another browser,
-              or ask for a new one from your dashboard.
+              {" "}{site.name} API from your browser. Open this link in another
+              browser, or ask for a new one from your dashboard.
             </p>
             <Link
               href="/"
               className="mt-5 inline-block text-small font-bold text-secondary underline decoration-border underline-offset-2"
             >
-              Back to OkadaDrop
+              Back to {site.name}
             </Link>
           </div>
         </div>

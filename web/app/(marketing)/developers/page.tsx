@@ -33,7 +33,7 @@ curl -X POST ${developers.apiBase}/partner/deliveries \\
     "package_size": "small",
     "recipient_name": "Ama",
     "recipient_phone": "+233209876543",
-    "payment_method": "paystack"
+    "payment_method": "cash"
   }'`;
 
 const QUICKSTART_JS = `// 1. Price the route (optional — booking prices it anyway)
@@ -64,7 +64,7 @@ const delivery = await fetch("${developers.apiBase}/partner/deliveries", {
     package_size: "small",
     recipient_name: "Ama",
     recipient_phone: "+233209876543",
-    payment_method: "paystack",
+    payment_method: "cash",
   }),
 }).then((r) => r.json());`;
 
@@ -95,7 +95,7 @@ delivery = requests.post(
         "package_size": "small",
         "recipient_name": "Ama",
         "recipient_phone": "+233209876543",
-        "payment_method": "paystack",
+        "payment_method": "cash",
     },
 ).json()`;
 
@@ -112,8 +112,8 @@ export default function DevelopersPage() {
       <div className="not-prose">
         <div className="rounded-card border border-tint-border bg-tint p-6 sm:p-7">
           <p className="text-lead font-bold tracking-[-0.01em] text-tint-ink">
-            One POST puts a parcel on a verified rider. A webhook tells you the
-            moment it lands.
+            One POST puts a job on a fleet&rsquo;s board. A webhook tells you the
+            moment their rider delivers it.
           </p>
           <p className="mt-2 text-small text-tint-ink">
             No SDK and no sales call — an API key and two requests.
@@ -154,9 +154,9 @@ export default function DevelopersPage() {
 
       <Callout title="Everything is server-side">
 
-        A key books deliveries and spends real money. Keep it on your server, out
-        of your repository, and never in a browser bundle or a mobile binary —
-        anything shipped to a device can be read off it.
+        A key books deliveries that dispatch real riders. Keep it on your server,
+        out of your repository, and never in a browser bundle or a mobile binary
+        — anything shipped to a device can be read off it.
       </Callout>
 
       <h2>What you can build</h2>

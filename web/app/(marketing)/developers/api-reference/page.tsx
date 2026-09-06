@@ -41,7 +41,7 @@ const BOOK_REQUEST = `curl -X POST ${developers.apiBase}/partner/deliveries \\
     "package_description": "Two shirts, boxed",
     "recipient_name": "Ama",
     "recipient_phone": "+233209876543",
-    "payment_method": "paystack",
+    "payment_method": "cash",
     "verification_method": "otp"
   }'`;
 
@@ -60,7 +60,7 @@ const BOOK_JS = `const res = await fetch("${developers.apiBase}/partner/deliveri
     package_description: "Two shirts, boxed",
     recipient_name: "Ama",
     recipient_phone: "+233209876543",
-    payment_method: "paystack",
+    payment_method: "cash",
     verification_method: "otp",
   }),
 });
@@ -81,7 +81,7 @@ res = requests.post(
         "package_description": "Two shirts, boxed",
         "recipient_name": "Ama",
         "recipient_phone": "+233209876543",
-        "payment_method": "paystack",
+        "payment_method": "cash",
         "verification_method": "otp",
     },
 )
@@ -101,7 +101,7 @@ const BOOK_RESPONSE = `{
   "distance_fee": 14.36,
   "service_fee": 2.0,
   "total_fare": 26.36,
-  "payment_method": "paystack",
+  "payment_method": "cash",
   "payment_status": "pending",
   "verification_method": "otp",
   "created_at": "2026-07-30T10:14:03Z",
@@ -168,7 +168,7 @@ const MULTI_DROP = `{
   "package_size": "small",
   "recipient_name": "Ama",
   "recipient_phone": "+233209876543",
-  "payment_method": "paystack"
+  "payment_method": "cash"
 }`;
 
 const LIST = `curl "${developers.apiBase}/partner/deliveries?limit=20&offset=0" \\

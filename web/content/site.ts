@@ -209,7 +209,7 @@ export const benefits = {
  */
 export const pricing = {
   heading: "Priced in cedis, per month",
-  lead: "One number, VAT included, on an invoice your accountant can use. Pay by bank transfer — no card that your bank keeps blocking.",
+  lead: "One number, VAT included, on an invoice your accountant can use. Pay by bank transfer.",
   note: "Every plan includes the live board, dispatch, proof of delivery and branded tracking. What changes is how many riders you run, and whether you bring your own provider accounts or use ours.",
   plans: [
     {
@@ -302,7 +302,7 @@ export const faq = {
     },
     {
       q: "How long does the sender ID take?",
-      a: "About four weeks. Ghanaian networks approve alphanumeric sender IDs individually, and they refuse anything resembling a bank or a network. We start the application when you sign, and until it clears your texts go out under a generic ID — never ours. The console shows you exactly where the application stands.",
+      a: "A few business days. Ghanaian networks approve alphanumeric sender IDs individually, and they refuse anything resembling a bank or a network. We start the application when you sign, and until it clears your texts go out under a generic ID — never ours. The console shows you exactly where the application stands.",
     },
     {
       q: "How do I pay you?",

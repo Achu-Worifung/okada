@@ -1,15 +1,19 @@
 import { Icon } from "@/components/icons";
 
 /* ==========================================================================
-   Phone frame + rendered app screens
+   Rendered product screens — the console board and a recipient's tracking view
 
-   These are the real OkadaDrop UI rebuilt in markup, using the tokens from
+   These are the real Fleet OS surfaces rebuilt in markup, using the tokens from
    DESIGN.md, rather than exported bitmaps. Reasons: they stay sharp on any
    display, cost ~0 KB, can't 404, and re-theme with the tokens.
 
+   The board (ConsoleBoard) is what a fleet buys; the phone (PhoneFrame +
+   TrackingScreen) is what their customer sees — a tracking page in the fleet's
+   name, not ours.
+
    TO SWAP IN REAL SCREENSHOTS LATER: drop PNGs into public/screens/ and
-   replace the entry in `appScreens` below with
-     () => <Image src="/screens/home.png" alt="…" fill sizes="320px" />
+   replace the component body with
+     () => <Image src="/screens/board.png" alt="…" fill sizes="560px" />
    Nothing else in the site needs to change.
    ========================================================================== */
 
@@ -298,5 +302,167 @@ export function TrackingScreen() {
 }
 
 /* --------------------------------------------------------------------------
-   5 · Delivered
+   The console board
+
+   What a dispatcher works: riders as dots on the city, the queue of jobs with
+   no rider yet, and the exceptions at the top. Painted from the same map and
+   surface tokens as everything else. This mirrors components/console/board —
+   keep the shape honest even though the data is frozen.
    -------------------------------------------------------------------------- */
+
+const BOARD_RIDERS: { x: number; y: number; busy?: boolean }[] = [
+  { x: 22, y: 30 },
+  { x: 74, y: 22, busy: true },
+  { x: 58, y: 52 },
+  { x: 38, y: 70, busy: true },
+  { x: 86, y: 62 },
+  { x: 15, y: 55 },
+];
+const BOARD_JOBS: { x: number; y: number }[] = [
+  { x: 64, y: 38 },
+  { x: 30, y: 46 },
+];
+
+const BOARD_QUEUE = [
+  { drop: "Madina Market, Stall 44", meta: "Kofi A. · 2 min ago" },
+  { drop: "Ridge Clinic, pharmacy desk", meta: "Ama O. · 5 min ago" },
+  { drop: "East Legon, 3rd Norla St", meta: "Yaw B. · 8 min ago" },
+] as const;
+
+export function ConsoleBoard({ className = "" }: { className?: string }) {
+  return (
+    <div
+      role="img"
+      aria-label="A fleet's dispatch board: 24 riders online with 6 free, 3 jobs waiting for a rider, riders shown as dots moving across a map of the city, and a queue of waiting deliveries each with an Assign button."
+      className={`overflow-hidden rounded-[14px] border border-border bg-surface shadow-[0_30px_70px_-24px_rgba(10,10,10,0.5)] ${className}`}
+    >
+      {/* Browser chrome — the console is a web app on the fleet's own subdomain. */}
+      <div className="flex items-center gap-2 border-b border-border bg-soft px-3.5 py-2.5">
+        <span className="flex gap-1.5" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+          <span className="h-2.5 w-2.5 rounded-full bg-border" />
+        </span>
+        <span className="ml-1.5 truncate rounded-md bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
+          acme-couriers.fleet.app/board
+        </span>
+      </div>
+
+      {/* Exceptions strip + stat row. */}
+      <div className="grid grid-cols-3 gap-px bg-border">
+        {[
+          { label: "Riders online", value: "24", tone: "text-ink" },
+          { label: "Free right now", value: "6", tone: "text-signal" },
+          { label: "Waiting for a rider", value: "3", tone: "text-[#b23c17]" },
+        ].map((s) => (
+          <div key={s.label} className="bg-surface px-3.5 py-3">
+            <p className={`text-[1.4rem] font-extrabold leading-none tabular-nums ${s.tone}`}>
+              {s.value}
+            </p>
+            <p className="mt-1 text-[11px] font-semibold text-muted">{s.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-[1.45fr_1fr]">
+        {/* The city, with riders and pickups on it. */}
+        <div className="relative border-r border-border">
+          <BoardMap />
+          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-2 py-1 text-[10px] font-bold text-tint-ink shadow-sm">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-signal"
+              style={{ animation: "soma-pulse 2s var(--ease-out-quart) infinite" }}
+              aria-hidden="true"
+            />
+            LIVE
+          </span>
+        </div>
+
+        {/* The queue. */}
+        <div className="flex flex-col">
+          <p className="border-b border-border px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.08em] text-muted">
+            Waiting · 3
+          </p>
+          <ul className="flex flex-col divide-y divide-border">
+            {BOARD_QUEUE.map((job) => (
+              <li key={job.drop} className="px-3 py-2.5">
+                <p className="truncate text-[12px] font-bold text-ink">{job.drop}</p>
+                <p className="mt-0.5 truncate text-[10px] text-muted">{job.meta}</p>
+                <span className="mt-1.5 inline-flex h-6 items-center rounded-md bg-signal px-2 text-[10px] font-bold text-white">
+                  Assign
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The board's map: the same street grid as AppMap, but carrying a scatter of
+ * riders and pickups rather than one route. Riders are green pips; a busy
+ * rider carries a faint ring. Pickups are ink pins.
+ */
+function BoardMap() {
+  return (
+    <svg
+      viewBox="0 0 320 240"
+      className="h-full w-full"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <rect width="320" height="240" fill="var(--color-map-base)" />
+
+      {COLS.map(([x, w], ci) =>
+        ROWS.map(([y, h], ri) => (
+          <rect
+            key={`${ci}-${ri}`}
+            x={x}
+            y={y}
+            width={w}
+            height={h}
+            rx="3.5"
+            fill={
+              PARKS.has(`${ci}-${ri}`)
+                ? "var(--color-map-park)"
+                : "var(--color-map-block)"
+            }
+          />
+        ))
+      )}
+
+      <g stroke="var(--color-map-road)" strokeLinecap="round" fill="none">
+        <g strokeWidth="9">
+          <path d="M0 120h320M0 184h320M56 0v240M256 0v240" />
+        </g>
+        <g strokeWidth="5.5" opacity=".85">
+          <path d="M0 62h320M122 0v240M192 0v240" />
+        </g>
+      </g>
+
+      {BOARD_JOBS.map((job) => (
+        <g key={`${job.x}-${job.y}`} transform={`translate(${(job.x / 100) * 320} ${(job.y / 100) * 240})`}>
+          <path
+            d="M0 0c-5.4-7.3-7.5-10-7.5-13.1a7.5 7.5 0 1 1 15 0C7.5-10 5.4-7.3 0 0Z"
+            fill="var(--color-ink)"
+          />
+          <circle cy="-13.1" r="2.7" fill="var(--color-surface)" />
+        </g>
+      ))}
+
+      {BOARD_RIDERS.map((rider) => (
+        <g key={`${rider.x}-${rider.y}`} transform={`translate(${(rider.x / 100) * 320} ${(rider.y / 100) * 240})`}>
+          {rider.busy && <circle r="12" fill="var(--color-signal)" opacity=".16" />}
+          <circle
+            r="6.5"
+            fill="var(--color-signal)"
+            stroke="var(--color-surface)"
+            strokeWidth="2.75"
+          />
+        </g>
+      ))}
+    </svg>
+  );
+}
