@@ -7,7 +7,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, computed_field, field_validator
 
-from app.modules.admin.schemas import AdminDeliveryRead
+from app.modules.admin.schemas import AdminDeliveryDetail, AdminDeliveryRead
+from app.modules.deliveries.schemas import DeliveryCreate
 from app.modules.enums import FleetRole, SenderIdStatus
 
 # Deliberately permissive: this is a shape check, not an address validator. The
@@ -225,6 +226,34 @@ class WsTicketRead(BaseModel):
 
 
 # --- Job actions ----------------------------------------------------------
+
+
+class JobBookRequest(DeliveryCreate):
+    """Booking a job from the console, with one thing a sender's own booking
+    never gets to specify: who takes it.
+
+    Deliberately *not* a field on ``DeliveryCreate`` itself — that schema is
+    shared with a consumer's own booking (``/deliveries``) and the Partner
+    API, and letting either of those hand-pick a rider would let an outside
+    caller reach straight past dispatch. Only the console, through this
+    subclass, gets to name one.
+    """
+
+    rider_id: uuid.UUID | None = None
+
+
+class JobBookResult(BaseModel):
+    """What booking a job hands back.
+
+    A requested rider who stopped being assignable between the picker
+    loading and this request landing (went offline, took another job) is not
+    a failure of the booking — the job still exists and is still poolable —
+    so it comes back here as a reason rather than an error, and the console
+    shows it next to a job that is simply PENDING like any other.
+    """
+
+    delivery: AdminDeliveryDetail
+    rider_unavailable_reason: str | None = None
 
 
 class JobAssign(BaseModel):

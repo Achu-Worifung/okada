@@ -152,6 +152,15 @@ export type BoardJobRow = {
 
 export type JobPage = { total: number; items: BoardJobRow[] };
 
+/** `POST /fleet/jobs` — the job books either way; `rider_unavailable_reason`
+ *  is set only when a `rider_id` was sent and it didn't stick (they'd gone
+ *  offline, taken another job, or otherwise stopped being assignable in the
+ *  gap between the picker loading and this request landing). */
+export type JobBookResult = {
+  delivery: JobDetail;
+  rider_unavailable_reason: string | null;
+};
+
 export type JobEvent = {
   status: string;
   lat: number | null;
@@ -362,7 +371,7 @@ export const fleetApi = {
   exceptions: () => fleetRequest<JobExceptions>("jobs/exceptions"),
 
   createJob: (body: Record<string, unknown>) =>
-    fleetRequest<JobDetail>("jobs", { method: "POST", body }),
+    fleetRequest<JobBookResult>("jobs", { method: "POST", body }),
 
   assign: (jobId: string, riderId: string) =>
     fleetRequest<JobDetail>(`jobs/${jobId}/assign`, {

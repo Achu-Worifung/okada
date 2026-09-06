@@ -30,7 +30,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
 from app.core.deps import PaginationDep
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.core.security import DbSession
 from app.modules.admin.deps import (
     AdminServiceDep,
@@ -58,7 +58,6 @@ from app.modules.billing.schemas import (
     PaymentRead,
     PlanRead,
 )
-from app.modules.deliveries.schemas import DeliveryCreate
 from app.modules.disputes.deps import DisputeServiceDep
 from app.modules.disputes.schemas import (
     AdminDisputePage,
@@ -70,6 +69,7 @@ from app.modules.enums import (
     DeliveryStatus,
     DisputeStatus,
     FleetRole,
+    UserRole,
 )
 from app.modules.fleet.csv_import import CsvImportError, parse_jobs
 from app.modules.fleet.deps import (
@@ -89,6 +89,8 @@ from app.modules.fleet.schemas import (
     FleetBrandingRead,
     FleetBrandingUpdate,
     JobAssign,
+    JobBookRequest,
+    JobBookResult,
     JobImportRequest,
     JobImportResult,
     MarkPaidRequest,
@@ -103,7 +105,11 @@ from app.modules.places.router import PlaceServiceDep
 from app.modules.places.schemas import PlaceSuggestionRead, ResolvedPlaceRead
 from app.modules.regions.deps import RegionServiceDep
 from app.modules.regions.schemas import AdminRegionRead, RegionCreate, RegionUpdate
-from app.modules.riders.deps import DeliveryServiceDep, OptionalOfferStoreDep
+from app.modules.riders.deps import (
+    DeliveryServiceDep,
+    OptionalOfferStoreDep,
+    OptionalRiderLocationStoreDep,
+)
 from app.modules.tenant_settings.deps import (
     IntegrationsServiceDep,
     TenantSettingsServiceDep,
@@ -122,6 +128,7 @@ from app.modules.tenants.deps import TenantServiceDep
 from app.modules.tenants.impersonation_service import ImpersonationRead
 from app.modules.tenants.models import Plan
 from app.modules.users.router import UserServiceDep
+from app.modules.verification.deps import VerificationServiceDep
 
 # Every route needs a session; the dependency is declared once here rather than
 # repeated, so a route added later cannot be left unguarded by omission.
@@ -524,25 +531,79 @@ async def mint_ws_ticket(
 # --- Job actions ----------------------------------------------------------
 
 
-@router.post("/jobs", response_model=AdminDeliveryDetail, status_code=201)
+async def _rider_unavailable_reason(
+    rider_id: uuid.UUID,
+    *,
+    users: UserServiceDep,
+    verification: VerificationServiceDep,
+    locations: OptionalRiderLocationStoreDep,
+    deliveries: DeliveryServiceDep,
+) -> str | None:
+    """None if this rider can be handed a job right now; otherwise why not.
+
+    Re-checks exactly what the picker's own list is filtered to (online, not
+    already carrying a job) plus the two gates that keep a rider off that list
+    in the first place (banned, unverified) — the same defence-in-depth the
+    offer-accept endpoint already applies, needed here for the same reason:
+    time passes between the console loading the list and this request landing.
+    """
+    try:
+        rider = await users.get(rider_id)
+    except NotFoundError:
+        return "That rider no longer exists."
+    if rider.role is not UserRole.RIDER or rider.is_banned:
+        return "That rider is no longer available."
+    if not await verification.is_verified(rider_id):
+        return "That rider's verification is no longer approved."
+    if locations is not None and not await locations.is_available(rider_id):
+        return "That rider has gone offline."
+    if await deliveries.has_active_job(rider_id):
+        return "That rider has already been given another job."
+    return None
+
+
+@router.post("/jobs", response_model=JobBookResult, status_code=201)
 async def create_job(
-    payload: DeliveryCreate,
+    payload: JobBookRequest,
     deliveries: DeliveryServiceDep,
     admin: AdminServiceDep,
     users: UserServiceDep,
+    verification: VerificationServiceDep,
+    locations: OptionalRiderLocationStoreDep,
     user: CurrentFleetUser,
     _: Dispatcher,
-) -> AdminDeliveryDetail:
+) -> JobBookResult:
     """Book a job the fleet took by phone, WhatsApp or over the counter.
 
     Booked as the fleet's own service account — the same identity the Partner
     API books against (``FleetUser.user_id``). One identity for every job a
     fleet creates, however it arrived, is what makes the earnings and exception
     reports coherent instead of split across two senders.
+
+    An optional ``rider_id`` skips the pool entirely and hands the job
+    straight to a named rider, in the same request — for a dispatcher who
+    already knows who should take it rather than waiting for the board. The
+    job is created either way; a rider who stopped being assignable in the
+    gap between the picker loading and this landing does not cost the booking,
+    it just leaves the job PENDING with a reason attached.
     """
     sender = await users.get(user.user_id)
     delivery = await deliveries.create(sender, payload)
-    return await admin.get_delivery(delivery.id)
+
+    reason: str | None = None
+    if payload.rider_id is not None:
+        reason = await _rider_unavailable_reason(
+            payload.rider_id,
+            users=users,
+            verification=verification,
+            locations=locations,
+            deliveries=deliveries,
+        )
+        if reason is None:
+            delivery = await deliveries.accept(delivery.id, payload.rider_id)
+
+    detail = await admin.get_delivery(delivery.id)
+    return JobBookResult(delivery=detail, rider_unavailable_reason=reason)
 
 
 @router.post("/jobs/{delivery_id}/assign", response_model=AdminDeliveryDetail)

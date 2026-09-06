@@ -350,6 +350,15 @@ class DeliveryService:
 
         return await self._reload(delivery.id)
 
+    async def has_active_job(self, rider_id: uuid.UUID) -> bool:
+        """Whether this rider is already carrying a delivery.
+
+        The check a manual assignment needs before handing them a second one —
+        ``accept`` itself only guards the *delivery's* state (still PENDING),
+        not the rider's.
+        """
+        return await self._repository.get_active_for_rider(rider_id) is not None
+
     async def accept(self, delivery_id: uuid.UUID, rider_id: uuid.UUID) -> Delivery:
         """Assign a rider and move PENDING → ACCEPTED (called once an offer is won)."""
         delivery = await self._repository.get_with_events(delivery_id)

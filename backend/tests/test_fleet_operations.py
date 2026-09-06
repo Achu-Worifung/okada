@@ -70,7 +70,7 @@ async def _rider(
 async def _job(client: AsyncClient, headers: dict[str, str]) -> str:
     response = await client.post("/api/v1/fleet/jobs", json=_JOB, headers=headers)
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    return response.json()["delivery"]["id"]
 
 
 # -- creating and assigning -------------------------------------------------
@@ -83,11 +83,125 @@ async def test_a_dispatcher_can_book_a_job_the_fleet_took_by_phone(
     body = (
         await client.post("/api/v1/fleet/jobs", json=_JOB, headers=headers)
     ).json()
-    assert body["status"] == DeliveryStatus.PENDING
-    assert body["recipient_name"] == "Ama Mensah"
+    delivery = body["delivery"]
+    assert delivery["status"] == DeliveryStatus.PENDING
+    assert delivery["recipient_name"] == "Ama Mensah"
+    assert body["rider_unavailable_reason"] is None
 
     listed = await client.get("/api/v1/fleet/jobs", headers=headers)
-    assert [j["id"] for j in listed.json()["items"]] == [body["id"]]
+    assert [j["id"] for j in listed.json()["items"]] == [delivery["id"]]
+
+
+# -- naming a rider while booking --------------------------------------------
+# A dispatcher who already knows who should take a job can skip the pool
+# entirely — but the picker they chose from can go stale in the gap between
+# loading it and this request landing, so every reason a rider can fall out of
+# it needs the same answer: the job still books, just without them.
+
+
+async def _skip_verification(client: AsyncClient, headers: dict[str, str]) -> None:
+    """Rider verification is enforced by default, and these tests are about
+    presence and availability, not documents — so turn it off, the same
+    owner-only lever the console itself exposes at Settings."""
+    response = await client.patch(
+        "/api/v1/fleet/settings",
+        json={"require_rider_verification": False},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+
+
+async def _online(fake_redis, rider_id: uuid.UUID) -> None:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    await RiderLocationStore(
+        fake_redis,
+        presence_ttl_s=settings.rider_presence_ttl_s,
+        available_ttl_s=settings.rider_available_ttl_s,
+    ).heartbeat(rider_id, PICKUP_LAT, PICKUP_LNG)
+
+
+async def test_booking_with_a_rider_hands_it_straight_to_them(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession], fake_redis
+) -> None:
+    headers = await console(client)
+    await _skip_verification(client, headers)
+    rider_id = await _rider(sessionmaker)
+    await _online(fake_redis, rider_id)
+
+    response = await client.post(
+        "/api/v1/fleet/jobs",
+        json={**_JOB, "rider_id": str(rider_id)},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["rider_unavailable_reason"] is None
+    assert body["delivery"]["status"] == DeliveryStatus.ACCEPTED
+    assert body["delivery"]["rider_id"] == str(rider_id)
+
+
+async def test_booking_with_a_rider_already_on_a_job_leaves_it_pending(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession], fake_redis
+) -> None:
+    headers = await console(client)
+    await _skip_verification(client, headers)
+    rider_id = await _rider(sessionmaker)
+    await _online(fake_redis, rider_id)
+
+    earlier = await _job(client, headers)
+    await client.post(
+        f"/api/v1/fleet/jobs/{earlier}/assign",
+        json={"rider_id": str(rider_id)},
+        headers=headers,
+    )
+
+    response = await client.post(
+        "/api/v1/fleet/jobs",
+        json={**_JOB, "rider_id": str(rider_id)},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["delivery"]["status"] == DeliveryStatus.PENDING
+    assert body["delivery"]["rider_id"] is None
+    assert "another job" in body["rider_unavailable_reason"]
+
+
+async def test_booking_with_an_offline_rider_leaves_it_pending(
+    client: AsyncClient, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """No heartbeat at all — the rider named never came online, or went
+    offline in the gap between the picker loading and this request landing."""
+    headers = await console(client)
+    await _skip_verification(client, headers)
+    rider_id = await _rider(sessionmaker)
+
+    response = await client.post(
+        "/api/v1/fleet/jobs",
+        json={**_JOB, "rider_id": str(rider_id)},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["delivery"]["status"] == DeliveryStatus.PENDING
+    assert "offline" in body["rider_unavailable_reason"]
+
+
+async def test_booking_with_an_unknown_rider_leaves_it_pending(
+    client: AsyncClient,
+) -> None:
+    headers = await console(client)
+    response = await client.post(
+        "/api/v1/fleet/jobs",
+        json={**_JOB, "rider_id": str(uuid.uuid4())},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["delivery"]["status"] == DeliveryStatus.PENDING
+    assert "no longer exists" in body["rider_unavailable_reason"]
 
 
 async def test_assigning_puts_the_job_on_a_named_rider(
