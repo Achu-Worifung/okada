@@ -109,16 +109,55 @@ export async function adminRequest<T>(
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const envelope = (payload as { error?: { code?: string; message?: string } } | null)
-      ?.error;
+    const envelope = (
+      payload as {
+        error?: {
+          code?: string;
+          message?: string;
+          details?: Record<string, unknown>;
+        };
+      } | null
+    )?.error;
+    const specific =
+      envelope?.code === "validation_error"
+        ? firstValidationMessage(envelope.details)
+        : null;
     throw new ApiError(
-      envelope?.message ?? `Request failed (${response.status}).`,
+      specific ?? envelope?.message ?? `Request failed (${response.status}).`,
       response.status,
       envelope?.code ?? "http_error",
+      envelope?.details ?? {},
     );
   }
 
   return payload as T;
+}
+
+/**
+ * Pydantic's first field error as a sentence an operator can act on.
+ *
+ * The backend wraps validation failures in the same `{error:{code,message}}`
+ * envelope as everything else, so `message` is only ever the generic "Request
+ * validation failed." — useless when the real problem is one named field (a
+ * reserved subdomain, a mistyped date). This digs the field and reason back out
+ * of `details.errors` so the form can say *which* field and *why*.
+ */
+function firstValidationMessage(details: unknown): string | null {
+  const errors = (details as { errors?: unknown } | null)?.errors;
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const first = errors[0] as {
+    loc?: unknown[];
+    msg?: string;
+    ctx?: { error?: string };
+  };
+  // A validator that raised `ValueError` puts the clean text in `ctx.error`;
+  // `msg` for those carries a "Value error, " prefix, so prefer `ctx.error`.
+  const reason = first.ctx?.error ?? first.msg;
+  if (!reason) return null;
+  const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
+  return typeof field === "string" && field !== "body"
+    ? `${field}: ${reason}`
+    : reason;
 }
 
 /* ---------------------------------------------------------------- types ---
@@ -527,6 +566,37 @@ export type TenantSummary = {
   impersonating: boolean;
 };
 
+export type PlanTier = "starter" | "growth" | "pro" | "pro_max";
+
+/** What POST /admin/tenants takes to stand a fleet up. */
+export type TenantProvisionRequest = {
+  name: string;
+  slug: string;
+  owner_email: string;
+  plan_tier: PlanTier;
+  legal_name?: string | null;
+  support_phone?: string | null;
+  courier_licence_ref?: string | null;
+  licence_expires_at?: string | null;
+  insurance_ref?: string | null;
+};
+
+/**
+ * The one-time result of provisioning. `temporary_password` is returned here
+ * and nowhere else — it is not stored readably and no endpoint replays it, so
+ * it has to be captured from this response and handed to the owner.
+ */
+export type ProvisionedTenant = {
+  tenant_id: string;
+  slug: string;
+  name: string;
+  status: string;
+  plan_tier: PlanTier;
+  owner_email: string;
+  temporary_password: string;
+  console_url_hint: string;
+};
+
 export const adminApi = {
   /** Every fleet, for the switcher. The one cross-tenant read with no
    *  impersonation session behind it — you cannot ask somebody to switch
@@ -534,6 +604,14 @@ export const adminApi = {
   tenants: (key: string, q?: string) =>
     adminRequest<TenantSummary[]>(key, "/admin/tenants", {
       params: q ? { q } : undefined,
+    }),
+
+  /** Stand a new fleet up: the tenant, its service account and its owner.
+   *  Returns the owner's one-time temporary password. */
+  createTenant: (key: string, body: TenantProvisionRequest) =>
+    adminRequest<ProvisionedTenant>(key, "/admin/tenants", {
+      method: "POST",
+      body,
     }),
 
   impersonate: (key: string, tenantId: string, reason: string) =>

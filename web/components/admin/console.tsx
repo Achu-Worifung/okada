@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BroadcastPanel } from "@/components/admin/broadcast-panel";
 import { DisputesPanel } from "@/components/admin/disputes-panel";
 import { DriversPanel } from "@/components/admin/drivers-panel";
+import { FleetsPanel } from "@/components/admin/fleets-panel";
 import { KeyGate } from "@/components/admin/key-gate";
 import { OrdersPanel } from "@/components/admin/orders-panel";
 import { OverviewPanel } from "@/components/admin/overview-panel";
@@ -30,6 +31,7 @@ type Tab =
   | "drivers"
   | "users"
   | "disputes"
+  | "fleets"
   | "regions"
   | "broadcast"
   | "billing"
@@ -204,7 +206,8 @@ export function AdminConsole() {
               badge: badges.disputes,
               badgeLabel: "disputes to review",
             },
-            { id: "regions", label: "Regions", icon: "pin", startsGroup: true },
+            { id: "fleets", label: "Fleets", icon: "route", startsGroup: true },
+            { id: "regions", label: "Regions", icon: "pin" },
             { id: "broadcast", label: "Broadcasts", icon: "signal" },
             { id: "billing", label: "Billing", icon: "receipt" },
             { id: "settings", label: "Settings", icon: "wallet" },
@@ -259,6 +262,9 @@ export function AdminConsole() {
             onAuthError={signOut}
             onResolved={() => refreshOverview(adminKey)}
           />
+        )}
+        {tab === "fleets" && (
+          <FleetsPanel adminKey={adminKey} onAuthError={signOut} />
         )}
         {tab === "regions" && (
           <RegionsPanel

@@ -31,6 +31,7 @@ from app.modules.fleet.service import FleetUserService
 from app.modules.fleet.session_service import FleetSessionService
 from app.modules.fleet.ws_tickets import WsTicketStore
 from app.modules.riders.deps import OptionalRiderLocationStoreDep
+from app.modules.tenants.repository import TenantRepository
 
 # A distinct scheme so the OpenAPI docs list the portal session separately from
 # both the mobile JWT and the partner API key.
@@ -49,6 +50,7 @@ def get_fleet_user_service(
         api_keys=api_keys,
         verifications=verifications,
         sessions=FleetSessionService(session),
+        tenants=TenantRepository(session),
         settings=settings,
     )
 

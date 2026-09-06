@@ -45,11 +45,25 @@ class FleetRegisterRequest(BaseModel):
 class FleetLoginRequest(BaseModel):
     email: str = Field(max_length=255)
     password: str = Field(max_length=200)
+    # Which fleet's console this sign-in is for — the tenant slug, carried from
+    # the console subdomain by the `/api/session` proxy. Omitted on the apex,
+    # where sign-in means the founding tenant, so single-deployment installs and
+    # the developer portal keep working unchanged. Mirrors the `fleet` code on
+    # the mobile auth path (`app/modules/auth`).
+    fleet: str | None = Field(default=None, max_length=63)
 
     @field_validator("email")
     @classmethod
     def _normalise(cls, value: str) -> str:
         return normalise_email(value)
+
+    @field_validator("fleet")
+    @classmethod
+    def _clean_fleet(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        slug = value.strip().lower()
+        return slug or None
 
 
 class FleetUserRead(BaseModel):

@@ -207,7 +207,10 @@ export type VerifyAudience = "fleet";
 export type AuthResponse = {
   access_token: string;
   token_type: string;
-  developer: Developer;
+  // The backend calls this `user` (FleetAuthResponse.user) — the same shape
+  // `/fleet/me` returns bare. It is not `developer`: reading that key gave
+  // `undefined`, and the dashboard then crashed on `developer.email_verified`.
+  user: Developer;
 };
 
 export type ApiKey = {

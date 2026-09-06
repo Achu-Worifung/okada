@@ -66,7 +66,9 @@ async def register(
 async def login(
     payload: FleetLoginRequest, service: FleetUserServiceDep
 ) -> FleetAuthResponse:
-    return await service.login(email=payload.email, password=payload.password)
+    return await service.login(
+        email=payload.email, password=payload.password, fleet=payload.fleet
+    )
 
 
 @router.get("/me", response_model=FleetUserRead)

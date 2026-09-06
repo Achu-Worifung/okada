@@ -158,6 +158,124 @@ async def test_a_tenant_cannot_write_into_another(probe) -> None:
             )
 
 
+async def test_provisioning_can_write_a_new_tenants_first_rows(probe) -> None:
+    """The move ``TenantProvisioningService`` depends on.
+
+    An admin request arrives bound to the founding tenant (``bind_impersonated_
+    tenant`` sets exactly that). Provisioning inserts the ``tenants`` row —
+    which has no policy, being what everything else is scoped *to* — then
+    rebinds the transaction GUC to the new fleet before writing its first
+    scoped rows. This proves that sequence is accepted; the negative control
+    below proves the rebind is load-bearing and not incidental.
+
+    Everything runs in a transaction that is rolled back, so no probe rows
+    persist between runs.
+    """
+    new_id = uuid.uuid4()
+    async with probe.connect() as conn:
+        trans = await conn.begin()
+        try:
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"),
+                {"t": str(DEFAULT_TENANT_ID)},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenants (id,name,slug,country_code,currency,"
+                    "timezone,status,billing_mode,sms_sender_id_status,"
+                    "created_at,updated_at) VALUES (:id,'Fresh','fresh-rls-ok',"
+                    "'GH','GHS','Africa/Accra','trial','direct','none',now(),now())"
+                ),
+                {"id": new_id},
+            )
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"),
+                {"t": str(new_id)},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO users (id,tenant_id,phone,name,role,is_banned,"
+                    "sender_walkthrough_seen,rider_cashout_walkthrough_seen,"
+                    "rider_first_ride_celebrated,created_at,updated_at) "
+                    "VALUES (gen_random_uuid(),:t,'+233240008001','Svc','sender',"
+                    "false,false,false,false,now(),now())"
+                ),
+                {"t": str(new_id)},
+            )
+            count = await conn.scalar(text("SELECT count(*) FROM users"))
+            assert count == 1, "the new fleet should see exactly its own row"
+        finally:
+            await trans.rollback()
+
+
+async def test_provisioning_without_the_rebind_is_refused(probe) -> None:
+    """The negative control for the test above.
+
+    Skip the GUC rebind — write the new fleet's ``users`` row while the
+    transaction is still bound to the founding tenant — and ``WITH CHECK``
+    refuses it. This is the failure a provisioning path that forgot to rebind
+    would hit on a real deployment, and never on SQLite.
+    """
+    from sqlalchemy.exc import ProgrammingError
+
+    new_id = uuid.uuid4()
+    with pytest.raises((ProgrammingError, Exception)):
+        async with probe.begin() as conn:
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"),
+                {"t": str(DEFAULT_TENANT_ID)},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenants (id,name,slug,country_code,currency,"
+                    "timezone,status,billing_mode,sms_sender_id_status,"
+                    "created_at,updated_at) VALUES (:id,'Fresh','fresh-rls-bad',"
+                    "'GH','GHS','Africa/Accra','trial','direct','none',now(),now())"
+                ),
+                {"id": new_id},
+            )
+            # No rebind here — the bug this guards against.
+            await conn.execute(
+                text(
+                    "INSERT INTO users (id,tenant_id,phone,name,role,is_banned,"
+                    "sender_walkthrough_seen,rider_cashout_walkthrough_seen,"
+                    "rider_first_ride_celebrated,created_at,updated_at) "
+                    "VALUES (gen_random_uuid(),:t,'+233240008002','Svc','sender',"
+                    "false,false,false,false,now(),now())"
+                ),
+                {"t": str(new_id)},
+            )
+
+
+async def test_rebind_transaction_tenant_moves_a_live_transaction(probe) -> None:
+    """The helper tenant-aware fleet login leans on.
+
+    ``FleetUserService.login`` opens its transaction bound to the founding
+    tenant — the ``tenants`` slug lookup is the first query — then calls
+    :func:`app.core.tenancy.rebind_transaction_tenant` to the named fleet before
+    it reads ``fleet_users`` or inserts a ``fleet_sessions`` row, both policied.
+    Without the rebind those run against the founding tenant's GUC: the read
+    finds nothing and the session insert is refused by ``WITH CHECK``. This
+    proves the rebind actually moves a policied read on a transaction that has
+    already begun.
+    """
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.core.tenancy import rebind_transaction_tenant
+
+    async with AsyncSession(probe) as session:
+        async with session.begin():
+            # The transaction is now open; the ``after_begin`` hook has pinned
+            # the GUC to whatever tenant was active (the founding one).
+            assert await session.scalar(text("SELECT count(*) FROM users")) == 1
+            assert await session.scalar(text("SELECT name FROM users")) == "Ours"
+
+            await rebind_transaction_tenant(session, RIVAL_ID)
+
+            assert await session.scalar(text("SELECT count(*) FROM users")) == 1
+            assert await session.scalar(text("SELECT name FROM users")) == "Theirs"
+
+
 async def test_the_setting_does_not_survive_a_pooled_connection(probe) -> None:
     """Risk D3, the bug that only appears under connection reuse.
 

@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { API_BASE_URL, envelope } from "@/lib/backend";
+import { TENANT_HEADER } from "@/lib/console-headers";
 import { clearedCookie, SESSION_COOKIE, sessionCookie } from "@/lib/session";
 
 /**
@@ -19,12 +20,23 @@ export async function POST(request: Request) {
     return envelope(400, "validation_error", "Send an email and a password.");
   }
 
+  // Which fleet's console this sign-in came from. The middleware resolves it
+  // from the subdomain and sets it on the request; the backend needs it to look
+  // the account up in the right tenant, because `/fleet/login` has no session
+  // yet to resolve one from. Absent on the apex, where sign-in is the founding
+  // tenant — so it is only ever added, never required.
+  const slug = (await headers()).get(TENANT_HEADER);
+  const outgoing =
+    slug && typeof payload === "object" && payload !== null
+      ? { ...(payload as Record<string, unknown>), fleet: slug }
+      : payload;
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/fleet/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(outgoing),
       cache: "no-store",
     });
   } catch {

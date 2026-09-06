@@ -20,6 +20,12 @@ from app.core.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
+from app.core.tenancy import (
+    DEFAULT_TENANT_ID,
+    bind_tenant,
+    bypass_tenant_scope,
+    rebind_transaction_tenant,
+)
 from app.modules.api_keys.models import ApiKey
 from app.modules.api_keys.repository import ApiKeyRepository
 from app.modules.api_keys.schemas import ApiKeyIssuedResponse
@@ -40,6 +46,7 @@ from app.modules.fleet.security import (
     verify_password,
 )
 from app.modules.fleet.session_service import FleetSessionService
+from app.modules.tenants.repository import TenantRepository
 
 _BAD_CREDENTIALS = "Email or password is incorrect."
 
@@ -53,6 +60,7 @@ class FleetUserService:
         api_keys: ApiKeyService,
         verifications: EmailVerificationService,
         sessions: FleetSessionService,
+        tenants: TenantRepository,
         settings: Settings,
     ) -> None:
         self._accounts = accounts
@@ -60,6 +68,7 @@ class FleetUserService:
         self._api_keys = api_keys
         self._verifications = verifications
         self._sessions = sessions
+        self._tenants = tenants
         self._settings = settings
 
     # -- accounts ---------------------------------------------------------
@@ -150,7 +159,41 @@ class FleetUserService:
         )
         return account
 
-    async def login(self, *, email: str, password: str) -> FleetAuthResponse:
+    async def _resolve_tenant(self, fleet: str | None) -> None:
+        """Bind the fleet this sign-in is for, before the account lookup runs.
+
+        ``fleet_users`` is scoped by ``current_tenant_id`` and an unauthenticated
+        request carries none, so without this every login is answered against the
+        founding tenant — an owner provisioned onto their own fleet could never
+        get in. The console proxy passes the tenant slug from the subdomain; the
+        apex passes nothing and still means the founding tenant, so the developer
+        portal and single-fleet installs are unchanged.
+
+        An unknown slug fails exactly like a wrong password: the set of live
+        fleet subdomains is also our customer list, and it must not be
+        enumerable by watching which slugs answer differently.
+        """
+        if fleet is None:
+            bind_tenant(DEFAULT_TENANT_ID)
+            await rebind_transaction_tenant(
+                self._accounts.session, DEFAULT_TENANT_ID
+            )
+            return
+        with bypass_tenant_scope():
+            tenant = await self._tenants.get_by_slug(fleet)
+        if tenant is None:
+            raise UnauthorizedError(_BAD_CREDENTIALS)
+        bind_tenant(tenant.id)
+        # The context var alone is not enough: the transaction's RLS GUC was
+        # pinned to the default tenant when ``get_by_slug`` opened it above, so
+        # the ``fleet_users`` read and the ``fleet_sessions`` insert that follow
+        # would still be judged against the wrong tenant on PostgreSQL.
+        await rebind_transaction_tenant(self._accounts.session, tenant.id)
+
+    async def login(
+        self, *, email: str, password: str, fleet: str | None = None
+    ) -> FleetAuthResponse:
+        await self._resolve_tenant(fleet)
         account = await self._accounts.get_by_email(normalise_email(email))
         if account is None:
             # Spend the same time as a real verification so a missing account

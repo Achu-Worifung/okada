@@ -17,6 +17,7 @@ from app.core.security import DbSession
 from app.modules.admin.deps import (
     AdminServiceDep,
     ImpersonationServiceDep,
+    TenantProvisioningServiceDep,
     bind_impersonated_tenant,
 )
 from app.modules.admin.schemas import (
@@ -63,6 +64,10 @@ from app.modules.tenants.impersonation_service import (
     ImpersonationRead,
     ImpersonationStart,
     TenantSummary,
+)
+from app.modules.tenants.provisioning import (
+    ProvisionedTenantRead,
+    TenantProvisionRequest,
 )
 from app.modules.verification.deps import (
     AdminActorDep,
@@ -422,6 +427,28 @@ async def download_document(
     """Serve a driver's document image/PDF for review."""
     data = await verification.load_file(document_id, user_id=None)
     return Response(content=data, media_type=_sniff_media_type(data))
+
+
+# --- Provisioning -------------------------------------------------------------
+
+
+@router.post("/tenants", response_model=ProvisionedTenantRead, status_code=201)
+async def provision_tenant(
+    payload: TenantProvisionRequest,
+    provisioning: TenantProvisioningServiceDep,
+) -> ProvisionedTenantRead:
+    """Stand a new fleet up: the tenant, its service account and its owner.
+
+    The one write path that creates a tenant — before it, a fleet went live by
+    hand-editing the database. The owner's temporary password is in the
+    response **once**; it is not stored readably and no endpoint returns it
+    again, so it has to be captured here and handed to the customer.
+
+    Runs on the founding tenant's binding like every admin route, then rebinds
+    the unit of work to the new fleet before writing its scoped rows — see
+    :mod:`app.modules.tenants.provisioning`.
+    """
+    return await provisioning.provision(payload)
 
 
 # --- Impersonation --------------------------------------------------------

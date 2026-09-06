@@ -181,7 +181,7 @@ export function Dashboard() {
   // while the answer can still change: otherwise a partner who has just
   // confirmed returns to a dashboard still telling them to confirm.
   useEffect(() => {
-    if (!token || developer === null || developer.email_verified) return;
+    if (!token || !developer || developer.email_verified) return;
     const recheck = () => {
       if (document.visibilityState !== "visible") return;
       developerApi.me(token).then(setDeveloper).catch(() => {});
@@ -207,7 +207,7 @@ export function Dashboard() {
   function onAuthenticated(auth: AuthResponse) {
     writeToken(auth.access_token);
     setToken(auth.access_token);
-    setDeveloper(auth.developer);
+    setDeveloper(auth.user);
     setKeys([]);
     setDeliveries([]);
     setError(null);

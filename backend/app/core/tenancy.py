@@ -236,6 +236,29 @@ def _bind_tenant_to_transaction(
     )
 
 
+async def rebind_transaction_tenant(session: object, tenant_id: uuid.UUID) -> None:
+    """Re-point row-level security mid-transaction, after a late ``bind_tenant``.
+
+    :func:`_bind_tenant_to_transaction` sets ``app.tenant_id`` once, when the
+    transaction opens — to whatever tenant was active *then*. Any code that
+    resolves its real tenant only after the first query has run (login naming a
+    fleet by slug; provisioning creating a brand-new tenant) has changed the
+    context var but not the GUC, so an insert or a policied read against the new
+    tenant is still judged against the old one. This closes that gap: call it
+    immediately after ``bind_tenant`` in those paths.
+
+    ``set_config(..., true)`` keeps the value transaction-local, so it still
+    reverts on commit or rollback and nothing leaks onto the pooled connection
+    (D3). A no-op off PostgreSQL, matching :func:`_bind_tenant_to_transaction`.
+    """
+    if session.get_bind().dialect.name != "postgresql":  # type: ignore[attr-defined]
+        return
+    await session.execute(  # type: ignore[attr-defined]
+        text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+        {"tenant_id": str(tenant_id)},
+    )
+
+
 #: The tenant-scoped tables **as they were named when tenancy shipped**.
 #:
 #: Frozen. Migrations ``0040``–``0043`` iterate this, and they run before any
