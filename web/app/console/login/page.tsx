@@ -22,6 +22,7 @@
  */
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Field, Notice } from "@/components/ui";
 import { ApiError, sessionApi } from "@/lib/fleet-api";
@@ -98,15 +99,21 @@ function LoginForm({ next }: { next: string }) {
             onChange={setPassword}
           />
 
+          <div className="flex justify-end">
+            <Link
+              href="/console/forgot-password"
+              className="text-micro font-bold text-secondary underline underline-offset-2 hover:text-ink"
+            >
+              Forgot your password?
+            </Link>
+          </div>
+
           <Button type="submit" busy={busy}>
             Sign in
           </Button>
         </form>
 
         <p className="mt-6 text-micro text-muted">
-          {/* Said plainly rather than offered as a link: there is no
-              self-service account here, and a "forgot password" that goes
-              nowhere is worse than none. */}
           No account? Your fleet&rsquo;s owner invites you from the Team page.
         </p>
       </div>

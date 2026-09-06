@@ -84,6 +84,19 @@ export const sessionApi = {
   /** Sign out here *and* on the server, so the token stops working. */
   signOut: () => fetch("/api/session/", { method: "DELETE" }),
 
+  /** Ask for a reset link. Answers the same way whether or not the address
+   *  has an account — see app/api/password-reset/route.ts. */
+  requestPasswordReset: (email: string) =>
+    postJson<{ message: string }>("/api/password-reset/", { email }),
+
+  /** Spend one. Signs in on success, the same way sign-in does — the token
+   *  never reaches this code, only the account it belonged to. */
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    postJson<{ user: unknown }>("/api/password-reset/confirm/", {
+      token,
+      new_password: newPassword,
+    }),
+
   /** A one-shot, ~60s credential for the board's socket. */
   wsTicket: () => postJson<{ ticket: string; expires_in_s: number }>("/api/ws-ticket/"),
 };

@@ -67,6 +67,42 @@ class FleetLoginRequest(BaseModel):
         return slug or None
 
 
+class PasswordResetRequest(BaseModel):
+    """Ask for a reset link. Answered the same way whether or not the address
+    has an account here — see ``FleetUserService.request_password_reset``."""
+
+    email: str = Field(max_length=255)
+    # Same shape and the same reason as FleetLoginRequest.fleet: the console
+    # proxy carries it from the subdomain, so this form needs no dropdown of
+    # fleets to guess from.
+    fleet: str | None = Field(default=None, max_length=63)
+
+    @field_validator("email")
+    @classmethod
+    def _normalise(cls, value: str) -> str:
+        return normalise_email(value)
+
+    @field_validator("fleet")
+    @classmethod
+    def _clean_fleet(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        slug = value.strip().lower()
+        return slug or None
+
+
+class PasswordResetSentResponse(BaseModel):
+    """Deliberately the same shape whatever the address turned out to be —
+    see ``PasswordResetRequest``."""
+
+    message: str = "If that email has a console account, a reset link is on its way."
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=16, max_length=512)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
+
+
 class FleetUserRead(BaseModel):
     """The signed-in account. Never carries the password hash."""
 

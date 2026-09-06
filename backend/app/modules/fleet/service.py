@@ -17,6 +17,7 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    RateLimitedError,
     UnauthorizedError,
     ValidationError,
 )
@@ -211,6 +212,78 @@ class FleetUserService:
 
         account.last_login_at = datetime.now(UTC)
         return await self._authenticated(account)
+
+    # -- password reset -----------------------------------------------------
+
+    async def request_password_reset(
+        self, *, email: str, fleet: str | None = None
+    ) -> None:
+        """Start a reset, if the address belongs to an account here.
+
+        Always completes the same way from the caller's point of view — see
+        ``PasswordResetRequest``'s own docstring. Whether an address has an
+        account, and whether a reset was already asked for in the last few
+        minutes, are both things this must never let a caller distinguish.
+        """
+        await self._resolve_tenant(fleet)
+        account = await self._accounts.get_by_email(normalise_email(email))
+        if account is None:
+            return
+        try:
+            await self._verifications.send_password_reset(
+                account_id=account.id,
+                email=account.email,
+                display_name=account.company,
+                console_base_url=self._console_base_url(fleet),
+            )
+        except RateLimitedError:
+            # Asked twice in a hurry. The first link is still good.
+            pass
+
+    async def confirm_password_reset(
+        self, *, token: str, new_password: str
+    ) -> FleetAuthResponse:
+        """Spend a reset link, set a new password, and sign the account in.
+
+        Ends every other session this account holds — the same reasoning as
+        ``MemberService.set_role``'s re-issue: a password reset is exactly the
+        moment a session someone else is holding must not survive it.
+        """
+        consumed = await self._verifications.consume(
+            EmailAudience.FLEET_PASSWORD_RESET, token
+        )
+        account = await self._accounts.get(consumed.account_id)
+        if account is None:
+            raise NotFoundError("That account no longer exists.")
+        if consumed.already_used:
+            raise ValidationError(
+                "That reset link has already been used. Ask for a new one."
+            )
+        if account.email != consumed.email:
+            raise ValidationError(
+                "This link was sent to a different address than the one on the "
+                "account. Ask for a new one."
+            )
+
+        account.password_hash = await self._hash(new_password)
+        await self._sessions.revoke_all_for_user(account.id)
+        await self._accounts.session.flush()
+        return await self._authenticated(account)
+
+    def _console_base_url(self, fleet: str | None) -> str:
+        """Where a reset link should land: the fleet's own subdomain on a
+        multi-tenant deployment, the site's own base otherwise (mirrors
+        ``TenantProvisioningService._console_url_hint``).
+
+        Not a cosmetic choice — the session a confirmed reset creates is a
+        ``__Host-`` cookie with no ``Domain`` attribute, so it can only be set
+        from, and is only useful on, that exact host. A link to the wrong one
+        would confirm a working password against a session nobody can use.
+        """
+        domain = self._settings.console_base_domain
+        if fleet and domain:
+            return f"https://{fleet}.{domain}"
+        return self._settings.web_base_url.rstrip("/")
 
     # -- keys -------------------------------------------------------------
 

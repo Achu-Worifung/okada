@@ -189,15 +189,17 @@ class DocumentStatus(StrEnum):
 
 
 class EmailAudience(StrEnum):
-    """Which kind of portal account an email verification belongs to.
+    """Which kind of link an emailed token is good for.
 
-    One audience today. The discriminator stays because it costs nothing and the
-    next one — a fleet owner inviting a dispatcher — needs exactly this shape
-    again, and because a verification for one portal must never confirm an
-    address for another.
+    Doubles as a purpose discriminator within one portal, not only an
+    account-type one: a password-reset link and an email-confirmation link
+    are both minted for a ``FLEET`` account, but a token minted as one must
+    never be spendable as the other — see
+    :meth:`~app.modules.email.service.EmailVerificationService.consume`.
     """
 
     FLEET = "fleet"
+    FLEET_PASSWORD_RESET = "fleet_password_reset"
 
 
 class VerificationStatus(StrEnum):

@@ -2,7 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { tenantFromHostname } from "@/lib/tenant";
 import { SESSION_COOKIE } from "@/lib/session";
 import { CONSOLE_UNFRAMED_HEADER, TENANT_HEADER } from "@/lib/console-headers";
-import { CONSOLE_LOGIN, consoleRedirect } from "@/lib/console-session";
+import {
+  CONSOLE_FORGOT_PASSWORD,
+  CONSOLE_LOGIN,
+  CONSOLE_RESET_PASSWORD,
+  consoleRedirect,
+} from "@/lib/console-session";
 import { isUnder } from "@/lib/paths";
 
 /**
@@ -80,9 +85,14 @@ export function middleware(request: NextRequest) {
   if (elsewhere !== null) {
     return NextResponse.redirect(new URL(elsewhere, request.url));
   }
-  if (url.pathname.startsWith(CONSOLE_LOGIN)) {
+  if (
+    url.pathname.startsWith(CONSOLE_LOGIN) ||
+    url.pathname.startsWith(CONSOLE_FORGOT_PASSWORD) ||
+    url.pathname.startsWith(CONSOLE_RESET_PASSWORD)
+  ) {
     // The layout renders for every console path and cannot see which one this
-    // is, so it is told: the login form is branded but not framed.
+    // is, so it is told: these forms are branded but not framed — none of
+    // them has an account to show a shell for yet.
     headers.set(CONSOLE_UNFRAMED_HEADER, "1");
   }
 

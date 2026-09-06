@@ -61,6 +61,50 @@ def verify_developer_email(
     )
 
 
+def reset_fleet_password(
+    *, to: str, company: str, reset_url: str, ttl_hours: int
+) -> EmailMessage:
+    """Sent when someone asks to reset a fleet console account's password."""
+    content = (
+        L.heading("Reset your password")
+        + L.paragraph(
+            f"Someone asked to reset the console password for {L.strong(company)}. "
+            "If that was you, choose a new one below.",
+            top=14,
+        )
+        + L.button("Choose a new password", reset_url)
+        + L.panel(_expiry_note(ttl_hours))
+        + L.paragraph(
+            "If you didn&rsquo;t ask for this, you can ignore this email — your "
+            "password stays the same.",
+            tone="muted",
+            top=20,
+        )
+        + L.fallback_link(reset_url)
+    )
+    text = L.text_document(
+        lines=[
+            "Reset your password",
+            f"Someone asked to reset the console password for {company}. If that "
+            "was you, choose a new one:",
+            f"Choose a new password:\n{reset_url}",
+            _expiry_note(ttl_hours),
+            "If you didn't ask for this, you can ignore this email — your "
+            "password stays the same.",
+        ]
+    )
+    return EmailMessage(
+        to=to,
+        subject="Reset your OkadaDrop console password",
+        html=L.document(
+            title="Reset your password",
+            preheader="Choose a new console password. " + _expiry_note(ttl_hours),
+            content=content,
+        ),
+        text=text,
+    )
+
+
 # --- confirmed -------------------------------------------------------------
 #
 # Sent once, the moment the link is opened. It is a receipt as much as a

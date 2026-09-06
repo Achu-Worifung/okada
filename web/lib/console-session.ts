@@ -24,6 +24,17 @@ import { samePath } from "@/lib/paths";
 /** Where a signed-out console goes. The middleware uses the same path. */
 export const CONSOLE_LOGIN = "/console/login";
 
+/** Asking for a reset link — reachable with no session, same as login. */
+export const CONSOLE_FORGOT_PASSWORD = "/console/forgot-password";
+
+/**
+ * Spending one — also reachable with no session, and deliberately *not*
+ * bounced away from a signed-in browser either (unlike the other two): the
+ * link was mailed for a reason, and the account it names may not be the one
+ * a stale cookie on this browser happens to belong to. See `consoleRedirect`.
+ */
+export const CONSOLE_RESET_PASSWORD = "/console/reset-password";
+
 /** Where a signed-in console lands when it has nowhere more specific to go. */
 export const CONSOLE_HOME = "/console/board";
 
@@ -43,8 +54,14 @@ export function consoleRedirect(
   { signedIn }: { signedIn: boolean },
 ): string | null {
   const atLogin = samePath(pathname, CONSOLE_LOGIN);
-  if (signedIn) return atLogin ? CONSOLE_HOME : null;
-  if (atLogin) return null;
+  const atForgotPassword = samePath(pathname, CONSOLE_FORGOT_PASSWORD);
+  const atResetPassword = samePath(pathname, CONSOLE_RESET_PASSWORD);
+  if (signedIn) {
+    // Reset alone is let through either way — see its own constant above.
+    if (atResetPassword) return null;
+    return atLogin || atForgotPassword ? CONSOLE_HOME : null;
+  }
+  if (atLogin || atForgotPassword || atResetPassword) return null;
   // `/console` and `/console/board` are both just "the console" — sending
   // somebody back to where they already default to is a query string that
   // says nothing.

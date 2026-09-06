@@ -82,6 +82,61 @@ class EmailVerificationService:
         An explicit "send it again" passes the default and *does* raise, because
         there the send is the whole request and silence would be a lie.
         """
+        raw = await self._issue_token(
+            audience, account_id, email, enforce_cooldown=enforce_cooldown
+        )
+        message = self._verification_message(
+            audience=audience,
+            to=email,
+            display_name=display_name,
+            verify_url=self._verify_url(audience, raw),
+        )
+        await self._deliver(message, best_effort=best_effort)
+
+    async def send_password_reset(
+        self,
+        *,
+        account_id: uuid.UUID,
+        email: str,
+        display_name: str,
+        console_base_url: str,
+        enforce_cooldown: bool = True,
+    ) -> None:
+        """Mint a reset link on the fleet's own console host and mail it.
+
+        Always best-effort at delivery: whether an address has an account is
+        exactly what must never be observable from whether this call raises —
+        see ``FleetUserService.request_password_reset``, the only caller.
+
+        The link has to land back on the fleet's own subdomain, not this
+        module's own site base: the session a confirmed reset creates carries
+        a ``__Host-`` cookie with no ``Domain`` attribute, so it can only ever
+        be set from, and is only ever useful on, that one host.
+        """
+        raw = await self._issue_token(
+            EmailAudience.FLEET_PASSWORD_RESET,
+            account_id,
+            email,
+            enforce_cooldown=enforce_cooldown,
+        )
+        message = templates.reset_fleet_password(
+            to=email,
+            company=display_name,
+            reset_url=self._reset_url(console_base_url, raw),
+            ttl_hours=self._ttl_hours,
+        )
+        await self._deliver(message, best_effort=True)
+
+    async def _issue_token(
+        self,
+        audience: EmailAudience,
+        account_id: uuid.UUID,
+        email: str,
+        *,
+        enforce_cooldown: bool,
+    ) -> str:
+        """Mint one token, retiring whatever this account still had outstanding
+        for this same audience, and return it raw (the only time it exists)."""
         now = datetime.now(UTC)
         if enforce_cooldown:
             self._check_cooldown(
@@ -100,14 +155,7 @@ class EmailVerificationService:
                 expires_at=now + timedelta(hours=self._ttl_hours),
             )
         )
-
-        message = self._verification_message(
-            audience=audience,
-            to=email,
-            display_name=display_name,
-            verify_url=self._verify_url(audience, raw),
-        )
-        await self._deliver(message, best_effort=best_effort)
+        return raw
 
     def _check_cooldown(
         self, latest: EmailVerification | None, now: datetime
@@ -221,6 +269,12 @@ class EmailVerificationService:
         # `trailingSlash: true`, so /verify-email without one is a redirect at
         # best and a 404 on a host that doesn't add it.
         return f"{self._web_base}/verify-email/?{query}"
+
+    def _reset_url(self, console_base_url: str, raw_token: str) -> str:
+        query = urlencode(
+            {"token": raw_token, "audience": EmailAudience.FLEET_PASSWORD_RESET.value}
+        )
+        return f"{console_base_url}/console/reset-password/?{query}"
 
     @property
     def _web_base(self) -> str:

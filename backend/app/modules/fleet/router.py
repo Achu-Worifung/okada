@@ -36,6 +36,9 @@ from app.modules.fleet.schemas import (
     FleetRegisterRequest,
     FleetSessionRead,
     FleetUserRead,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    PasswordResetSentResponse,
 )
 from app.modules.fleet.session_service import FleetSessionService
 
@@ -74,6 +77,35 @@ async def login(
 @router.get("/me", response_model=FleetUserRead)
 async def me(account: CurrentFleetUser) -> FleetUserRead:
     return FleetUserRead.model_validate(account)
+
+
+@router.post(
+    "/password/reset",
+    response_model=PasswordResetSentResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(developer_auth_rate_limit)],
+)
+async def request_password_reset(
+    payload: PasswordResetRequest, service: FleetUserServiceDep
+) -> PasswordResetSentResponse:
+    """Start a password reset. Always answers the same way — see
+    ``PasswordResetSentResponse``."""
+    await service.request_password_reset(email=payload.email, fleet=payload.fleet)
+    return PasswordResetSentResponse()
+
+
+@router.post("/password/reset/confirm", response_model=FleetAuthResponse)
+async def confirm_password_reset(
+    payload: PasswordResetConfirm, service: FleetUserServiceDep
+) -> FleetAuthResponse:
+    """Spend a reset link, set a new password, and sign in.
+
+    Session-free like ``/verify-email``: the link is opened wherever the mail
+    was read, routinely not the browser that asked for it.
+    """
+    return await service.confirm_password_reset(
+        token=payload.token, new_password=payload.new_password
+    )
 
 
 @router.post("/verify-email", response_model=FleetUserRead)

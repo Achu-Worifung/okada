@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   safeNext,
   consoleRedirect,
+  CONSOLE_FORGOT_PASSWORD,
   CONSOLE_HOME,
   CONSOLE_LOGIN,
+  CONSOLE_RESET_PASSWORD,
   onSessionLost,
 } from "@/lib/console-session";
 
@@ -93,5 +95,26 @@ describe("consoleRedirect", () => {
     const redirect = out("/console/jobs/abc/", false)!;
     const next = new URL(redirect, "http://acme.test").searchParams.get("next");
     expect(safeNext(next)).toBe("/console/jobs/abc/");
+  });
+
+  it("lets a signed-out visitor reach the forgot-password form", () => {
+    expect(out(CONSOLE_FORGOT_PASSWORD, false)).toBeNull();
+    expect(out(`${CONSOLE_FORGOT_PASSWORD}/`, false)).toBeNull();
+  });
+
+  it("keeps a signed-in dispatcher off the forgot-password form", () => {
+    // They already have a working session; the form has nothing for them.
+    expect(out(CONSOLE_FORGOT_PASSWORD, true)).toBe(CONSOLE_HOME);
+  });
+
+  it("lets a signed-out visitor reach the reset-password form", () => {
+    expect(out(CONSOLE_RESET_PASSWORD, false)).toBeNull();
+  });
+
+  it("lets a signed-in visitor reach the reset-password form too", () => {
+    // Unlike login and forgot-password: the link was mailed for a reason,
+    // and a session already sitting in this browser is not necessarily for
+    // the account the link names — see the constant's own comment.
+    expect(out(CONSOLE_RESET_PASSWORD, true)).toBeNull();
   });
 });
