@@ -26,6 +26,11 @@ mobile/android/app/google-services.json
 mobile/ios/Runner/GoogleService-Info.plist
 backend/google-services.json
 
+# Node / JS
+# web/.gitignore covers web/node_modules; this catches the root-level directory
+# Vitest creates for its cache (node_modules/.vite) when run from the repo root.
+node_modules/
+
 # Editor / OS
 .idea/
 .vscode/
