@@ -67,7 +67,9 @@ from app.modules.tenants.impersonation_service import (
 )
 from app.modules.tenants.provisioning import (
     ProvisionedTenantRead,
+    TenantDetailRead,
     TenantProvisionRequest,
+    TenantUpdateRequest,
 )
 from app.modules.verification.deps import (
     AdminActorDep,
@@ -449,6 +451,28 @@ async def provision_tenant(
     :mod:`app.modules.tenants.provisioning`.
     """
     return await provisioning.provision(payload)
+
+
+@router.get("/tenants/{tenant_id}", response_model=TenantDetailRead)
+async def get_tenant(
+    tenant_id: uuid.UUID,
+    provisioning: TenantProvisioningServiceDep,
+) -> TenantDetailRead:
+    """One fleet's full record — the detail behind the thin roster row, for
+    the console screen that edits it."""
+    return await provisioning.get_detail(tenant_id)
+
+
+@router.patch("/tenants/{tenant_id}", response_model=TenantDetailRead)
+async def update_tenant(
+    tenant_id: uuid.UUID,
+    payload: TenantUpdateRequest,
+    provisioning: TenantProvisioningServiceDep,
+) -> TenantDetailRead:
+    """Change what an operator can about a fleet after it exists: its name,
+    its plan, its life-cycle status, and the compliance paper trail. Never
+    its slug — see :class:`~app.modules.tenants.provisioning.TenantUpdateRequest`."""
+    return await provisioning.update(tenant_id, payload)
 
 
 # --- Impersonation --------------------------------------------------------

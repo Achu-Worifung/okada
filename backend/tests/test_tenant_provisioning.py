@@ -256,3 +256,143 @@ async def test_unknown_plan_tier_is_rejected(
 async def test_provisioning_requires_the_admin_key(client: AsyncClient) -> None:
     response = await client.post("/api/v1/admin/tenants", json=_PROVISION)
     assert response.status_code == 403, response.text
+
+
+# --- Reading and editing a fleet after it exists --------------------------
+# Before this, provisioning was the only write path a fleet's own row ever
+# saw: nothing let an operator move it out of trial, change its plan, suspend
+# it, or fix a stale compliance reference. GET/PATCH /admin/tenants/{id} is
+# that control surface.
+
+
+async def test_get_detail_returns_the_full_record(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    provisioned = await _provision(client)
+
+    detail = await client.get(
+        f"/api/v1/admin/tenants/{provisioned['tenant_id']}", headers=_ADMIN
+    )
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["name"] == "Acme Couriers"
+    assert body["status"] == "trial"
+    assert body["plan_tier"] == "growth"
+    assert body["courier_licence_ref"] == "GH-COURIER-4821"
+
+
+async def test_get_detail_404s_for_an_unknown_tenant(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    response = await client.get(
+        "/api/v1/admin/tenants/00000000-0000-0000-0000-000000000000",
+        headers=_ADMIN,
+    )
+    assert response.status_code == 404, response.text
+
+
+async def test_update_changes_only_the_fields_sent(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    provisioned = await _provision(client)
+    tenant_id = provisioned["tenant_id"]
+
+    response = await client.patch(
+        f"/api/v1/admin/tenants/{tenant_id}",
+        headers=_ADMIN,
+        json={"status": "active", "plan_tier": "pro"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "active"
+    assert body["plan_tier"] == "pro"
+    # Untouched: nothing else about the fleet moved.
+    assert body["name"] == "Acme Couriers"
+    assert body["courier_licence_ref"] == "GH-COURIER-4821"
+
+
+async def test_update_can_suspend_and_reinstate_a_fleet(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    provisioned = await _provision(client)
+    tenant_id = provisioned["tenant_id"]
+
+    suspended = await client.patch(
+        f"/api/v1/admin/tenants/{tenant_id}",
+        headers=_ADMIN,
+        json={"status": "suspended"},
+    )
+    assert suspended.status_code == 200, suspended.text
+    assert suspended.json()["status"] == "suspended"
+
+    reinstated = await client.patch(
+        f"/api/v1/admin/tenants/{tenant_id}",
+        headers=_ADMIN,
+        json={"status": "active"},
+    )
+    assert reinstated.status_code == 200, reinstated.text
+    assert reinstated.json()["status"] == "active"
+
+
+async def test_update_with_an_explicit_null_clears_a_nullable_field(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    """Unlike the non-nullable fields, a compliance reference going stale (the
+    licence lapsed, pending renewal) is a real state, not "leave alone"."""
+    provisioned = await _provision(client)
+    tenant_id = provisioned["tenant_id"]
+
+    response = await client.patch(
+        f"/api/v1/admin/tenants/{tenant_id}",
+        headers=_ADMIN,
+        json={"courier_licence_ref": None},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["courier_licence_ref"] is None
+    # A field simply not sent stays exactly as it was.
+    assert response.json()["insurance_ref"] == "INS-2026-6610"
+
+
+async def test_update_rejects_an_unknown_plan_tier(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    provisioned = await _provision(client)
+    response = await client.patch(
+        f"/api/v1/admin/tenants/{provisioned['tenant_id']}",
+        headers=_ADMIN,
+        json={"plan_tier": "enterprise"},
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_update_rejects_the_slug(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    """The slug is the console subdomain — changing it here would break every
+    bookmark the fleet has, so it isn't a field this endpoint accepts at all."""
+    provisioned = await _provision(client)
+    response = await client.patch(
+        f"/api/v1/admin/tenants/{provisioned['tenant_id']}",
+        headers=_ADMIN,
+        json={"slug": "someone-else"},
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_update_404s_for_an_unknown_tenant(
+    client: AsyncClient, _admin_key: None
+) -> None:
+    response = await client.patch(
+        "/api/v1/admin/tenants/00000000-0000-0000-0000-000000000000",
+        headers=_ADMIN,
+        json={"status": "active"},
+    )
+    assert response.status_code == 404, response.text
+
+
+async def test_update_requires_the_admin_key(client: AsyncClient) -> None:
+    response = await client.patch(
+        "/api/v1/admin/tenants/00000000-0000-0000-0000-000000000000",
+        json={"status": "active"},
+    )
+    assert response.status_code == 403, response.text

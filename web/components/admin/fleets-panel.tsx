@@ -9,14 +9,18 @@ import {
   Select,
   formatDate,
 } from "@/components/ui";
-import { Panel, RefreshButton, UpdatedStamp } from "@/components/console/ui";
+import { ConfirmAction, Panel, RefreshButton, UpdatedStamp } from "@/components/console/ui";
 import { Icon } from "@/components/icons";
 import {
   ApiError,
   adminApi,
+  type BillingMode,
   type PlanTier,
   type ProvisionedTenant,
+  type TenantDetail,
+  type TenantStatus,
   type TenantSummary,
+  type TenantUpdateRequest,
 } from "@/lib/admin-api";
 
 /**
@@ -41,6 +45,38 @@ const PLAN_OPTIONS: readonly { value: PlanTier; label: string }[] = [
   { value: "pro_max", label: "Pro Max — unlimited riders" },
 ];
 
+const STATUS_OPTIONS: readonly { value: TenantStatus; label: string }[] = [
+  { value: "trial", label: "Trial" },
+  { value: "active", label: "Active" },
+  { value: "past_due", label: "Past due" },
+  { value: "suspended", label: "Suspended — blocks new bookings" },
+  { value: "churned", label: "Churned" },
+];
+
+const BILLING_MODE_OPTIONS: readonly { value: BillingMode; label: string }[] = [
+  { value: "direct", label: "Direct — we invoice them" },
+  { value: "reseller", label: "Reseller — a reseller invoices them" },
+];
+
+const STATUS_TONE: Record<TenantStatus, { text: string; bg: string }> = {
+  trial: { text: "text-slate", bg: "bg-soft" },
+  active: { text: "text-tint-ink", bg: "bg-tint" },
+  past_due: { text: "text-[#8a5e13]", bg: "bg-[#fbf1de]" },
+  suspended: { text: "text-[#a3211e]", bg: "bg-[#fdf3f2]" },
+  churned: { text: "text-muted", bg: "bg-soft" },
+};
+
+function TenantStatusPill({ status }: { status: TenantStatus }) {
+  const tone = STATUS_TONE[status];
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-micro font-bold capitalize ${tone.bg} ${tone.text}`}
+    >
+      {status.replace(/_/g, " ")}
+    </span>
+  );
+}
+
 /** Best-effort suggestion; the operator can always overwrite it. Mirrors the
  *  DNS-label rule the backend enforces. */
 function slugify(name: string): string {
@@ -63,6 +99,7 @@ export function FleetsPanel({
   const [readAt, setReadAt] = useState<Date | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,7 +127,7 @@ export function FleetsPanel({
 
       <Panel
         title="Fleets on the platform"
-        description="Every tenant, newest first. Switch into one from the banner above to see its operation."
+        description="Every tenant, newest first. Open one to change its plan, status or details — switch into it from the banner above to see its operation."
         action={
           <div className="flex items-center gap-2">
             <UpdatedStamp at={readAt} />
@@ -100,36 +137,21 @@ export function FleetsPanel({
       >
         {loadError && <Notice tone="error">{loadError}</Notice>}
         {!loadError && fleets && fleets.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-small">
-              <thead>
-                <tr className="border-b border-border text-left text-micro font-bold uppercase tracking-label text-muted">
-                  <th className="py-2 pr-4">Fleet</th>
-                  <th className="py-2 pr-4">Subdomain</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 pr-4">Billing</th>
-                  <th className="py-2">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...fleets]
-                  .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                  .map((f) => (
-                    <tr key={f.id} className="border-b border-divider last:border-0">
-                      <td className="py-2.5 pr-4 font-bold text-ink">{f.name}</td>
-                      <td className="py-2.5 pr-4 font-mono text-secondary">{f.slug}</td>
-                      <td className="py-2.5 pr-4 capitalize text-secondary">
-                        {f.status.replace(/_/g, " ")}
-                      </td>
-                      <td className="py-2.5 pr-4 capitalize text-secondary">
-                        {f.billing_mode}
-                      </td>
-                      <td className="py-2.5 text-secondary">{formatDate(f.created_at)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="flex flex-col gap-3">
+            {[...fleets]
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+              .map((f) => (
+                <FleetRow
+                  key={f.id}
+                  fleet={f}
+                  adminKey={adminKey}
+                  expanded={expanded === f.id}
+                  onToggle={() => setExpanded((cur) => (cur === f.id ? null : f.id))}
+                  onAuthError={onAuthError}
+                  onSaved={load}
+                />
+              ))}
+          </ul>
         )}
         {!loadError && fleets && fleets.length === 0 && (
           <p className="text-small text-muted">No fleets yet.</p>
@@ -140,6 +162,319 @@ export function FleetsPanel({
           </p>
         )}
       </Panel>
+    </div>
+  );
+}
+
+function FleetRow({
+  fleet,
+  adminKey,
+  expanded,
+  onToggle,
+  onAuthError,
+  onSaved,
+}: {
+  fleet: TenantSummary;
+  adminKey: string;
+  expanded: boolean;
+  onToggle: () => void;
+  onAuthError: () => void;
+  /** The fleet list may need to change too — its status, billing mode or
+   *  name all show in the collapsed row. */
+  onSaved: () => void;
+}) {
+  return (
+    <li className="overflow-hidden rounded-card border border-border bg-surface">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-4 p-4 text-left transition-colors duration-150 hover:bg-soft"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-body font-semibold text-ink">{fleet.name}</span>
+            <TenantStatusPill status={fleet.status} />
+          </div>
+          <p className="mt-1 truncate text-micro text-secondary">
+            {fleet.slug}
+            {" · "}
+            <span className="capitalize">{fleet.billing_mode}</span> billing
+            {" · created "}
+            {formatDate(fleet.created_at)}
+          </p>
+        </div>
+        <Icon
+          name="chevronDown"
+          size={18}
+          strokeWidth={2}
+          className={`flex-none text-muted transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {expanded && (
+        <EditFleetForm
+          fleetId={fleet.id}
+          adminKey={adminKey}
+          onAuthError={onAuthError}
+          onSaved={onSaved}
+        />
+      )}
+    </li>
+  );
+}
+
+/** What each field held when the detail last loaded (or last saved) — the
+ *  baseline a save diffs against, so a PATCH only ever carries what actually
+ *  changed. Loaded lazily: the list a fleet appears in doesn't carry its
+ *  compliance fields or plan, only the roster row does. */
+function EditFleetForm({
+  fleetId,
+  adminKey,
+  onAuthError,
+  onSaved,
+}: {
+  fleetId: string;
+  adminKey: string;
+  onAuthError: () => void;
+  onSaved: () => void;
+}) {
+  const [baseline, setBaseline] = useState<TenantDetail | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [name, setName] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [supportPhone, setSupportPhone] = useState("");
+  const [status, setStatus] = useState<TenantStatus>("trial");
+  const [planTier, setPlanTier] = useState<PlanTier>("growth");
+  const [billingMode, setBillingMode] = useState<BillingMode>("direct");
+  const [licenceRef, setLicenceRef] = useState("");
+  const [licenceExpiry, setLicenceExpiry] = useState("");
+  const [insuranceRef, setInsuranceRef] = useState("");
+
+  const [busy, setBusy] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  const applyBaseline = useCallback((detail: TenantDetail) => {
+    // A tenant always has a plan in practice (provisioning requires one), but
+    // the type allows null. Coerced here rather than left null, so the diff
+    // below has one real value to compare the dropdown against instead of a
+    // permanent, meaningless "changed".
+    const resolvedPlan = detail.plan_tier ?? "growth";
+    setBaseline({ ...detail, plan_tier: resolvedPlan });
+    setName(detail.name);
+    setLegalName(detail.legal_name ?? "");
+    setSupportPhone(detail.support_phone ?? "");
+    setStatus(detail.status);
+    setPlanTier(resolvedPlan);
+    setBillingMode(detail.billing_mode);
+    setLicenceRef(detail.courier_licence_ref ?? "");
+    setLicenceExpiry(detail.licence_expires_at ?? "");
+    setInsuranceRef(detail.insurance_ref ?? "");
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    adminApi
+      .tenant(adminKey, fleetId)
+      .then((detail) => {
+        if (!cancelled) applyBaseline(detail);
+      })
+      .catch((caught) => {
+        if (cancelled) return;
+        if (caught instanceof ApiError && caught.status === 403) return onAuthError();
+        setLoadError(
+          caught instanceof ApiError ? caught.message : "Could not load this fleet.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminKey, fleetId, applyBaseline, onAuthError]);
+
+  if (loadError) {
+    return (
+      <div className="border-t border-divider p-4 sm:p-5">
+        <Notice tone="error">{loadError}</Notice>
+      </div>
+    );
+  }
+  if (!baseline) {
+    return (
+      <p className="border-t border-divider p-4 text-small text-muted sm:p-5" role="status">
+        Loading…
+      </p>
+    );
+  }
+
+  // Only what actually changed — the same shape the settings panel uses a
+  // PATCH for, so two operators sharing the admin key never clobber a field
+  // neither of them touched.
+  const patch: TenantUpdateRequest = {};
+  if (name.trim() !== baseline.name) patch.name = name.trim();
+  if ((legalName.trim() || null) !== baseline.legal_name) {
+    patch.legal_name = legalName.trim() || null;
+  }
+  if ((supportPhone.trim() || null) !== baseline.support_phone) {
+    patch.support_phone = supportPhone.trim() || null;
+  }
+  if (status !== baseline.status) patch.status = status;
+  if (planTier !== baseline.plan_tier) patch.plan_tier = planTier;
+  if (billingMode !== baseline.billing_mode) patch.billing_mode = billingMode;
+  if ((licenceRef.trim() || null) !== baseline.courier_licence_ref) {
+    patch.courier_licence_ref = licenceRef.trim() || null;
+  }
+  if ((licenceExpiry.trim() || null) !== baseline.licence_expires_at) {
+    patch.licence_expires_at = licenceExpiry.trim() || null;
+  }
+  if ((insuranceRef.trim() || null) !== baseline.insurance_ref) {
+    patch.insurance_ref = insuranceRef.trim() || null;
+  }
+  const dirty = Object.keys(patch).length > 0;
+  // Blocks new bookings the moment it saves — the one change here that isn't
+  // just paperwork, so it gets a confirm rather than a plain click.
+  const suspending = patch.status === "suspended" && baseline.status !== "suspended";
+
+  async function save() {
+    setError(null);
+    setDone(null);
+
+    const expiry = licenceExpiry.trim();
+    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
+      setError("Licence expiry must be written as YYYY-MM-DD.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const result = await adminApi.updateTenant(adminKey, fleetId, patch);
+      applyBaseline(result);
+      setArmed(false);
+      setDone("Saved.");
+      onSaved();
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 403) return onAuthError();
+      setError(
+        caught instanceof ApiError ? caught.message : "Could not save these changes.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5 border-t border-divider bg-soft/40 p-4 sm:p-5">
+      {error && <Notice tone="error">{error}</Notice>}
+      {done && !dirty && <Notice tone="success">{done}</Notice>}
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Fleet name" value={name} onChange={setName} required maxLength={120} />
+        <div>
+          <p className="text-small font-bold tracking-label text-ink">Subdomain</p>
+          <p className="mt-2 flex h-12 items-center rounded-field border border-dashed border-border bg-surface px-4 font-mono text-body text-secondary">
+            {baseline.slug}
+          </p>
+          <p className="mt-1.5 text-micro text-muted">
+            The console subdomain. Not editable here — changing it breaks every
+            bookmark the fleet has.
+          </p>
+        </div>
+        <Select<TenantStatus>
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={STATUS_OPTIONS}
+          hint="Suspended blocks new bookings only — anything already in flight still completes."
+        />
+        <Select<PlanTier>
+          label="Plan"
+          value={planTier}
+          onChange={setPlanTier}
+          options={PLAN_OPTIONS}
+          hint="Entitlements fail closed — the plan gates every paid feature."
+        />
+        <Select<BillingMode>
+          label="Billing mode"
+          value={billingMode}
+          onChange={setBillingMode}
+          options={BILLING_MODE_OPTIONS}
+        />
+        <Field
+          label="Support phone"
+          value={supportPhone}
+          onChange={setSupportPhone}
+          placeholder="+233 …"
+          maxLength={32}
+          hint="Shown on the fleet's own tracking pages."
+        />
+      </div>
+
+      <details className="rounded-field border border-border bg-surface px-4 py-3">
+        <summary className="cursor-pointer text-small font-bold text-ink">
+          Compliance &amp; details
+        </summary>
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          <Field
+            label="Legal name"
+            value={legalName}
+            onChange={setLegalName}
+            placeholder="Acme Couriers Ltd"
+            maxLength={200}
+          />
+          <Field
+            label="Courier licence ref"
+            value={licenceRef}
+            onChange={setLicenceRef}
+            placeholder="GH-COURIER-…"
+            maxLength={120}
+          />
+          <Field
+            label="Licence expiry"
+            value={licenceExpiry}
+            onChange={setLicenceExpiry}
+            placeholder="YYYY-MM-DD"
+            maxLength={10}
+            hint="Diarised so an onboard on a lapsed licence is caught."
+          />
+          <Field
+            label="Insurance ref"
+            value={insuranceRef}
+            onChange={setInsuranceRef}
+            placeholder="INS-…"
+            maxLength={120}
+          />
+        </div>
+      </details>
+
+      {suspending ? (
+        <ConfirmAction
+          label="Save changes"
+          confirmLabel="Yes, suspend this fleet"
+          tone="danger"
+          consequence={
+            <>
+              {baseline.name} won&rsquo;t be able to book new jobs the moment
+              this saves. Everything already in flight still completes.
+              {dirty && Object.keys(patch).length > 1
+                ? " The other changes below save with it."
+                : ""}
+            </>
+          }
+          disabled={!dirty}
+          busy={busy}
+          armed={armed}
+          onArmedChange={setArmed}
+          onConfirm={save}
+        />
+      ) : (
+        <div>
+          <Button type="button" busy={busy} disabled={!dirty} onClick={save}>
+            Save changes
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -490,18 +490,53 @@ export async function fetchDocumentObjectUrl(
   return URL.createObjectURL(await response.blob());
 }
 
+export type TenantStatus = "trial" | "active" | "past_due" | "suspended" | "churned";
+export type BillingMode = "direct" | "reseller";
+
 export type TenantSummary = {
   id: string;
   slug: string;
   name: string;
-  status: string;
-  billing_mode: "direct" | "reseller";
+  status: TenantStatus;
+  billing_mode: BillingMode;
   created_at: string;
   /** Whether this key is currently switched into that fleet. */
   impersonating: boolean;
 };
 
 export type PlanTier = "starter" | "growth" | "pro" | "pro_max";
+
+/** A fleet's full record (`GET /admin/tenants/{id}`) — the detail behind the
+ *  thin `TenantSummary` row, for the screen that can edit it. */
+export type TenantDetail = {
+  id: string;
+  slug: string;
+  name: string;
+  legal_name: string | null;
+  status: TenantStatus;
+  billing_mode: BillingMode;
+  plan_tier: PlanTier | null;
+  support_phone: string | null;
+  courier_licence_ref: string | null;
+  licence_expires_at: string | null;
+  insurance_ref: string | null;
+  created_at: string;
+};
+
+/** Any subset of a fleet's editable fields — omitted ones are left alone, an
+ *  explicit `null` on a nullable one clears it. The slug is never here: it's
+ *  the console subdomain, and changing it breaks every bookmark the fleet has. */
+export type TenantUpdateRequest = {
+  name?: string;
+  legal_name?: string | null;
+  support_phone?: string | null;
+  status?: TenantStatus;
+  plan_tier?: PlanTier;
+  billing_mode?: BillingMode;
+  courier_licence_ref?: string | null;
+  licence_expires_at?: string | null;
+  insurance_ref?: string | null;
+};
 
 /** What POST /admin/tenants takes to stand a fleet up. */
 export type TenantProvisionRequest = {
@@ -546,6 +581,19 @@ export const adminApi = {
   createTenant: (key: string, body: TenantProvisionRequest) =>
     adminRequest<ProvisionedTenant>(key, "/admin/tenants", {
       method: "POST",
+      body,
+    }),
+
+  /** A fleet's full record — the detail behind the thin roster row, for the
+   *  screen that edits it. */
+  tenant: (key: string, tenantId: string) =>
+    adminRequest<TenantDetail>(key, `/admin/tenants/${tenantId}`),
+
+  /** Change a fleet after it exists: its name, plan, life-cycle status, and
+   *  compliance paper trail. Never its slug. */
+  updateTenant: (key: string, tenantId: string, body: TenantUpdateRequest) =>
+    adminRequest<TenantDetail>(key, `/admin/tenants/${tenantId}`, {
+      method: "PATCH",
       body,
     }),
 

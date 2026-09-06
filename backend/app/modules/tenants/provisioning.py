@@ -36,18 +36,18 @@ from __future__ import annotations
 import re
 import secrets
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 import anyio.to_thread
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import ConflictError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.tenancy import current_tenant_id, rebind_transaction_tenant
 from app.modules.api_keys.service import ApiKeyService
 from app.modules.email.service import EmailVerificationService
-from app.modules.enums import EmailAudience, FleetRole, PlanTier, TenantStatus
+from app.modules.enums import BillingMode, EmailAudience, FleetRole, PlanTier, TenantStatus
 from app.modules.fleet.models import FleetUser
 from app.modules.fleet.repository import FleetUserRepository
 from app.modules.fleet.schemas import normalise_email
@@ -110,6 +110,12 @@ RESERVED_SLUGS: frozenset[str] = frozenset(
 # Grouped so it can be read aloud on a call without ambiguity, and drawn from an
 # alphabet with no 0/O or 1/l/I. ~62 bits of entropy across four groups.
 _PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+# The reverse of PLAN_IDS: a tenant only stores the plan's id, so reading its
+# tier back out for the console needs this the other way round.
+_PLAN_TIER_BY_ID: dict[uuid.UUID, PlanTier] = {
+    plan_id: PlanTier(tier) for tier, plan_id in PLAN_IDS.items()
+}
 
 
 def _temporary_password() -> str:
@@ -174,6 +180,52 @@ class ProvisionedTenantRead(BaseModel):
     owner_email: str
     temporary_password: str
     console_url_hint: str
+
+
+class TenantUpdateRequest(BaseModel):
+    """What an operator may change about a fleet after it exists.
+
+    Every field is optional and a field left out of the payload is left
+    alone — a PATCH, not a PUT, following the same shape as
+    ``TenantSettingsUpdate``. The slug is deliberately absent: it's the
+    console subdomain, "immutable in practice" per ``Tenant.slug``'s own
+    docstring, since changing it breaks every bookmark the fleet has. The
+    owner's login and service account aren't here either — this edits the
+    tenant row provisioning wrote, not the accounts it created alongside it.
+    """
+
+    # Extras forbidden rather than ignored, so a stray "slug" in the payload
+    # is a 422 telling the caller it can't be changed here, not a silent no-op.
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    support_phone: str | None = Field(default=None, max_length=32)
+    status: TenantStatus | None = None
+    plan_tier: PlanTier | None = None
+    billing_mode: BillingMode | None = None
+    courier_licence_ref: str | None = Field(default=None, max_length=120)
+    licence_expires_at: date | None = None
+    insurance_ref: str | None = Field(default=None, max_length=120)
+
+
+class TenantDetailRead(BaseModel):
+    """A fleet's full record — the detail behind the thin roster row
+    (:class:`~app.modules.tenants.impersonation_service.TenantSummary`),
+    carrying what there actually is to edit."""
+
+    id: uuid.UUID
+    slug: str
+    name: str
+    legal_name: str | None
+    status: TenantStatus
+    billing_mode: BillingMode
+    plan_tier: PlanTier | None
+    support_phone: str | None
+    courier_licence_ref: str | None
+    licence_expires_at: date | None
+    insurance_ref: str | None
+    created_at: datetime
 
 
 class TenantProvisioningService:
@@ -296,3 +348,75 @@ class TenantProvisioningService:
         """
         domain = self._settings.console_base_domain or "<console_base_domain not set>"
         return f"https://{slug}.{domain}/console"
+
+    async def get_detail(self, tenant_id: uuid.UUID) -> TenantDetailRead:
+        """One fleet's full record, for the console that can now edit it."""
+        tenant = await self._tenants.get(tenant_id)
+        if tenant is None:
+            raise NotFoundError("Fleet not found.")
+        return self._to_detail(tenant)
+
+    async def update(
+        self, tenant_id: uuid.UUID, payload: TenantUpdateRequest
+    ) -> TenantDetailRead:
+        """Change what an operator can about a fleet after it exists.
+
+        ``tenants`` carries no row-level-security policy — it is what
+        everything else is scoped *to* — so this needs no tenant binding, only
+        the id: the same reason :meth:`provision` and
+        :class:`~app.modules.tenants.impersonation_service.ImpersonationService`
+        read and write it directly.
+        """
+        tenant = await self._tenants.get(tenant_id)
+        if tenant is None:
+            raise NotFoundError("Fleet not found.")
+
+        changes = payload.model_dump(exclude_unset=True)
+
+        if changes.get("plan_tier") is not None:
+            tier: PlanTier = changes["plan_tier"]
+            plan_id = PLAN_IDS[tier.value]
+            if await self._plans.get(plan_id) is None:  # pragma: no cover - seeded
+                raise ValidationError(
+                    f"Plan '{tier.value}' is not configured on this deployment."
+                )
+            tenant.plan_id = plan_id
+
+        # Non-nullable columns: an explicit null in the payload is meaningless
+        # (the database would refuse it), so treat it the same as "not sent".
+        for field in ("name", "status", "billing_mode"):
+            if changes.get(field) is not None:
+                setattr(tenant, field, changes[field])
+
+        # Nullable columns: an explicit null here is a real instruction —
+        # clear the licence reference pending renewal, drop a support number
+        # that's gone stale — so it's honoured, not treated as "leave alone".
+        for field in (
+            "legal_name",
+            "support_phone",
+            "courier_licence_ref",
+            "licence_expires_at",
+            "insurance_ref",
+        ):
+            if field in changes:
+                setattr(tenant, field, changes[field])
+
+        await self._session.flush()
+        return self._to_detail(tenant)
+
+    @staticmethod
+    def _to_detail(tenant: Tenant) -> TenantDetailRead:
+        return TenantDetailRead(
+            id=tenant.id,
+            slug=tenant.slug,
+            name=tenant.name,
+            legal_name=tenant.legal_name,
+            status=tenant.status,
+            billing_mode=tenant.billing_mode,
+            plan_tier=_PLAN_TIER_BY_ID.get(tenant.plan_id) if tenant.plan_id else None,
+            support_phone=tenant.support_phone,
+            courier_licence_ref=tenant.courier_licence_ref,
+            licence_expires_at=tenant.licence_expires_at,
+            insurance_ref=tenant.insurance_ref,
+            created_at=tenant.created_at,
+        )
